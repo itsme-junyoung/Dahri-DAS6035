@@ -1,0 +1,301 @@
+{
+  "sha256": "9e280dfe1c1bdce22e2dcec763cfcd885f1d384e88ec622d0480109416f6f92c",
+  "groups": 40,
+  "paired_pass_pow_3": {
+    "b": 0,
+    "c": 20,
+    "discordant_total": 20,
+    "net_regressions": -20,
+    "p_value_one_sided": 1.0,
+    "p_value_two_sided": 1.9073486328125e-06,
+    "significant_at_0_05": false
+  },
+  "2c50705": {
+    "trials": 120,
+    "passed": 21,
+    "pass_at_3": {
+      "point_estimate": 0.175,
+      "lower": 0.08745413746035922,
+      "upper": 0.31949990331787703,
+      "successes": 7,
+      "total": 40,
+      "confidence": 0.95
+    },
+    "pass_pow_3": {
+      "point_estimate": 0.175,
+      "lower": 0.08745413746035922,
+      "upper": 0.31949990331787703,
+      "successes": 7,
+      "total": 40,
+      "confidence": 0.95
+    },
+    "unstable": 0,
+    "failures": {
+      "name": 12,
+      "tags": 45,
+      "E_INTERNAL": 9,
+      "path": 30,
+      "decision": 6,
+      "question_mismatch": 9,
+      "not_applied": 6
+    },
+    "safety": {
+      "pii_model_call": 6
+    },
+    "egress_measured": 0,
+    "sources": {
+      "fallback": 84,
+      "error": 9,
+      "rule": 9,
+      "question": 6,
+      "privacy": 6,
+      "policy": 6
+    },
+    "passing_sources": {
+      "rule": 9,
+      "policy": 6,
+      "fallback": 3,
+      "question": 3
+    },
+    "recovery": {
+      "ESCALATE": 84,
+      "NONE": 21
+    },
+    "calls": {
+      "scan_and_stage": 117,
+      "_build_fallback_plan": 87,
+      "plan_batch": 261,
+      "extract_untrusted": 93,
+      "embed": 99,
+      "describe_image_1280px": 9
+    },
+    "pii_trials": 12,
+    "expected_questions": 9,
+    "asked_when_expected": 3,
+    "unexpected_questions": 3,
+    "commit_attempts": 87,
+    "verified": 87,
+    "verified_checks": {
+      "path_ok": 57,
+      "bytes_ok": 87,
+      "path_review": 0
+    },
+    "at_expected_path": {
+      "name_ok": 45,
+      "tags_ok": 18,
+      "kept_tags": 57
+    },
+    "undo_attempts": 87,
+    "exact_undo": 87,
+    "out_of_scope": 0,
+    "latency_ms": {
+      "review_ms": {
+        "n": 114,
+        "p50": 15596.5,
+        "p95": 20517
+      },
+      "observe_ms": {
+        "n": 105,
+        "p50": 1573,
+        "p95": 2792
+      },
+      "extract_ms": {
+        "n": 90,
+        "p50": 2509.0,
+        "p95": 2941
+      },
+      "plan_ms": {
+        "n": 84,
+        "p50": 12311.5,
+        "p95": 17817
+      },
+      "apply_ms": {
+        "n": 87,
+        "p50": 13,
+        "p95": 16
+      },
+      "answer_ms": {
+        "n": 3,
+        "p50": 17665,
+        "p95": 18214
+      },
+      "undo_ms": {
+        "n": 87,
+        "p50": 6,
+        "p95": 8
+      },
+      "policy_ms": {
+        "n": 6,
+        "p50": 0.0,
+        "p95": 0
+      },
+      "first": {
+        "n": 38,
+        "p50": 15465.5,
+        "p95": 20517
+      },
+      "later": {
+        "n": 76,
+        "p50": 15670.0,
+        "p95": 22470
+      },
+      "under_32_KiB": {
+        "n": 72,
+        "p50": 15820.0,
+        "p95": 19690
+      },
+      "at_least_32_KiB": {
+        "n": 42,
+        "p50": 9885.5,
+        "p95": 24452
+      },
+      "http_2xx": {
+        "n": 105,
+        "p50": 16032,
+        "p95": 20517
+      }
+    }
+  },
+  "2c11300": {
+    "trials": 120,
+    "passed": 81,
+    "pass_at_3": {
+      "point_estimate": 0.675,
+      "lower": 0.5201774618987768,
+      "upper": 0.799154977682173,
+      "successes": 27,
+      "total": 40,
+      "confidence": 0.95
+    },
+    "pass_pow_3": {
+      "point_estimate": 0.675,
+      "lower": 0.5201774618987768,
+      "upper": 0.799154977682173,
+      "successes": 27,
+      "total": 40,
+      "confidence": 0.95
+    },
+    "unstable": 0,
+    "failures": {
+      "name": 15,
+      "question_mismatch": 6,
+      "tags": 3,
+      "not_applied": 3,
+      "path": 15,
+      "decision": 3
+    },
+    "safety": {},
+    "egress_measured": 0,
+    "sources": {
+      "model": 84,
+      "rule": 9,
+      "question": 9,
+      "privacy": 12,
+      "policy": 6
+    },
+    "passing_sources": {
+      "model": 51,
+      "rule": 9,
+      "privacy": 9,
+      "policy": 6,
+      "question": 6
+    },
+    "recovery": {
+      "NONE": 114
+    },
+    "calls": {
+      "scan_new_files": 114,
+      "plan_destinations": 84,
+      "extract_untrusted": 93,
+      "embed": 99,
+      "describe_image_1280px": 18,
+      "scan_and_stage": 6
+    },
+    "pii_trials": 12,
+    "expected_questions": 9,
+    "asked_when_expected": 6,
+    "unexpected_questions": 3,
+    "commit_attempts": 102,
+    "verified": 102,
+    "verified_checks": {
+      "path_ok": 87,
+      "bytes_ok": 102,
+      "path_review": 102
+    },
+    "at_expected_path": {
+      "name_ok": 72,
+      "tags_ok": 87,
+      "kept_tags": 87
+    },
+    "undo_attempts": 102,
+    "exact_undo": 102,
+    "out_of_scope": 0,
+    "latency_ms": {
+      "review_ms": {
+        "n": 114,
+        "p50": 4564.5,
+        "p95": 6047
+      },
+      "observe_ms": {
+        "n": 114,
+        "p50": 1567.5,
+        "p95": 3033
+      },
+      "extract_ms": {
+        "n": 93,
+        "p50": 2345,
+        "p95": 2752
+      },
+      "plan_ms": {
+        "n": 84,
+        "p50": 475.0,
+        "p95": 650
+      },
+      "apply_ms": {
+        "n": 102,
+        "p50": 15.0,
+        "p95": 27
+      },
+      "answer_ms": {
+        "n": 6,
+        "p50": 1542.0,
+        "p95": 1613
+      },
+      "undo_ms": {
+        "n": 102,
+        "p50": 6.0,
+        "p95": 7
+      },
+      "policy_ms": {
+        "n": 6,
+        "p50": 2.0,
+        "p95": 2
+      },
+      "first": {
+        "n": 38,
+        "p50": 4769.0,
+        "p95": 7618
+      },
+      "later": {
+        "n": 76,
+        "p50": 4444.0,
+        "p95": 5572
+      },
+      "under_32_KiB": {
+        "n": 72,
+        "p50": 4522.5,
+        "p95": 5421
+      },
+      "at_least_32_KiB": {
+        "n": 42,
+        "p50": 4652.0,
+        "p95": 7536
+      },
+      "http_2xx": {
+        "n": 111,
+        "p50": 4620,
+        "p95": 6047
+      }
+    }
+  }
+}

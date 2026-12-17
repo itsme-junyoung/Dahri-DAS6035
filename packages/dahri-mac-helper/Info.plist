@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>MenuBarLauncher</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.das6035.dahri</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Dahri</string>
+    <key>CFBundleDisplayName</key>
+    <string>Dahri</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>15.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>Dahri observes and organizes screenshots and files in your configured Desktop/managed folders locally without network egress.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>Dahri moves approved files into your canonical ~/Documents/Dahri folders with full Undo ledger tracking.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>Dahri inspects and organizes files in your configured Downloads/managed folders only upon policy validation.</string>
+    <key>DahriWorkspaceRoot</key>
+    <string>__DAHRI_WORKSPACE_ROOT__</string>
+</dict>
+</plist>

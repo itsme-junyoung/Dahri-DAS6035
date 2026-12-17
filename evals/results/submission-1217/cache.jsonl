@@ -1,0 +1,4 @@
+{"step": "scheduled", "forced": false, "protected": ["first/node_modules", "third/dist"], "protected_reason_source": "manual_purge_plan", "protected_reason": {"third/dist": "최근 7일 안에 폴더나 내부 파일이 바뀌어 보호했어요.", "first/node_modules": "잠금 파일과 설치 기록(.package-lock.json 등) 쌍이 없어 보호했어요."}, "unchanged": true, "moved_before_approval": 0}
+{"step": "preview", "count": 2, "selected": "first/dist", "keep": "second/dist", "approved_by": "script"}
+{"step": "move", "count": 1, "bytes": 272629760, "ledger": "VERIFIED", "same_volume": true, "emptied": false, "free_space_delta": null, "selected_matches": true, "other_unchanged": true, "manifest_unchanged": true}
+{"step": "undo", "ledger": "ROLLED_BACK", "status": "restored", "restored": 1, "matching_files": 7, "checks": ["path", "device", "inode", "sha256"]}

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dahri-core"
+version = "0.1.0"
+description = "Core domain schemas, ports, SQLite WAL migrations, policy, ledger, and CLI for Dahri"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.28",
+    "mcp>=1.6",
+    "pillow>=11.0",
+    "pydantic>=2.10",
+    "pyyaml>=6.0",
+    "sqlite-vec>=0.1.6",
+    "typer>=0.15",
+    "uvicorn>=0.34",
+]
+
+[project.scripts]
+dahri = "dahri_core.cli.main:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dahri_core"]
+

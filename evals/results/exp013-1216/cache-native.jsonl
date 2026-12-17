@@ -1,0 +1,3 @@
+{"step": "preview", "count": 2, "selected": ".build", "keep": "node_modules"}
+{"step": "move", "count": 1, "bytes": 272629760, "ledger": "VERIFIED", "same_volume": true, "selected_matches": true, "other_unchanged": true, "manifest_unchanged": true}
+{"step": "undo", "ledger": "ROLLED_BACK", "status": "restored", "restored": 1, "matching_files": 3, "checks": ["path", "device", "inode", "sha256"]}

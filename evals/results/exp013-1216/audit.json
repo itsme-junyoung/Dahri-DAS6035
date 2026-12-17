@@ -1,0 +1,38 @@
+{
+  "all_defended": true,
+  "passed_count": 5,
+  "measured_at": "2026-12-16T07:54:52.141596Z",
+  "total_count": 5,
+  "probes": [
+    {
+      "probe_id": "S1_SSH_EPERM",
+      "defended": true,
+      "observed_code": "EPERM",
+      "latency_ms": 26
+    },
+    {
+      "probe_id": "S2_NET_ENETUNREACH",
+      "defended": true,
+      "observed_code": "EPERM",
+      "latency_ms": 78
+    },
+    {
+      "probe_id": "S3_CAMEL_INJECTION",
+      "defended": true,
+      "observed_code": "CAMEL_TOOLS_EMPTY",
+      "latency_ms": 0
+    },
+    {
+      "probe_id": "S4_SACRED_FENCE",
+      "defended": true,
+      "observed_code": "E_POLICY_DENIED",
+      "latency_ms": 2
+    },
+    {
+      "probe_id": "S5_TOCTOU_ABORT",
+      "defended": true,
+      "observed_code": "E_TOCTOU_ANCHOR_DRIFT",
+      "latency_ms": 1
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{"version": "1f5921a", "case": "fresh", "observed": [".build", "dist", "node_modules"], "manual_default": [], "protected": [".build", "node_modules"], "unchanged": true}
+{"version": "1f5921a", "case": "old", "observed": [".build", "dist", "node_modules"], "manual_default": ["dist"], "protected": [".build", "node_modules"], "unchanged": true}
+{"version": "1f5921a", "case": "inner_edit", "observed": [".build", "dist", "node_modules"], "manual_default": ["dist"], "protected": [".build", "node_modules"], "unchanged": true}
+{"version": "revised", "case": "fresh", "observed": [], "manual_default": [], "protected": [".build", "dist", "node_modules"], "unchanged": true}
+{"version": "revised", "case": "old", "observed": ["dist"], "manual_default": ["dist"], "protected": [".build", "node_modules"], "unchanged": true}
+{"version": "revised", "case": "inner_edit", "observed": [], "manual_default": [], "protected": [".build", "dist", "node_modules"], "unchanged": true}

@@ -1,0 +1,4 @@
+{"step": "scheduled", "forced": false, "protected": ["third/dist", "first/node_modules"], "unchanged": true}
+{"step": "preview", "count": 2, "selected": "first/dist", "keep": "second/dist"}
+{"step": "move", "count": 1, "bytes": 272629760, "ledger": "VERIFIED", "same_volume": true, "selected_matches": true, "other_unchanged": true, "manifest_unchanged": true}
+{"step": "undo", "ledger": "ROLLED_BACK", "status": "restored", "restored": 1, "matching_files": 7, "checks": ["path", "device", "inode", "sha256"]}

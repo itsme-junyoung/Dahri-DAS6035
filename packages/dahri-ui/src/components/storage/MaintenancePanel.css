@@ -1,0 +1,208 @@
+.dahri-maint-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dahri-maint-header-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-panel);
+}
+
+.dahri-maint-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .dahri-maint-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dahri-diag-card {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-panel);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dahri-diag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dahri-diag-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.dahri-diag-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dahri-diag-kv {
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+}
+
+.dahri-diag-k {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.dahri-diag-v {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.dahri-diag-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 10px;
+}
+
+.dahri-diag-proc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.dahri-diag-proc-name {
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-primary);
+}
+
+.dahri-diag-proc-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.dahri-optimize-card {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.dahri-optimize-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-shell);
+}
+
+.dahri-optimize-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.dahri-optimize-row:first-child {
+  border-top: none;
+}
+
+.dahri-outcome-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-hairline);
+  font-size: 11.5px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.dahri-outcome-pill[data-outcome="applied"] {
+  background: var(--safe-tint);
+  border-color: var(--safe-border);
+  color: var(--safe);
+}
+
+.dahri-outcome-pill[data-outcome="unchanged"] {
+  background: var(--shield-tint);
+  border-color: var(--shield-border);
+  color: var(--shield);
+}
+
+.dahri-outcome-pill[data-outcome="skipped"] {
+  background: var(--bg-subtle);
+  border-color: var(--border-hairline);
+  color: var(--ink-secondary);
+}
+
+.dahri-outcome-pill[data-outcome="unavailable"],
+.dahri-outcome-pill[data-outcome="attention"] {
+  background: var(--pending-tint);
+  border-color: var(--pending-border);
+  color: var(--pending);
+}
+
+.dahri-outcome-pill[data-outcome="failed"] {
+  background: var(--blocked-tint);
+  border-color: var(--blocked-border);
+  color: var(--blocked);
+}
+
+.dahri-handoff-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+}
+
+.dahri-handoff-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-primary);
+  word-break: break-all;
+}

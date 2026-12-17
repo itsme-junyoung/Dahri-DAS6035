@@ -1,0 +1,63 @@
+(version 1)
+(deny default)
+(import "system.sb")
+
+;; 1. Minimal process, runtime, and metadata allowances
+(allow process-exec process-fork sysctl-read mach-lookup iokit-open)
+(allow file-read-metadata file-map-executable)
+
+;; 2. Read-only system, runtime, Mole CLI, and up to 5 target read roots (strictly before Section 5 denies)
+(allow file-read*
+    (subpath "/System")
+    (subpath "/bin")
+    (subpath "/usr/lib")
+    (subpath "/usr/bin")
+    (subpath "/usr/sbin")
+    (subpath "/usr/share")
+    (subpath "/private/etc")
+    (subpath "/opt/homebrew")
+    (subpath (param "PYTHON_ROOT"))
+    (subpath (param "VENV_ROOT"))
+    (subpath (param "REPO_SRC_ROOT"))
+    (subpath (param "HELPER_BIN_DIR"))
+    (subpath (param "TARGET_READ_ROOT_1"))
+    (subpath (param "TARGET_READ_ROOT_2"))
+    (subpath (param "TARGET_READ_ROOT_3"))
+    (subpath (param "TARGET_READ_ROOT_4"))
+    (subpath (param "TARGET_READ_ROOT_5"))
+    (subpath "/dev"))
+
+;; 3. Read/write strictly limited to WORKER_TMP_DIR (includes nested mole-home/; zero /private/tmp write)
+(allow file-read* file-write*
+    (subpath (param "WORKER_TMP_DIR"))
+    (literal "/dev/null"))
+
+;; 4. Sensitive areas and network egress explicitly denied LAST (Seatbelt last-match-wins, guarantees S1 & S2)
+(deny file-read* file-write*
+    (subpath "/Library")
+    (subpath (param "DAHRI_DB_DIR"))
+    (subpath (param "DAHRI_RUN_DIR"))
+    (subpath (param "DAHRI_LOGS_DIR"))
+    (subpath (param "DAHRI_QUARANTINE_DIR"))
+    (literal (param "DAHRI_CONFIG_PATH"))
+    (subpath (string-append (param "USER_HOME") "/.ssh"))
+    (subpath (string-append (param "USER_HOME") "/.aws"))
+    (subpath (string-append (param "USER_HOME") "/.gnupg"))
+    (subpath (string-append (param "USER_HOME") "/Library/Keychains"))
+    (subpath (string-append (param "USER_HOME") "/Library/Messages"))
+    (subpath (string-append (param "USER_HOME") "/Library/Mail"))
+    (subpath (string-append (param "USER_HOME") "/Library/Preferences"))
+    (subpath (string-append (param "USER_HOME") "/Library/Containers"))
+    (subpath (string-append (param "USER_HOME") "/.config/gcloud"))
+    (subpath (string-append (param "USER_HOME") "/.kube")))
+
+;; The installed Python worker needs its own pyvenv.cfg and site-packages.
+;; Keep all writes blocked, even within the active virtual environment.
+(define app-support (subpath (string-append (param "USER_HOME") "/Library/Application Support")))
+(deny file-write* app-support)
+(deny file-read*
+    (require-all app-support
+        (require-not (require-all
+            (subpath (string-append (param "USER_HOME") "/Library/Application Support/Dahri"))
+            (subpath (param "VENV_ROOT"))))))
+(deny network*)

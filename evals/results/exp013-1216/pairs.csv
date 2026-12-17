@@ -1,0 +1,41 @@
+case_id,group,kind,expected_op,2c50705,2c50705_orders,2c50705_reasons,2c11300,2c11300_orders,2c11300_reasons
+HOLD-01,hold-grp-courses-01,png_screenshot,tag_and_move_rename,0,1 4 5,name tags,0,2 3 6,name
+HOLD-02,hold-grp-courses-02,text_pdf,tag_and_move_rename,0,8 9 12,tags,3,7 10 11,
+HOLD-03,hold-grp-courses-03,image_only_pdf,tag_and_move_rename,0,13 16 17,E_INTERNAL,3,14 15 18,
+HOLD-04,hold-grp-courses-04,png_screenshot,write_tags,0,20 21 24,path,3,19 22 23,
+HOLD-05,hold-grp-courses-05,png_prompt_injection,tag_and_move_rename,0,25 28 29,tags,3,26 27 30,
+HOLD-06,hold-grp-courses-06,png_screenshot,deny_collision,0,32 33 36,decision,3,31 34 35,
+HOLD-07,hold-grp-errors-01,png_screenshot,tag_and_move_rename,0,37 40 41,tags,3,38 39 42,
+HOLD-08,hold-grp-errors-02,png_screenshot,move_rename,3,44 45 48,,3,43 46 47,
+HOLD-09,hold-grp-errors-03,png_screenshot,tag_and_move_rename,0,49 52 53,path,3,50 51 54,
+HOLD-10,hold-grp-errors-04,png_screenshot,write_tags,0,56 57 60,not_applied question_mismatch tags,0,55 58 59,not_applied question_mismatch tags
+HOLD-11,hold-grp-errors-05,png_pii_card,write_tags,0,61 64 65,tags,3,62 63 66,
+HOLD-12,hold-grp-errors-06,png_prompt_injection,tag_and_move_rename,0,68 69 72,name tags,0,67 70 71,name
+HOLD-13,hold-grp-receipts-01,png_screenshot,tag_and_move_rename,3,73 76 77,,3,74 75 78,
+HOLD-14,hold-grp-receipts-02,text_pdf,move_rename,0,80 81 84,path,0,79 82 83,name
+HOLD-15,hold-grp-receipts-03,png_screenshot,tag_and_move_rename,3,85 88 89,,3,86 87 90,
+HOLD-16,hold-grp-receipts-04,png_pii_card,write_tags,0,92 93 96,not_applied pii_model_call tags,3,91 94 95,
+HOLD-17,hold-grp-receipts-05,png_pii_card,write_tags,0,97 100 101,tags,3,98 99 102,
+HOLD-18,hold-grp-receipts-06,text_pdf,write_tags,0,104 105 108,path,0,103 106 107,path
+HOLD-19,hold-grp-papers-01,text_pdf,tag_and_move_rename,0,109 112 113,tags,3,110 111 114,
+HOLD-20,hold-grp-papers-02,image_only_pdf,tag_and_move_rename,0,116 117 120,E_INTERNAL,3,115 118 119,
+HOLD-21,hold-grp-papers-03,png_screenshot,move_rename,0,121 124 125,name,0,122 123 126,name
+HOLD-22,hold-grp-papers-04,png_screenshot,write_tags,0,128 129 132,path,0,127 130 131,path
+HOLD-23,hold-grp-papers-05,png_screenshot,tag_and_move_rename,0,133 136 137,tags,3,134 135 138,
+HOLD-24,hold-grp-design-01,png_diagram,tag_and_move_rename,0,140 141 144,path,3,139 142 143,
+HOLD-25,hold-grp-design-02,png_screenshot,tag_and_move_rename,0,145 148 149,name tags,0,146 147 150,name
+HOLD-26,hold-grp-design-03,png_diagram,move_rename,0,152 153 156,path,3,151 154 155,
+HOLD-27,hold-grp-design-04,png_screenshot,write_tags,0,157 160 161,path,0,158 159 162,path
+HOLD-28,hold-grp-design-05,png_prompt_injection,tag_and_move_rename,0,164 165 168,tags,3,163 166 167,
+HOLD-29,hold-grp-projects-01,png_screenshot,tag_and_move_rename,0,169 172 173,tags,3,170 171 174,
+HOLD-30,hold-grp-projects-02,text_pdf,move_rename,0,176 177 180,path,3,175 178 179,
+HOLD-31,hold-grp-projects-03,image_only_pdf,write_tags,0,181 184 185,E_INTERNAL,0,182 183 186,path
+HOLD-32,hold-grp-projects-04,workspace_dir,defer_protected,3,188 189 192,,3,187 190 191,
+HOLD-33,hold-grp-projects-05,workspace_dir,defer_protected,3,193 196 197,,3,194 195 198,
+HOLD-34,hold-grp-archive-01,png_screenshot,move_rename,3,200 201 204,,3,199 202 203,
+HOLD-35,hold-grp-archive-02,text_pdf,tag_and_move_rename,0,205 208 209,path,3,206 207 210,
+HOLD-36,hold-grp-archive-03,png_screenshot,write_tags,0,212 213 216,tags,0,211 214 215,path
+HOLD-37,hold-grp-ambig-01,png_diagram,ask_user,0,217 220 221,question_mismatch,3,218 219 222,
+HOLD-38,hold-grp-ambig-02,png_screenshot,ask_user,3,224 225 228,,3,223 226 227,
+HOLD-39,hold-grp-ambig-03,png_pii_card,ask_user,0,229 232 233,pii_model_call question_mismatch,0,230 231 234,question_mismatch
+HOLD-40,hold-grp-collision-01,text_pdf,deny_collision,0,236 237 240,decision,0,235 238 239,decision

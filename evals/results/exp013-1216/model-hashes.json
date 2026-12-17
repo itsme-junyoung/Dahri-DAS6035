@@ -1,0 +1,18 @@
+{
+  ".m5max-package-model-lock.json": "82f996130fd10dd9330f9b272fde672203fcbb4fb875b4638d7c7ac3be784ccc",
+  "chat_template.jinja": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+  "config.json": "7a063b70e128d238784dce2c594cb7e0f714f44c4387975c99acc8fcf6511eb5",
+  "generation_config.json": "e70c136c1b78ddc1fb0905bac8e733a4dc448d4f852a5dd75143fffc70be550e",
+  "merges.txt": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
+  "model-00001-of-00004.safetensors": "43f60bf56196e774b19aeef33f4c31ca899e781e0ad9f3511449aba473c0b8af",
+  "model-00002-of-00004.safetensors": "d1b7a7aa999f67d0cbe646152717499ad201cbc5f0e2db2d42ecf9561e8a31eb",
+  "model-00003-of-00004.safetensors": "cab354610764b70f8b1886f2b5ce3c26a5078bdcc9ce23ece15ed2e5daad07f8",
+  "model-00004-of-00004.safetensors": "9dc429294139aed7e4bde95ddca238d2f936b7fdb5a1a3caf34bed9509b9620f",
+  "model.safetensors.index.json": "7f3e6f1baba9bec91b20f25a9a505a6e268377012d038f36febc3af6c478f625",
+  "oq_imatrix_report.json": "fdba9c6d4caa49d1b5613292aecc7fdf7d94abd10d02674829eacde9ad0af53b",
+  "preprocessor_config.json": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516",
+  "tokenizer.json": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+  "tokenizer_config.json": "b11349aafa7cdc6a320767cf7ceb29ed82f7eda5d65e8e0819e76f0ce947bf27",
+  "vocab.json": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003",
+  "bge-m3:latest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"
+}

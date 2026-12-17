@@ -1,0 +1,42 @@
+(version 1)
+(deny default)
+(import "system.sb")
+
+;; 1. Minimal process, runtime, and metadata allowances
+(allow process-exec process-fork sysctl-read mach-lookup iokit-open)
+(allow file-read-metadata file-map-executable)
+
+;; 2. Deny all network egress except configured local loopback inference ports (oMLX & Ollama)
+(deny network*)
+(allow network-outbound
+    (remote tcp (string-append "localhost:" (param "OMLX_PORT")))
+    (remote tcp (string-append "localhost:" (param "OLLAMA_PORT"))))
+
+;; 3. Read-only Python runtime & source tree (zero user document or Desktop access)
+(allow file-read*
+    (subpath "/System")
+    (subpath "/usr/lib")
+    (subpath "/usr/bin")
+    (subpath "/usr/share")
+    (subpath "/private/etc")
+    (subpath (param "PYTHON_ROOT"))
+    (subpath (param "VENV_ROOT"))
+    (subpath (param "REPO_SRC_ROOT"))
+    (subpath "/dev"))
+
+;; 4. Read/write strictly limited to INFER_TMP_DIR (pre-resized <req_id>.jpg only; zero /private/tmp write)
+(allow file-read* file-write*
+    (subpath (param "INFER_TMP_DIR"))
+    (literal "/dev/null"))
+
+;; 5. Sensitive areas explicitly denied LAST (Seatbelt last-match-wins)
+(deny file-read* file-write*
+    (subpath (param "DAHRI_DB_DIR"))
+    (subpath (param "DAHRI_RUN_DIR"))
+    (subpath (string-append (param "USER_HOME") "/.ssh"))
+    (subpath (string-append (param "USER_HOME") "/.aws"))
+    (subpath (string-append (param "USER_HOME") "/.gnupg"))
+    (subpath (string-append (param "USER_HOME") "/Library/Keychains"))
+    (subpath (string-append (param "USER_HOME") "/Library/Messages"))
+    (subpath (string-append (param "USER_HOME") "/.config/gcloud"))
+    (subpath (string-append (param "USER_HOME") "/.kube")))

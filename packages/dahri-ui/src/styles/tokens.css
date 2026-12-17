@@ -1,0 +1,142 @@
+/* Dahri (다리) — Design Tokens (SSOT: DESIGN.md) */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-canvas: #F8F7F4;
+  --bg-shell: #F1EFEA;
+  --bg-panel: #FFFFFF;
+  --bg-subtle: #EAE7E0;
+  --bg-hover: #ECE9E2;
+  --bg-selected: #EBF2F8;
+
+  /* Borders */
+  --border-hairline: #E2DFD7;
+  --border-strong: #C9C4B8;
+
+  /* Ink */
+  --ink-primary: #191816;
+  --ink-secondary: #54514B;
+  --ink-muted: #625E57;
+
+  /* Primary Accent — Deep Harbor Blue */
+  --accent: #1B4D7E;
+  --accent-hover: #153D65;
+  --accent-ink: #FFFFFF;
+  --accent-tint: #EBF2F8;
+  --accent-border: #BDD3E8;
+
+  /* Mascot Card Accent (scoped strictly to <DahriMascot /> document card) */
+  --mascot-card: #E07A2F;
+
+  /* Semantic Status */
+  --safe: #157347;
+  --safe-tint: #E9F6EF;
+  --safe-border: #B7E4CC;
+
+  --pending: #9A4A06;
+  --pending-tint: #FDF3E6;
+  --pending-border: #F2D1A7;
+
+  --blocked: #B42318;
+  --blocked-tint: #FDECEC;
+  --blocked-border: #F5C2BE;
+
+  --shield: #0F6B64;
+  --shield-tint: #E7F5F3;
+  --shield-border: #B2DFDA;
+
+  /* Context Usage Segment Accents (WCAG AA >= 5.2:1 against --accent-ink) */
+  --seg-memory: #3B6291;
+  --seg-state: #665B50;
+
+  /* Storage Multi-Series & Donut Chart Palette (warm-stone calibrated, accessible Light) */
+  --chart-1: #1B4D7E;
+  --chart-2: #0F6B64;
+  --chart-3: #C2651A;
+  --chart-4: #157347;
+  --chart-5: #7A4B94;
+  --chart-6: #9F3A38;
+  --chart-7: #4E6B8A;
+  --chart-8: #7A6B5D;
+
+  /* Typography — Zero external CDN; offline/local system fallback */
+  --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-pill: 9999px;
+
+  /* Elevation (floating overlays only) */
+  --shadow-popover: 0 12px 32px rgba(25, 24, 22, 0.14), 0 2px 6px rgba(25, 24, 22, 0.06);
+  --shadow-palette: 0 20px 48px rgba(25, 24, 22, 0.22), 0 4px 12px rgba(25, 24, 22, 0.08);
+  --focus-ring: 0 0 0 2px var(--bg-panel), 0 0 0 4px var(--accent);
+
+  /* Motion */
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #121210;
+  --bg-shell: #171715;
+  --bg-panel: #1E1E1B;
+  --bg-subtle: #262522;
+  --bg-hover: #282723;
+  --bg-selected: #1B293A;
+
+  --border-hairline: #2E2D29;
+  --border-strong: #42403A;
+
+  --ink-primary: #F2F0EC;
+  --ink-secondary: #B4B0A8;
+  --ink-muted: #9A958C;
+
+  --accent: #6BA4E8;
+  --accent-hover: #88B7EE;
+  --accent-ink: #0F1722;
+  --accent-tint: #1B293A;
+  --accent-border: #2B4563;
+
+  --mascot-card: #F0944D;
+
+  --safe: #34D399;
+  --safe-tint: #122921;
+  --safe-border: #1E493A;
+
+  --pending: #FBBF24;
+  --pending-tint: #2B2212;
+  --pending-border: #4D3C1A;
+
+  --blocked: #F87171;
+  --blocked-tint: #2E1717;
+  --blocked-border: #592626;
+
+  --shield: #2DD4BF;
+  --shield-tint: #112826;
+  --shield-border: #1D4B46;
+
+  /* Context Usage Segment Accents (WCAG AA >= 5.2:1 against --accent-ink #0F1722) */
+  --seg-memory: #7CA7DB;
+  --seg-state: #B8ADA2;
+
+  /* Storage Multi-Series & Donut Chart Palette (warm-stone calibrated, accessible Dark) */
+  --chart-1: #6BA4E8;
+  --chart-2: #2DD4BF;
+  --chart-3: #F0944D;
+  --chart-4: #34D399;
+  --chart-5: #C09CE0;
+  --chart-6: #F87171;
+  --chart-7: #94B8DB;
+  --chart-8: #B8ADA2;
+
+  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-palette: 0 24px 64px rgba(0, 0, 0, 0.68), 0 4px 16px rgba(0, 0, 0, 0.45);
+}

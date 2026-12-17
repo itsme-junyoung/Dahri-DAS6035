@@ -1,0 +1,1 @@
+{"question": "LOW_OCR_SIGNAL", "choice": "보관함 (Archive)", "query": "해바라기", "op": "move_rename", "commit": "VERIFIED", "moved": true, "hits": 1, "matches": true, "undo": "ROLLED_BACK", "restored": true}

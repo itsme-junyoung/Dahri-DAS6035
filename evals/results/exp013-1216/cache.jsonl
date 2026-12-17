@@ -1,0 +1,3 @@
+{"step": "review", "targets": 3, "recommended": 2, "selected": 1, "name": ".next"}
+{"step": "execute", "count": 1, "bytes": 7, "ledger": "VERIFIED", "receipt": "done", "undo": true, "reclaimed": 0}
+{"step": "restore", "status": "restored", "same_inode": true, "unchanged": 2, "repeat_rules": 0}
