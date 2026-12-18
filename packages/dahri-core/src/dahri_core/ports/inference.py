@@ -60,7 +60,7 @@ class FakeInferenceAdapter:
     def __init__(
         self,
         *,
-        profile_id: ModelProfileId = "workstation-qwen38-q4",
+        profile_id: ModelProfileId = "compact-qwen-4b-q4",
         registry: ModelProfileRegistry | None = None,
         canned_plan: ActionBatchPlan | None = None,
         canned_description: str = "스크린샷 시각 요약 (테스트)",
@@ -80,7 +80,7 @@ class FakeInferenceAdapter:
     ) -> ModelProfileSpec:
         resolved = self._registry.resolve_profile(
             host_state=host_state,
-            omlx_models=["Qwen3.8-27B-Uncensored-oQ4e-mtp"],
+            omlx_models=[],
         )
         self._active_profile = resolved
         return resolved
@@ -89,7 +89,7 @@ class FakeInferenceAdapter:
         self._registry = config.profile_registry()
         self._active_profile = self._registry.resolve_profile(
             config_profile=config.model_profile,
-            omlx_models=["Qwen3.8-27B-Uncensored-oQ4e-mtp"],
+            omlx_models=[],
         )
         return self._active_profile
 

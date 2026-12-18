@@ -138,7 +138,7 @@ def _seed_demo_workspace_sync(
                 pdf_is_image_only=False,
             )
         platform = fake_plat
-        inference = FakeInferenceAdapter(profile_id="workstation-qwen38-q4")
+        inference = FakeInferenceAdapter()
     else:
         platform = MacOSPlatformAdapter(config=demo_cfg, sandbox_extract=False)
         inference = LocalQwenInferenceAdapter(

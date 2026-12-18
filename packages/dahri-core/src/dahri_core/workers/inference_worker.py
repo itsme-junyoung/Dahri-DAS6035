@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict
 
-from dahri_core.config import model_matches_installed, validate_loopback_url
+from dahri_core.config import is_retired_model, model_matches_installed, validate_loopback_url
 from dahri_core.workers.ollama import has_local_ollama_weights, is_ollama_cloud_model
 from dahri_core.workers.prompt import (
     estimate_tokens,
@@ -347,9 +347,22 @@ def _handle_request(req: dict[str, Any], *, timeout_s: float = 60.0) -> dict[str
 def _run_request(req: dict[str, Any], *, timeout_s: float) -> dict[str, Any]:
     op = str(req.get("op", ""))
     profile = req.get("profile") or {}
-    backend = str(profile.get("backend", "openai_compat_local"))
-    base_url = str(profile.get("base_url", "http://127.0.0.1:8000/v1"))
-    chat_model = str(profile.get("chat_model", "Qwen3.8-27B-Uncensored-oQ4e-mtp"))
+    if not isinstance(profile, dict):
+        raise ValueError("Missing model profile")
+    backend = profile.get("backend")
+    base_url = profile.get("base_url")
+    chat_model = profile.get("chat_model")
+    if (
+        backend not in ("ollama_local", "openai_compat_local")
+        or not isinstance(base_url, str)
+        or not isinstance(chat_model, str)
+        or not chat_model.strip()
+        or any(
+            is_retired_model(str(profile.get(key)))
+            for key in ("chat_model", "vlm_model", "embed_model")
+        )
+    ):
+        raise ValueError("Invalid model profile")
     vlm_model = profile.get("vlm_model") or chat_model
     embed_base_url = str(profile.get("embed_base_url") or "http://127.0.0.1:11434")
     embed_model = str(profile.get("embed_model") or "bge-m3")

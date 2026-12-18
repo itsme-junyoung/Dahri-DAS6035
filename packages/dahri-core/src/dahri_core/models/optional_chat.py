@@ -15,11 +15,11 @@ from pathlib import Path
 
 import httpx
 
+from dahri_core.config import CHAT_MODEL as CHAT_MODEL
 from dahri_core.config import DahriConfig, ModelProfileRegistry
 from dahri_core.errors import LocalInferenceUnavailableError
 from dahri_core.schemas import ModelProfileSpec
 
-CHAT_MODEL = "qwen3.5:4b"
 _VERSION = "0.40.22"
 _ARCHIVE = f"https://github.com/ollama/ollama/releases/download/v{_VERSION}/ollama-darwin.tgz"
 _SHA256 = "52d17a0e4611b998c30aab437361a93503e0a9d0c9dc89e8f7eec21794aaa042"
@@ -147,8 +147,6 @@ class OptionalChat:
         return preset.model_copy(
             update={
                 "base_url": self._url if self.running else "",
-                "chat_model": CHAT_MODEL,
-                "vlm_model": CHAT_MODEL,
                 "embed_model": None,
                 "embed_backend": None,
                 "embed_base_url": None,

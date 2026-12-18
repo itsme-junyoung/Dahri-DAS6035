@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field, field_validator
 from pydantic.json_schema import SkipJsonSchema
@@ -186,7 +186,6 @@ class HostThermalMemoryState(BaseModel):
 
 # --- Perception (M1) & Inference Port (P2) ---
 ModelProfileId = Literal[
-    "workstation-qwen38-q4",
     "balanced-qwen-8b-q4",
     "compact-qwen-4b-q4",
     "edge-qwen-2b-q4",
@@ -760,7 +759,7 @@ class EvalScorecardSummary(BaseModel):
     split: Literal["dev-20", "holdout-40"]
     k_trials: int = 3
     gate_outcome: Literal["AUTO_PASS", "RETRY_ISOLATE", "HARD_BLOCK", "NOT_RUN", "INCOMPLETE"]
-    active_profile: ModelProfileId = "workstation-qwen38-q4"
+    active_profile: ModelProfileId | None = None
     paired_tasks: int = Field(ge=0)
     baseline_only_pass: int = Field(ge=0)
     candidate_only_pass: int = Field(ge=0)
@@ -768,6 +767,12 @@ class EvalScorecardSummary(BaseModel):
     candidate_version: str
     systems: dict[str, dict[str, float | None]]
     updated_at: datetime
+
+    @field_validator("active_profile", mode="before")
+    @classmethod
+    def _known_profile(cls, value: object) -> object:
+        # An archived scorecard must not be attributed to the currently active model.
+        return value if value in get_args(ModelProfileId) else None
 
 
 class TraceSpan(BaseModel):
