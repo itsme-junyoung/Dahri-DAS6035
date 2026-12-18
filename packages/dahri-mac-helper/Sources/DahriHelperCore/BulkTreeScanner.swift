@@ -812,21 +812,11 @@ public enum BulkTreeScanner {
 
     private static func runPool(pool: SharedWorkPool, maxWorkers: Int?) {
         let workerCount = min(max(maxWorkers ?? defaultWorkerCount(), 1), 6)
-        let group = DispatchGroup()
-        let queue = DispatchQueue(
-            label: "com.das6035.dahri.bulktreescanner",
-            qos: .utility,
-            attributes: .concurrent
-        )
-
-        for _ in 0..<workerCount {
-            group.enter()
-            queue.async {
-                defer { group.leave() }
-                runWorker(pool: pool)
-            }
+        // Let the caller run work too. Blocking every cooperative thread on
+        // separately enqueued workers can starve concurrent scans.
+        DispatchQueue.concurrentPerform(iterations: workerCount) { _ in
+            runWorker(pool: pool)
         }
-        group.wait()
     }
 
     private static func runWorker(pool: SharedWorkPool) {

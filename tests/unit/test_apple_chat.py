@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -17,8 +18,10 @@ pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="sandbox-exec i
 
 
 def _write_fake_helper(tmp_path: Path, body: str) -> Path:
-    script = tmp_path / "fake_helper.py"
-    script.write_text(f"#!{sys.executable}\n{body}\n", encoding="utf-8")
+    script = tmp_path / "fake_helper"
+    # A shebang cannot quote a virtualenv path containing spaces.
+    script.with_suffix(".py").write_text(body, encoding="utf-8")
+    script.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$0.py" "$@"\n', encoding="utf-8")
     script.chmod(0o755)
     return script
 
@@ -36,12 +39,7 @@ print(json.dumps({"state": "available"}))
     )
     assert await AppleChat(helper_ok).status() == "available"
 
-    helper_bad = tmp_path / "bad_helper.py"
-    helper_bad.write_text(
-        f"#!{sys.executable}\nimport sys\nsys.stdout.write('not-json')\n",
-        encoding="utf-8",
-    )
-    helper_bad.chmod(0o755)
+    helper_bad = _write_fake_helper(tmp_path, "import sys\nsys.stdout.write('not-json')")
     assert await AppleChat(helper_bad).status() == "error"
 
 

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+from dahri_core import product_scope
 from dahri_core.adapters.macos_platform import MacOSPlatformAdapter
 from dahri_core.api.app import create_app
 from dahri_core.care import files
@@ -32,6 +33,12 @@ pytestmark = pytest.mark.skipif(
     sys.platform != "darwin" or not os.getenv("DAHRI_HELPER_BIN"),
     reason="requires an isolated macOS helper",
 )
+
+
+@pytest.fixture
+def enable_screenshots(monkeypatch):
+    # Exercise the paused workflow only in tests that stage screenshots.
+    monkeypatch.setattr(product_scope, "SCREENSHOTS", True)
 
 
 @pytest.fixture
@@ -227,6 +234,7 @@ def _stage(rig, paths, *, suggested=None, plan_id="source", tags=None):
     state.ledger.stage_batch(plan, state.policy.validate_plan(plan))
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_pending_screenshot_uses_same_short_tags_for_preview_and_move(rig):
     shot = rig.desk / "Screenshot 2026-12-13 at 2.01.01 PM.png"
     _stage(rig, [shot], suggested="2026-12-13_디자인_Sketch-Layout.png",
@@ -242,6 +250,7 @@ async def test_pending_screenshot_uses_same_short_tags_for_preview_and_move(rig)
     assert rig.state.platform.stat_identity(shot).finder_tags == []
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_only_chosen_group_moves_and_undo_keeps_other_plans(rig):
     shots = [rig.desk / "Screenshot 0.png", rig.desk / "Screenshot 1 at 11.45.02\u202fAM.png"]
     others = [rig.downloads / "doc.pdf", rig.inbox / "note.md", rig.inbox / "memo.txt"]
@@ -390,6 +399,7 @@ def test_short_timestamped_suggestion_uses_one_phrase_and_no_repeated_keywords()
     assert not files._names(Path("Screenshot.png"), suggested)
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_revise_screenshot_replaces_preview_and_only_latest_approval_moves(rig):
     shot = rig.desk / "스크린샷 2026-12-13 오후 12.41.13.png"
     _stage(rig, [shot], suggested="2026-12-13_따리-화면.png")
@@ -413,6 +423,7 @@ async def test_revise_screenshot_replaces_preview_and_only_latest_approval_moves
     assert shot.is_file()
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_remembered_order_is_a_preview_only_and_keep_can_clear_it(rig):
     service = rig.service
     shot = rig.desk / "Screenshot 2026-12-13 at 12.02.03\u202fAM.png"
@@ -445,6 +456,7 @@ async def test_remembered_order_is_a_preview_only_and_keep_can_clear_it(rig):
 
 
 @pytest.mark.parametrize("change", ["destination", "plan", "file"])
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_renamed_shot_rechecks_original_and_preview_before_approval(rig, change):
     shot = rig.desk / "Screenshot 2026-12-13 at 1.25.01 PM.png"
     _stage(rig, [shot], suggested="화면.png")
@@ -471,6 +483,7 @@ async def test_renamed_shot_rechecks_original_and_preview_before_approval(rig, c
     )
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_concurrent_revision_and_skip_cannot_both_claim_a_pending_shot(rig):
     shot = rig.desk / "Screenshot 2026-12-13 at 1.00.00 PM.png"
     _stage(rig, [shot], suggested="창.png")
@@ -485,6 +498,7 @@ async def test_concurrent_revision_and_skip_cannot_both_claim_a_pending_shot(rig
     assert shot.is_file() and not list(rig.dest.iterdir())
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_legacy_pending_files_refresh_details_without_replaying_consent(rig):
     shot = rig.desk / "Screenshot 2026-12-13 at 2.01.01 PM.png"
     report = rig.downloads / "report.pdf"
@@ -501,6 +515,7 @@ async def test_legacy_pending_files_refresh_details_without_replaying_consent(ri
     assert shot.is_file() and report.is_file()
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 def test_revision_endpoint_requires_auth_and_rejects_paths_and_collisions(rig):
     shot = rig.desk / "스크린샷 2026-12-13 오후 1.00.00.png"
     _stage(rig, [shot], suggested="따리.png")
@@ -520,6 +535,7 @@ def test_revision_endpoint_requires_auth_and_rejects_paths_and_collisions(rig):
     assert shot.is_file() and target.read_text() == "occupied"
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_revised_name_is_independent_of_unused_name_and_old_buttons_never_revive(rig):
     shot = rig.desk / "Screenshot 2026-12-13 at 2.01.01 PM.png"
     _stage(rig, [shot], suggested="따리.png")
