@@ -204,8 +204,8 @@ class LocalInferenceUnavailableError(DahriError):
     code = "E_LOCAL_INFERENCE_UNAVAILABLE"
     http_status = 503
     retryable = True
-    default_fix_hint = "Start local oMLX (:8000) or Ollama (:11434); Dahri will never fall back to cloud APIs."
-    doc_url = "docs/TROUBLESHOOTING.md#1-local-inference-e_local_inference_unavailable"
+    default_fix_hint = "설정 → AI 모델에서 Qwen3.5 4B 설치 상태와 응답을 확인해 주세요."
+    doc_url = "docs/USER_GUIDE.md#모델-설치-문제-해결"
 
 
 class MoleUnavailableError(DahriError):

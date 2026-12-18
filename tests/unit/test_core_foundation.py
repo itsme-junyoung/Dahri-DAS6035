@@ -72,7 +72,7 @@ def test_canonical_11_error_codes_and_hierarchy() -> None:
         BatchAlreadyCommittingError("already committing"),
         UndoConflictError("hash mismatch", details={"subcode": "E_UNDO_HASH_MISMATCH"}),
         MacOSTccDeniedError("tcc denied"),
-        LocalInferenceUnavailableError("omlx and ollama down"),
+        LocalInferenceUnavailableError("Qwen unavailable"),
         MoleUnavailableError("mo missing"),
         InternalDahriError("unexpected"),
     ]
@@ -82,7 +82,11 @@ def test_canonical_11_error_codes_and_hierarchy() -> None:
         assert isinstance(api_err, ApiError)
         assert api_err.code == err.code
         assert api_err.fix_hint
-        assert api_err.doc_url.startswith("docs/TROUBLESHOOTING.md#")
+        if isinstance(err, LocalInferenceUnavailableError):
+            assert "Qwen3.5 4B" in api_err.fix_hint
+            assert api_err.doc_url == "docs/USER_GUIDE.md#모델-설치-문제-해결"
+        else:
+            assert api_err.doc_url.startswith("docs/TROUBLESHOOTING.md#")
 
 
 def test_file_op_discriminated_union_and_frozen_immutability() -> None:
