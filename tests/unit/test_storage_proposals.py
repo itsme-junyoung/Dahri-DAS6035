@@ -243,3 +243,21 @@ def test_large_installer_requires_current_complete_plan(home, monkeypatch):
     assert item.kind == "large" and item.destination == "installers"
     pkg.write_bytes(b"xar!changed")
     assert not storage_proposals(state).items
+
+
+def test_new_model_threshold_crossing_after_deferral(home):
+    from dahri_core.steward.storage_proposals import storage_proposals
+
+    models = home / ".ollama/models"
+    models.mkdir(parents=True)
+    state = _app(home).state.dahri
+
+    def large_id(hours, size):
+        _sample(state, models, (hours, size, "complete", "path_walk"))
+        return next((i.id for i in storage_proposals(state).items if i.kind == "large"), None)
+
+    first = large_id(4, 600)
+    assert first and large_id(3, 605) == first
+    assert large_id(2, 400) is None
+    second = large_id(1, 600)
+    assert second and second != first and large_id(0, 610) == second

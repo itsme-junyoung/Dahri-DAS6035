@@ -30,12 +30,13 @@ function spaceChange(delta: number | null | undefined) {
 function CleanResult({ result }: { result: CleanNowResult }) {
   const { deleted_count, deleted_bytes, skipped_count, free_delta_bytes: delta } = result;
   return <>
-    {deleted_count === 0 ? <strong>{skipped_count}개 모두 건너뛰었습니다.</strong> : <>
+    {deleted_count === 0 && !result.unrestored_files && !result.unrestored_stores ? <strong>{skipped_count}개 모두 건너뛰었습니다.</strong> : <>
       <strong>{deleted_count}개 삭제 · {size(deleted_bytes)}</strong>
       {skipped_count > 0 && <span> · {skipped_count}개 건너뜀</span>}
     </>}
     <p>여유 공간 변화 {spaceChange(delta)}</p>
     {!!result.interrupted_stores && <p className="cache-note">정리 도중 중단된 캐시 저장소 {result.interrupted_stores}개</p>}
+    {!!result.unrestored_files && <p className="cache-note">원래 이름으로 복구하지 못한 파일 {result.unrestored_files}개</p>}
     {!!result.unrestored_stores && <p className="cache-note">원래 위치로 복구하지 못한 저장소 {result.unrestored_stores}개</p>}
   </>;
 }

@@ -18,11 +18,6 @@ from typing import TYPE_CHECKING
 from dahri_core.maintenance import clean_now as clean
 from dahri_core.maintenance.handle_guard import HandleProbeResult
 from dahri_core.steward.agent_paths import overlaps_agent_data
-from dahri_core.storage.exclusions import (
-    is_protected_cache_path,
-    is_sacred_protected,
-    matches_upcoming_deadline,
-)
 
 if TYPE_CHECKING:
     from dahri_core.api.app import DahriAppState
@@ -162,12 +157,7 @@ def _scope(state: DahriAppState) -> SacredFences:
 
 
 def _validate_path(state: DahriAppState, fences: SacredFences, path: Path) -> None:
-    if (
-        is_sacred_protected(path, fences)
-        or is_protected_cache_path(path)
-        or path.is_relative_to(state.config.data_dir)
-        or matches_upcoming_deadline(path, state.config.deadlines)[0]
-    ):
+    if clean._protected(state, path, fences=fences):
         raise ValueError
 
 

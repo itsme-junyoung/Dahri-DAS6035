@@ -257,3 +257,20 @@ def test_expired_passive_previews_do_not_accumulate_or_erase_history(client: Tes
     assert plans.load_plan(expired.split(".")[0]) is None
     assert plans.load_plan(manual) and plans.load_plan(token.split(".")[0])
     assert plans.list_audit_entries()[1] == 1
+
+
+def test_unrestored_file_requires_attention(client, monkeypatch):
+    from dahri_core.maintenance import clean_now
+
+    old(BREW)
+    token = client.get(API + "/preview").json()["token"]
+
+    def restore_failure(*_):
+        raise clean_now.RestoreFailed()
+
+    monkeypatch.setattr(clean_now, "_delete_verified", restore_failure)
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert result["unrestored_files"] == 1
+    assert result["deleted_count"] == result["skipped_count"] == 0
+    entry = client.get("/api/v1/ledger/timeline?limit=10").json()["items"][0]
+    assert entry["outcome"] == "attention" and "파일 1개 복구 실패" in entry["title_ko"]

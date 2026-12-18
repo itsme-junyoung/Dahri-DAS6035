@@ -573,6 +573,8 @@ def query_ledger_timeline(
                     title += f" · {result['skipped_count']}개 건너뜀"
                 if result.get("interrupted_stores"):
                     title += f" · 중단 {result['interrupted_stores']}곳"
+                if result.get("unrestored_files"):
+                    title += f" · 파일 {result['unrestored_files']}개 복구 실패"
                 if result.get("unrestored_stores"):
                     title += f" · 원래 위치로 복구 실패 {result['unrestored_stores']}곳"
                 delta = result["free_delta_bytes"]

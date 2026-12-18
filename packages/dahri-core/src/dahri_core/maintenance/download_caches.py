@@ -363,37 +363,6 @@ class _Scan:
                 return self.package_zip(stream, r"[^/]+/composer\.json", package)
         return False
 
-    def conda(self, path: Path, stream: BinaryIO) -> bool:
-        name = path.name.removesuffix(".tar.bz2")
-        info = path.parent / name / "info"
-        record = json.loads(self.read(info / "repodata_record.json"))
-        index = json.loads(self.read(info / "index.json"))
-        paths = json.loads(self.read(info / "paths.json"))
-        if paths["paths_version"] != 1 or not paths["paths"]:
-            return False
-        for row in paths["paths"]:
-            self.tick()
-            self.remaining -= 1
-            relative = Path(row["_path"])
-            if (
-                relative.is_absolute()
-                or not relative.parts
-                or relative.parts[0] == "info"
-                or ".." in relative.parts
-                or row["path_type"] != "hardlink"
-            ):
-                return False
-            with self.opened(info.parent / relative) as (_, copy):
-                if self.digest(copy) != row["sha256"]:
-                    return False
-        return (
-            record["fn"] == path.name
-            and "-".join(record[k] for k in ("name", "version", "build")) == name
-            and all(index[k] == record[k] for k in ("name", "version", "build"))
-            and record["sha256"] == self.digest(stream)
-            and self.tar(stream, path.name)
-        )
-
     def opam(self, path: Path, stream: BinaryIO) -> bool:
         if path.parent.name != path.name[:2] or path.name != self.digest(stream):
             return False
@@ -493,13 +462,6 @@ def scan_downloads(
                 ("composer", "php"),
                 s.composer,
                 s.paths(home / root, part, part, r"[0-9a-f]{40}\.zip"),
-            )
-        for root in ("miniconda3", "anaconda3", "miniforge3"):
-            visit(
-                "Conda",
-                ("conda", "micromamba", "mamba", "conda.exe"),
-                s.conda,
-                s.paths(home / root / "pkgs", r"[a-zA-Z0-9_.-]+-[\w.]+-[\w.]+\.tar\.bz2"),
             )
         visit(
             "opam",

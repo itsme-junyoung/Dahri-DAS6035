@@ -220,13 +220,21 @@ def storage_proposals(state: DahriAppState) -> StorageProposals:
         measured, size = points[-1]
         if model:
             if size >= _LARGE and sid not in growth and path == Path.home() / ".ollama/models":
-                try:
-                    changed = path.lstat().st_mtime_ns
-                except OSError:
+                if not path.is_dir() or path.is_symlink():
                     continue
+                # A change under blobs/ need not change the models directory mtime.
+                # Use the observed crossing, not the latest reading in the same run.
+                crossed = next(
+                    (
+                        points[i + 1][0]
+                        for i in range(len(points) - 2, -1, -1)
+                        if points[i][1] < _LARGE
+                    ),
+                    None,
+                )
                 items.append(
                     StorageProposal(
-                        id=_id(sid, subject.growth_scope, changed),
+                        id=_id(sid, subject.growth_scope, crossed),
                         kind="large",
                         summary=f"Ollama 모델 폴더 사용량은 {_size(size)}입니다.",
                         evidence=[f"{_date(measured)}에 측정한 폴더 전체 사용량입니다."],

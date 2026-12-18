@@ -2516,6 +2516,11 @@ export interface components {
              * @default 0
              */
             unrestored_stores: number;
+            /**
+             * Unrestored Files
+             * @default 0
+             */
+            unrestored_files: number;
         };
         /** CleanNowRun */
         CleanNowRun: {

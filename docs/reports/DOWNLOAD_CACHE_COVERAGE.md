@@ -1,6 +1,6 @@
 # 다운로드 캐시 구현 범위
 
-[재검토표](MOLE_CLEAN_REVIEW.md)의 20개 중 아래 9개 규칙에서 일부 형식만 지원한다. 후보와 대조 파일 모두 7일 이상 지난 사용자 소유 단일 링크 파일이어야 한다. 기존 보호 경로·작업 폴더·열린 파일 검사를 적용하고, 실행할 때 같은 근거를 다시 읽는다. 검사 시간·항목 한도는 기존 네 규칙과 공유한다. 설치 명령이나 네트워크 조회를 실행하지 않는다.
+[재검토표](MOLE_CLEAN_REVIEW.md)의 20개 중 아래 8개 규칙에서 일부 형식만 지원한다. 후보와 대조 파일 모두 7일 이상 지난 사용자 소유 단일 링크 파일이어야 한다. 기존 보호 경로·작업 폴더·열린 파일 검사를 적용하고, 실행할 때 같은 근거를 다시 읽는다. 검사 시간·항목 한도는 기존 네 규칙과 공유한다. 설치 명령이나 네트워크 조회를 실행하지 않는다.
 
 | 번호 | 결과 | 확인 조건 또는 제외 이유 |
 |---|---|---|
@@ -14,7 +14,7 @@
 | F08 | 보존 | pnpm 메타데이터만으로 인증 응답과 오프라인 전용 사용을 구분하지 못한다. |
 | F09 | 지원 | [Composer](https://github.com/composer/composer/blob/main/src/Composer/Downloader/FileDownloader.php)의 두 표준 캐시에서 Packagist 기록의 GitHub URL 키·배포 체크섬과 ZIP 내부 패키지명을 대조한다. 빈 체크섬은 제외한다. |
 | F10 | 지원 | [NuGet](https://github.com/NuGet/NuGet.Client/blob/dev/src/NuGet.Core/NuGet.Protocol/Utility/FindPackagesByIdNupkgDownloader.cs) 공개 인덱스 형식의 HTTP 캐시에서 정식 3자리 버전만 검사한다. 전역 설치 기록·nupkg·SHA-512·내부 nuspec 이름을 대조한다. |
-| F11 | 지원 | 홈의 miniconda3·anaconda3·miniforge3 아래 tar.bz2만 허용한다. 압축본, 추출한 패키지 정보와 파일 목록의 모든 SHA-256을 대조한다. 실제 다중 링크, 공유 설치 및 micromamba는 제외한다. |
+| F11 | 보존 | Conda 압축본의 내부 목록과 풀어 둔 파일의 일치 여부를 외부 설치 기록만으로 확인할 수 없어 보존한다. |
 | F12 | 지원 | [Arduino 보드 인덱스](https://arduino.github.io/arduino-cli/dev/package_index_json-specification/)와 설치 기록·플랫폼 버전·공식 URL·크기·SHA-256이 일치하는 tar 압축본만 허용한다. 사용자 라이브러리 ZIP은 보존한다. |
 | F13 | 보존 | Expo 응답의 출처와 스키마 버전을 확인할 로컬 근거가 부족하다. |
 | F14 | 지원 | opam SHA-256 경로의 tar.gz 내용과 SHA-512 경로의 독립 사본을 확인하고 SHA-512 사본을 남긴다. |

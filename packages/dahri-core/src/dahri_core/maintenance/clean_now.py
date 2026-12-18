@@ -62,6 +62,7 @@ class CleanNowResult(BaseModel):
     free_delta_bytes: int | None
     interrupted_stores: int = 0
     unrestored_stores: int = 0
+    unrestored_files: int = 0
 
 
 @dataclass(frozen=True)
@@ -399,7 +400,7 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
     allowed = set(payload["instant_v1"])
     entries, _ = _scan(state)
     stores, _ = app_caches.scan(state)
-    count = size = 0
+    count = size = unrestored_files = 0
     # The scan can take seconds. Never rely on the pre-scan open-file list here.
     probe = state.handle_guard.probe(force=True)
     before = _free()
@@ -432,6 +433,8 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
                     _delete_verified(fd, file)
                     count += 1
                     size += file.size
+        except RestoreFailed:
+            unrestored_files += 1
         except (OSError, ValueError):
             continue
     interrupted = unrestored = 0
@@ -450,7 +453,8 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
         interrupted_stores=interrupted,
         unrestored_stores=unrestored,
         deleted_bytes=size,
-        skipped_count=payload["count"] - count,
+        unrestored_files=unrestored_files,
+        skipped_count=payload["count"] - count - unrestored_files,
         free_delta_bytes=after - before if before is not None and after is not None else None,
     )
     state.maintenance_plans.record_audit_entry(
@@ -458,7 +462,11 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
         domain="clean",
         action_id="clean_now",
         target_path="지금 정리",
-        outcome="attention" if interrupted or unrestored else "applied" if count else "skipped",
+        outcome="attention"
+        if interrupted or unrestored or unrestored_files
+        else "applied"
+        if count
+        else "skipped",
         detail=result.model_dump(),
     )
     publish_maintenance_ledger_committed(state, domain="clean", plan_id=plan)

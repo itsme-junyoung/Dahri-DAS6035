@@ -210,3 +210,13 @@ it("opens the proposal's destination and exposes restoration separately", async 
   fireEvent.click(screen.getByRole("button", { name: "설치 파일 보기" }));
   expect(window.location.search).toContain("subtab=installers");
 });
+
+it("distinguishes a failed restore from skipping an untouched cache", async () => {
+  home({
+    [preview]: { groups, token: "restore", partial: false },
+    [run]: { deleted_count: 0, deleted_bytes: 0, skipped_count: 2, unrestored_files: 1, free_delta_bytes: 0 },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "지금 정리" }));
+  expect(await screen.findByText(/원래 이름으로 복구하지 못한 파일 1개/)).toBeVisible();
+  expect(screen.queryByText(/모두 건너뛰었습니다/)).toBeNull();
+});

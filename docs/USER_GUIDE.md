@@ -14,7 +14,7 @@
 | --- | --- |
 | 종료한 Chrome·Arc·Dia·Brave·Vivaldi의 지원 프로필에서 확인한 일반 HTTP·코드·그래픽 캐시 | 쿠키, 세션, 확장, 오프라인 데이터와 형식을 확인할 수 없는 저장소 |
 | Claude·Cursor·VS Code의 전용 HTTP·코드·그래픽 캐시, Codex의 지정 프로필과 파티션의 HTTP·코드 캐시 | 대화, 작업 기록, 프로젝트, 모델, 설정과 CLI 홈 |
-| zsh 자동 완성 생성물과 설치 근거를 확인한 rustup·pyenv·rbenv·Composer·NuGet·Conda·Arduino·opam 사본 | 출처와 버전 또는 남은 사본을 확인할 수 없는 파일 |
+| zsh 자동 완성 생성물과 설치 근거를 확인한 rustup·pyenv·rbenv·Composer·NuGet·Arduino·opam 사본 | 출처와 버전 또는 남은 사본을 확인할 수 없는 파일 |
 | Homebrew 다운로드 중 완성된 bottle 압축본 | 설치한 버전, Cask, 잠금, 부분 다운로드 |
 | Cargo 공식 레지스트리의 패키지 압축본 | 소스, 인덱스, 설정, Git 저장소 |
 | pip HTTP 응답과 메타데이터 쌍 | 로컬 빌드 wheel, 한쪽만 남은 파일 |
