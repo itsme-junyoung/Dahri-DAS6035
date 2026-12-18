@@ -16,15 +16,12 @@ import {
 import { useDevMode } from "../lib/devMode";
 import { ChatSetup } from "./ChatSetup";
 import { DahriMascot } from "./DahriMascot";
-import { LocalModelSetupPanel } from "./LocalModelSetupPanel";
 import { formatApiErrorKo } from "../lib/errorEmpathy";
 import {
   type GovernancePatchRequest,
   type GovernanceResponse,
   type HealthResponse,
-  type ModelPullState,
   type OrganizationMode,
-  type ProfileSelectPayload,
 } from "../lib/types";
 
 export type NotifyFn = (
@@ -43,9 +40,6 @@ export interface FirstRunOnboardingCardProps {
   onDismiss: () => void;
   onStartChat?: () => void;
   onNotify: NotifyFn;
-  livePullState?: ModelPullState | null;
-  onRefreshHealth?: () => Promise<void>;
-  onSelectProfile?: (preset: ProfileSelectPayload) => Promise<void>;
 }
 
 type BusyAction = "seed" | "cleanup" | "scan" | "mode" | "screenshot" | null;
@@ -85,7 +79,6 @@ function resolveGovernanceMode(governance: GovernanceResponse | null): Organizat
 }
 
 export function FirstRunOnboardingCard({
-  health,
   governance,
   onSeedSamples,
   onCleanupSamples,
@@ -94,13 +87,9 @@ export function FirstRunOnboardingCard({
   onDismiss,
   onStartChat,
   onNotify,
-  livePullState,
-  onRefreshHealth,
-  onSelectProfile,
 }: FirstRunOnboardingCardProps) {
   const { devMode } = useDevMode();
   const [chatBusy, setChatBusy] = useState(false);
-  const [advanced, setAdvanced] = useState(false);
   const [busyAction, setBusyAction] = useState<BusyAction>(null);
 
   const zeroEgressActive = governance ? governance.zero_egress_active : true;
@@ -253,25 +242,7 @@ export function FirstRunOnboardingCard({
                   </span>
                 </div>
 
-                {onStartChat && !advanced ? <>
-                  <ChatSetup welcome busy={chatBusy} setBusy={setChatBusy} onReady={onStartChat} />
-                  <button className="steward-link" disabled={chatBusy} onClick={() => setAdvanced(true)}>
-                    파일 분석 모델 설정 보기
-                  </button>
-                </> : <>
-                  <p>파일 분석 모델은 꼭 켜지 않아도 돼요. Apple Intelligence로 대화할 때는 필요하지 않아요.</p>
-                  <LocalModelSetupPanel
-                    health={health}
-                    livePullState={livePullState}
-                    onRefreshParent={onRefreshHealth}
-                    onSelectProfile={onSelectProfile}
-                    onSkipWithoutAi={() => {
-                      onNotify("파일 분석 모델은 나중에 설정할 수 있어요.", "safe");
-                      onDismiss();
-                    }}
-                    onNotify={onNotify}
-                  />
-                </>}
+                <ChatSetup welcome busy={chatBusy} setBusy={setChatBusy} onReady={onStartChat ?? onDismiss} />
               </div>
             </div>
           </li>

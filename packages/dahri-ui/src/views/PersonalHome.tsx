@@ -542,7 +542,7 @@ function ConversationBody(props: BodyProps) {
               state === "error" ? "홈을 불러오지 못했어요" : "무엇을 도와드릴까요?"}</h1>}
             {start && <>
               <ChatSetup key={session.generation} welcome busy={setupBusy || seeding || committing}
-                onModels={() => onOpenSettings("models")} settingsOpen={Boolean(props.settingsOpen)} setBusy={setSetupBusy}
+                settingsOpen={Boolean(props.settingsOpen)} setBusy={setSetupBusy}
                 onReady={() => { props.onSkip(); window.requestAnimationFrame(() => input.current?.focus()); }} />
               {!direct && <>
                 <p>대화 없이도 파일부터 살펴볼 수 있어요.</p>
@@ -654,9 +654,6 @@ function ConversationBody(props: BodyProps) {
               setRetryDraft(false);
               const value = event.target.value;
               if (replying) { setReply({ ...reply, draft: value }); return; }
-              if (!start && !draft && value && !id && !showCare && !direct && value.length <= 2) {
-                void dahriApi.prepareConversation().catch(() => {});
-              }
               patch({ draft: value });
             }}
             onKeyDown={event => {

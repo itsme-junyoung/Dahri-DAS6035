@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
@@ -182,7 +182,6 @@ const MOCK_TRACE_DETAIL: TraceRunDetail = {
 
 function createMockFetch(overrides?: {
   health?: HealthResponse;
-  selectProfile?: () => Promise<Response>;
   inbox?: InboxBatchSummary[];
   traces?: TraceRunSummary[];
   traceDetail?: TraceRunDetail;
@@ -196,8 +195,8 @@ function createMockFetch(overrides?: {
     const url = typeof input === "string" ? input : input.toString();
     const method = (init?.method ?? "GET").toUpperCase();
 
-    if (url.endsWith("/api/v1/profiles/select") && method === "POST" && overrides?.selectProfile) {
-      return overrides.selectProfile();
+    if (url.endsWith("/api/v1/conversation/provider")) {
+      return Response.json({ provider: "off", pack_installed: false, pack_model: "qwen3.5:4b" });
     }
     if (url.endsWith("/api/v1/health")) {
       return new Response(JSON.stringify(health), { status: 200 });
@@ -361,123 +360,6 @@ describe("Dahri Control Center — Keyboard Guards, Inbox CSRF & Qwen ModelProfi
     expect(screen.getByTestId("inbox-row-P-001")).toBeInTheDocument();
   });
 
-  it("keeps per-profile values when selecting the recommended compact model", async () => {
-    const health: HealthResponse = {
-      ...MOCK_HEALTH_WORKSTATION,
-      configured_profile: "workstation-qwen38-q4", selection_source: "saved",
-      active_model: "private-27b", recommended_model: "saved:4b",
-      profile_models: { "compact-qwen-4b-q4": "saved:4b" },
-      recommendation_reason: "메모리 18 GiB · 경량 모델을 추천합니다.",
-    };
-    const requests = createMockFetch({ health, selectProfile: async () => Response.json({}) });
-    vi.stubGlobal("fetch", requests);
-    const user = userEvent.setup();
-    render(<App initialView="inbox" enableSse={false} />);
-    await user.click(screen.getByRole("button", { name: "설정 열기" }));
-    await user.click(screen.getByRole("tab", { name: "AI 모델" }));
-    expect(await screen.findByText(/추천 모델 saved:4b/)).toBeVisible();
-    expect(screen.getByTestId("current-model")).toHaveTextContent("private-27b");
-    expect(screen.getByRole("option", { name: "saved:4b" })).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole("combobox", { name: "모델 선택" }), "compact-4b");
-    expect(screen.getByText(/대화와 작성 중인 내용이 지워져요/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "변경 적용" }));
-    const changes = requests.mock.calls.filter(([url]) => String(url).endsWith("/profiles/select"));
-    expect(JSON.parse(String(changes[0][1]?.body))).toEqual({ profile_id: "compact-qwen-4b-q4" });
-  });
-
-  it("explains an environment pin and keeps the saved selection visible", async () => {
-    vi.stubGlobal("fetch", createMockFetch({ health: {
-      ...MOCK_HEALTH_WORKSTATION, configured_profile: "compact-qwen-4b-q4",
-      active_model: "private-27b", selection_source: "environment", inference_deferred: true,
-    } }));
-    const user = userEvent.setup();
-    render(<App initialView="inbox" enableSse={false} />);
-    await user.click(screen.getByRole("button", { name: "설정 열기" }));
-    await user.click(screen.getByRole("tab", { name: "AI 모델" }));
-    expect(await screen.findByText(/DAHRI_MODEL_PROFILE/)).toBeVisible();
-    expect(screen.getByText(/잠시 미뤄 둘게요/)).toBeVisible();
-    expect(screen.getByTestId("model-profile-selector")).toBeDisabled();
-    expect(screen.getByTestId("model-profile-selector")).toHaveValue("compact-4b");
-    expect(screen.getByTestId("current-model")).toHaveTextContent("private-27b");
-  });
-
-  it("changes a model only on apply, blocks duplicate writes and reports a failed request in settings", async () => {
-    let finish!: (response: Response) => void;
-    const result = new Promise<Response>(resolve => { finish = resolve; });
-    const health: HealthResponse = { ...MOCK_HEALTH_WORKSTATION, configured_profile: null };
-    const selectProfile = vi.fn().mockReturnValueOnce(result);
-    const requests = createMockFetch({ health, selectProfile });
-    vi.stubGlobal("fetch", requests);
-    const changes = () => requests.mock.calls.filter(([url]) => String(url).endsWith("/profiles/select"));
-    const user = userEvent.setup();
-    render(<App initialView="home" enableSse={false} />);
-    const trigger = screen.getByRole("button", { name: "설정 열기" });
-    await user.click(trigger);
-    await user.click(screen.getByRole("tab", { name: "AI 모델" }));
-    const select = screen.getByRole("combobox", { name: "모델 선택" });
-    await waitFor(() => expect(select).toHaveValue("auto"));
-    expect(select).toHaveTextContent("Qwen3-VL 8B · Ollama");
-    expect(select).toHaveTextContent("Qwen3-VL 8B · oMLX");
-    expect(select).not.toHaveTextContent(/빠름|고성능|가벼운|8192/);
-    await user.selectOptions(select, "balanced-omlx");
-    expect(changes()).toHaveLength(0);
-    const apply = screen.getByRole("button", { name: "변경 적용" });
-    await user.dblClick(apply);
-    expect(select).toBeDisabled();
-    expect(apply).toBeDisabled();
-    expect(changes()).toHaveLength(1);
-    expect(JSON.parse(String(changes()[0][1]?.body))).toEqual({
-      profile_id: "balanced-qwen-8b-q4", backend: "openai_compat_local",
-      chat_model: "mlx-community/Qwen3-VL-8B-Instruct-4bit",
-      vlm_model: "mlx-community/Qwen3-VL-8B-Instruct-4bit", num_ctx: 8192, keep_alive: "5m",
-    });
-    finish(new Response("Unavailable", { status: 503 }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("모델 설정을 바꾸지 못했어요");
-    expect(apply).toBeEnabled();
-    selectProfile.mockImplementationOnce(async () => Response.json({
-      code: "E_VALIDATION_ERROR", message: "address", param: "base_url",
-    }, { status: 400 }));
-    await user.click(apply);
-    expect(await screen.findByRole("alert")).toHaveTextContent("기존 주소를 유지했어요");
-    selectProfile.mockImplementationOnce(async () => {
-      health.configured_profile = health.active_profile = "balanced-qwen-8b-q4";
-      health.active_model = "mlx-community/Qwen3-VL-8B-Instruct-4bit";
-      return Response.json({ active_profile: health.active_profile });
-    });
-    await user.click(apply);
-    await waitFor(() => expect(screen.getByTestId("current-model")).toHaveTextContent("Qwen3-VL 8B · oMLX"));
-    expect(select).toHaveValue("balanced-omlx");
-    expect(apply).not.toBeInTheDocument();
-    expect(changes()).toHaveLength(3);
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
-  });
-
-  it("distinguishes an unknown runtime from auto and drops stale health when the next read fails", async () => {
-    const user = userEvent.setup();
-    vi.stubGlobal("fetch", createMockFetch({ health: {
-      ...MOCK_HEALTH_WORKSTATION, configured_profile: "balanced-qwen-8b-q4",
-      active_profile: "balanced-qwen-8b-q4", chat_model_ready: false,
-    } }));
-    render(<App initialView="inbox" enableSse={false} />);
-    await user.click(screen.getByRole("button", { name: "설정 열기" }));
-    await user.click(await screen.findByRole("tab", { name: "AI 모델" }));
-    expect(await screen.findByText("이 모델을 사용할 수 없어요.")).toBeVisible();
-    const select = screen.getByRole("combobox", { name: "모델 선택" });
-    expect(select).toHaveValue("");
-    expect(screen.getByTestId("current-model")).toHaveTextContent("Qwen3-VL 8B");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("Unavailable", { status: 503 })));
-    await user.click(
-      within(screen.getByText("이 모델을 사용할 수 없어요.").parentElement!).getByRole("button", {
-        name: "다시 확인",
-      }),
-    );
-    expect(await screen.findByText("모델 상태를 확인하지 못했어요.")).toBeVisible();
-    expect(screen.getByTestId("current-model")).toHaveTextContent("미확인");
-    expect(select).toBeDisabled();
-  });
-
   it("shows actual model profiles in settings and scales the diagnostic context budget", async () => {
     const user = userEvent.setup();
     const openSettings = async () => {
@@ -485,47 +367,15 @@ describe("Dahri Control Center — Keyboard Guards, Inbox CSRF & Qwen ModelProfi
       await user.click(screen.getByRole("button", { name: "설정 열기" }));
       await user.click(await screen.findByRole("tab", { name: "AI 모델" }));
     };
-    const toggleDevMode = async () => {
-      await user.click(screen.getByRole("button", { name: "설정 열기" }));
-      await user.click(await screen.findByRole("tab", { name: "개발자" }));
-      await user.click(await screen.findByTestId("dev-mode-toggle"));
-      await user.keyboard("{Escape}");
-    };
-    // 1. Default workstation-qwen38-q4 (num_ctx=8192): Consumer label by default, raw model in devMode
-    try {
-      window.localStorage.removeItem("dahri-dev-mode");
-    } catch {
-      // ignore
-    }
+    // Historical traces keep their original context budget, independent of settings.
     const { unmount } = render(<App initialView="traces" enableSse={false} />);
     await openSettings();
-    await waitFor(() => {
-      expect(screen.getByTestId("current-model")).toHaveAttribute(
-        "data-profile-id",
-        "workstation-qwen38-q4",
-      );
-      expect(screen.getByTestId("current-model")).toHaveTextContent("Qwen3.8 27B");
-      expect(screen.getByTestId("model-profile-selector")).toHaveValue("");
-      expect(screen.getByTestId("context-budget-strip")).toHaveAttribute(
-        "data-num-ctx",
-        "8192",
-      );
-      expect(screen.getByTestId("kv-cache-hit-badge")).toHaveTextContent("94.2%");
-    });
-
+    expect(await screen.findByRole("button", { name: "Qwen3.5 4B 다운로드" })).toBeVisible();
+    expect(screen.queryByTestId("model-profile-selector")).toBeNull();
+    expect(await screen.findByTestId("context-budget-strip")).toHaveAttribute("data-num-ctx", "8192");
+    expect(screen.getByTestId("kv-cache-hit-badge")).toHaveTextContent("94.2%");
     await user.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: "설정 열기" })).toHaveFocus();
-    await toggleDevMode();
-    await openSettings();
-    await user.click(await screen.findByText("진단 정보"));
-    await waitFor(() => {
-      expect(screen.getByTestId("model-profile-badge")).toHaveTextContent(
-        "Qwen3.8-27B-oQ4e · oMLX :8000",
-      );
-    });
-    await user.keyboard("{Escape}");
-    // Reset devMode to consumer default for next renders
-    await toggleDevMode();
     unmount();
 
     // 2. Low-RAM compact-qwen-4b-q4 (num_ctx=4096)
@@ -556,11 +406,6 @@ describe("Dahri Control Center — Keyboard Guards, Inbox CSRF & Qwen ModelProfi
     const compactRender = render(<App initialView="traces" enableSse={false} />);
     await openSettings();
     await waitFor(() => {
-      expect(screen.getByTestId("current-model")).toHaveAttribute(
-        "data-profile-id",
-        "compact-qwen-4b-q4",
-      );
-      expect(screen.getByTestId("current-model")).toHaveTextContent("Qwen3-VL 4B");
       expect(screen.getByTestId("context-budget-strip")).toHaveAttribute(
         "data-num-ctx",
         "4096",
@@ -592,11 +437,6 @@ describe("Dahri Control Center — Keyboard Guards, Inbox CSRF & Qwen ModelProfi
     render(<App initialView="traces" enableSse={false} />);
     await openSettings();
     await waitFor(() => {
-      expect(screen.getByTestId("current-model")).toHaveAttribute(
-        "data-profile-id",
-        "edge-qwen-2b-q4",
-      );
-      expect(screen.getByTestId("current-model")).toHaveTextContent("Qwen3 1.7B");
       expect(
         screen.getByText("VLM 건너뜀 · ANE OCR + lexical_only"),
       ).toBeInTheDocument();

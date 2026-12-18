@@ -147,7 +147,7 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
       "이 Mac에서만 안전하게 작동해요",
     );
     expect(screen.getByTestId("onboarding-shield-status")).toHaveTextContent("외부 전송 없음");
-    expect(screen.getByTestId("model-readiness-badge")).toHaveTextContent("대화 모델 설치 확인");
+    expect(screen.getByRole("button", { name: "기본 기능으로 시작" })).toBeEnabled();
     expect(screen.queryByText("AI 준비 완료")).not.toBeInTheDocument();
     expect(screen.getByTestId("onboarding-step-1")).not.toHaveTextContent("oMLX :8000");
     expect(screen.queryByTestId("onboarding-offline-notice")).not.toBeInTheDocument();
@@ -202,9 +202,7 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
       />,
     );
 
-    const notice = screen.getByTestId("onboarding-offline-notice");
-    expect(notice).toBeInTheDocument();
-    expect(notice).toHaveTextContent("AI가 꺼져 있어도 샘플로 먼저 써볼 수 있어요.");
+    expect(screen.getByRole("button", { name: "기본 기능으로 시작" })).toBeEnabled();
     expect(screen.getByTestId("onboarding-shield-status")).toHaveTextContent("외부 전송 없음");
   });
 

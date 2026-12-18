@@ -32,9 +32,7 @@ import type {
   CareBoard,
   CareItem,
   GovernanceResponse,
-  HealthResponse,
   NotifyFn,
-  ProfileSelectPayload,
   StewardConfig,
   WatchSubjectSummary,
 } from "../lib/types";
@@ -71,10 +69,6 @@ export interface SettingsDialogProps {
   showPhotos: boolean;
   onTogglePhotos: () => void;
   onOpenGuide: () => void;
-  health: HealthResponse | null;
-  healthChecking: boolean;
-  onRetryHealth: () => void;
-  onSelectPreset: (preset: ProfileSelectPayload) => Promise<void>;
   governance: GovernanceResponse | null;
   onGovernanceChange: () => Promise<void>;
   onJumpToStorageAudit: () => void;
@@ -586,10 +580,6 @@ export function SettingsDialog({
   showPhotos,
   onTogglePhotos,
   onOpenGuide,
-  health,
-  healthChecking,
-  onRetryHealth,
-  onSelectPreset,
   governance,
   onGovernanceChange,
   onJumpToStorageAudit,
@@ -796,11 +786,6 @@ export function SettingsDialog({
 
           {activeTab === "models" && (
             <ModelSettingsContent
-              health={health}
-              checking={healthChecking}
-              onSelectPreset={onSelectPreset}
-              onRetry={onRetryHealth}
-              onSetup={onOpenGuide}
               onClose={onClose}
               onBusyChange={setDialogBusy}
             />
