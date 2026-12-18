@@ -768,6 +768,12 @@ export function StorageAuditView({
   };
 
   const xray = xrayData?.xray ?? null;
+  const section = new URLSearchParams(window.location.search).get("section");
+  useEffect(() => {
+    if (currentTab !== "overview" || loadingXray || !section ||
+        !["candidates", "developer-activity", "cache-followups"].includes(section)) return;
+    document.getElementById(`overview-${section}`)?.scrollIntoView?.({ block: "start" });
+  }, [currentTab, loadingXray, section]);
   const effectiveGov = localGov ?? governance ?? null;
   const connectedW3Roots = effectiveGov?.w3_diagnostic_roots ?? [];
   const recommendedW3Roots = effectiveGov?.recommended_w3_roots ?? [];
@@ -854,8 +860,9 @@ export function StorageAuditView({
 
   const filteredCandidates = useMemo(() => {
     if (!xray) return [];
-    return xray.candidates.filter((cand) => matchesStorageFilter(cand, categoryFilter));
-  }, [xray, categoryFilter]);
+    const rows = xray.candidates.filter((cand) => matchesStorageFilter(cand, categoryFilter));
+    return section === "candidates" ? rows.sort((a, b) => b.logical_bytes - a.logical_bytes) : rows;
+  }, [xray, categoryFilter, section]);
 
   const unconnectedRecommendedRoots = useMemo(() => {
     const connectedSet = new Set(connectedW3Roots.map((r) => r.path));
@@ -1535,6 +1542,7 @@ export function StorageAuditView({
         {/* Left: Storage Candidates + L3 Quarantine Staging + Paired Eval Scorecard */}
         <div className="min-[1400px]:col-span-7 space-y-5 min-w-0">
         <section
+          id="overview-candidates"
           aria-label="비울 수 있는 캐시"
           className="rounded-[10px] border flex flex-col overflow-hidden"
           style={{
@@ -1551,7 +1559,7 @@ export function StorageAuditView({
           >
             <div className="space-y-0.5">
               <h2 className="text-[14px] font-semibold" style={{ color: "var(--ink-primary)" }}>
-                비울 수 있는 캐시
+                {section === "candidates" ? "진단한 파일과 폴더 · 크기순" : "비울 수 있는 캐시"}
               </h2>
               <p className="text-[12px]" style={{ color: "var(--ink-secondary)" }}>
                 바로 지우지 않고 복원 대기함으로 옮겨 필요할 때 되돌릴 수 있어요.

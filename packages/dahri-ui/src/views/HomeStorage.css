@@ -19,15 +19,25 @@
 }
 .home-storage section + section { border-top: 1px solid var(--line); }
 .home-storage section > svg { align-self: start; color: var(--accent); margin-top: 2px; }
-.home-storage section:has(.cache-amount) > svg { margin-top: 9px; }
+.home-storage h2 { font-size: 14px; font-weight: 650; margin: 0 0 3px; }
+.home-storage section:first-of-type { padding-bottom: 4px; }
+.home-storage .storage-tools { padding: 0 0 10px 32px; border-bottom: 1px solid var(--line); }
+.storage-tools > button, .storage-evidence button { margin-left: -9px; gap: 4px; }
+.storage-tools button[aria-expanded=true] svg { transform: rotate(180deg); }
+.tool-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; }
+.tool-row button { flex: none; }
+.storage-links { grid-column: 2 / -1; }
+.storage-links button { margin-left: -9px; margin-right: 9px; }
+.storage-evidence { margin-top: 6px; }
+.storage-evidence p + p { margin-top: 4px; }
 .home-storage p { color: var(--ink-secondary); font-size: 13px; }
 .home-storage strong { font-weight: 650; font-size: 16px; }
 .home-storage .cache-amount { font-size: 25px; line-height: 1.4; letter-spacing: -.04em; margin-right: 4px; }
 .home-storage .cache-groups { margin: 2px 0 3px; color: var(--ink-primary); }
-.cache-groups span { white-space: nowrap; }
-.cache-groups span + span::before { content: " · "; color: var(--ink-muted); }
+.cache-groups summary { cursor: pointer; font-size: 13px; color: var(--accent); }
+.cache-groups div { font-size: 13px; padding-block: 5px; }
+.cache-groups span { display: block; color: var(--ink-secondary); }
 .home-storage .cache-note { color: var(--pending); }
-.growth-delta { font-weight: 600; color: var(--accent); margin-left: 4px; }
 .growth-actions { display: grid; justify-items: center; }
 .home-storage button:not(.talk-primary) {
   display: inline-flex;
@@ -45,6 +55,8 @@
 .talk-column:not(.talk-landing) .home-storage { max-height: 36%; overflow-y: auto; }
 @container dahri-home (max-width: 580px) {
   .home-storage { padding-inline: 14px; }
+  .home-storage .storage-tools { padding-left: 0; }
+  .storage-links { grid-column: 1; }
   .home-storage section { grid-template-columns: minmax(0,1fr); gap: 8px; padding-block: 13px; }
   .home-storage section > svg { display: none; }
   .home-storage section > button { justify-self: start; }

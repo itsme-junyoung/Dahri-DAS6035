@@ -17,6 +17,7 @@ import type {
   CareRule,
   ChatStatus,
   CleanNowPreview,
+  StorageProposals, WorktreeSummary, ToolPreview, ToolResult,
   CleanNowResult,
   CleanPlanRequest,
   CleanPlanResponse,
@@ -1231,6 +1232,24 @@ export function getMaintenanceStatus(
 
 export function getGrowthSuggestions(signal: AbortSignal) {
   return apiRequest<GrowthSuggestions>("/api/v1/steward/growth", { cache: "no-store", signal });
+}
+
+export function getStorageProposals(signal: AbortSignal) {
+  return apiRequest<StorageProposals>("/api/v1/steward/storage-proposals", { cache: "no-store", signal });
+}
+
+export function reviewWorktrees(id: string, signal: AbortSignal) {
+  return apiRequest<WorktreeSummary>(`/api/v1/steward/storage-proposals/${encodeURIComponent(id)}/worktrees`, { cache: "no-store", signal });
+}
+
+export function previewTools(signal: AbortSignal) {
+  return apiRequest<ToolPreview>("/api/v1/maintenance/clean-now/tools", { cache: "no-store", signal });
+}
+
+export function runTool(token: string) {
+  return cleanupRequest<ToolResult>("/api/v1/maintenance/clean-now/tools/run", {
+    method: "POST", body: JSON.stringify({ token }),
+  });
 }
 
 export function previewCleanNow(signal: AbortSignal) {

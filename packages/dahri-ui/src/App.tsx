@@ -38,6 +38,7 @@ import {
   type NotifyFn,
   type RecipePreviewTarget,
   type StewardStatusResponse,
+  type StorageSection,
   type StorageTab,
   type ToastAction,
   type TraceRunSummary,
@@ -362,6 +363,7 @@ function AppShell({
         planId?: string | null;
         ledgerTab?: LedgerFocusTab;
         storageTab?: StorageTab;
+        section?: StorageSection;
         storageSubTab?: CleanupSubTab;
         batchId?: string | null;
         insightId?: string | null;
@@ -396,6 +398,7 @@ function AppShell({
         const nextStorageTab = opts?.storageTab ?? "overview";
         const nextSubTab = opts?.storageSubTab ?? "clean";
         setStorageTab(nextStorageTab);
+        if (opts?.section) params.set("section", opts.section);
         if (nextStorageTab === "cleanup") {
           setStorageSubTab(nextSubTab);
         }
@@ -1262,7 +1265,7 @@ function AppShell({
           onNews={insightId => navigateView("insights", { insightId })}
           onSearch={() => { if (!homeBusy) setPaletteOpen(true); }}
           onHistory={batchId => navigateView("ledger", { ledgerTab: "history", batchId })}
-          onOpenStorageTab={(tab, subtab) => navigateView("storage", { storageTab: tab, storageSubTab: subtab })}
+          onOpenStorageTab={(tab, subtab, section) => navigateView("storage", { storageTab: tab, storageSubTab: subtab, section })}
         />
       ) : (
         <main id="dahri-main" tabIndex={-1} aria-label={navItems.find((item) => item.id === activeView)?.label ?? (activeView === "traces" ? "작동 기록" : undefined)}

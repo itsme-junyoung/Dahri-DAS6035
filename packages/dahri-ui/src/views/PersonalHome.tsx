@@ -9,7 +9,7 @@ import { applyUndoOverlay } from "../lib/careModel";
 import { ask, isScreenshots, newThread, type Conversation, type Hit, type Message, type Thread } from "../lib/conversation";
 import { formatApiErrorKo } from "../lib/errorEmpathy";
 import { CANONICAL_DEST_META, type CanonicalDestId, type CleanupSubTab, type InboxBatchSummary, type ManagedRootStatus,
-  type NotifyFn, type PersonalReviewResponse, type StewardInsightItem, type StewardStatusResponse, type StorageTab } from "../lib/types";
+  type NotifyFn, type PersonalReviewResponse, type StewardInsightItem, type StewardStatusResponse, type StorageSection, type StorageTab } from "../lib/types";
 import { HomeStorage } from "./HomeStorage";
 import { HomeGlance, HomeRequests, isCache, requestFor } from "./HomeRequests";
 import { MacCare, requestedOrder, useMacCare, type Care } from "./MacCare";
@@ -50,7 +50,7 @@ export interface PersonalHomeProps {
   onSample: () => Promise<void>;
   onSkip: () => void;
   onNotify: NotifyFn;
-  onOpenStorageTab?: (tab: StorageTab, subtab?: CleanupSubTab) => void;
+  onOpenStorageTab?: (tab: StorageTab, subtab?: CleanupSubTab, section?: StorageSection) => void;
 }
 
 function matchDestination(name: string, destinations: Record<string, string>) {
@@ -534,7 +534,7 @@ function ConversationBody(props: BodyProps) {
     <section className={landing ? "talk-column talk-landing" : "talk-column"} aria-label="대화">
       {!id && !direct && !start && state !== "loading" &&
         <HomeStorage compact={!landing} disabled={lock || scanning || !!waiting} setBusy={setCommitting}
-          refreshSeq={refreshSeq} onOpenStorageTab={props.onOpenStorageTab} />}
+          refreshSeq={refreshSeq} onHistory={onHistory} onOpenStorageTab={props.onOpenStorageTab} />}
       <div className="talk-scroll" ref={viewport} onScroll={history.onScroll}>
         <div className={id || (home && !showCare) ? "talk-flow" : "talk-flow messenger"} role="log">
           {(history.before || history.failed) && <button className="older-talk"
