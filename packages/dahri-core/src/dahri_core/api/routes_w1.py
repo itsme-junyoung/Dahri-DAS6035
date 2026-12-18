@@ -131,7 +131,8 @@ async def get_health(state: AuthState) -> HealthResponse:
         configured_profile=status.active_profile if status.active_chat_model_ready else None,
         omlx_ok=status.omlx_reachable,
         ollama_ok=status.ollama_reachable,
-        models_loaded=status.ollama_models if status.ollama_reachable else [],
+        # Status does not inspect runner memory. Report only confirmed loaded weights.
+        models_loaded=[],
         ttft_ms=ttft_ms,
         mole_version=None,
         vector_enabled=vector_enabled,

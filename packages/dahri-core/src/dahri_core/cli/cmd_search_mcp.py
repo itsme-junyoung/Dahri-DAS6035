@@ -18,7 +18,6 @@ def _execute_search(
     query: str,
     limit: int,
     json_output: bool,
-    lexical_only: bool,
 ) -> None:
     cfg = load_config()
     cfg.ensure_data_dirs()
@@ -65,15 +64,14 @@ def register(app: typer.Typer) -> None:
         ] = False,
         lexical_only: Annotated[
             bool,
-            typer.Option("--lexical-only", help="Skip vector embedding query and run lexical RRF only."),
+            typer.Option("--lexical-only", hidden=True),
         ] = False,
     ) -> None:
-        """Search indexed screenshots and documents via FTS5 trigram + Hangul 2-gram + optional bge-m3."""
+        """Search indexed screenshots and documents via FTS5 trigram and Hangul 2-gram."""
         _execute_search(
             query=query,
             limit=limit,
             json_output=json_output,
-            lexical_only=lexical_only,
         )
 
     @app.command("recall")
@@ -86,15 +84,14 @@ def register(app: typer.Typer) -> None:
         ] = False,
         lexical_only: Annotated[
             bool,
-            typer.Option("--lexical-only", help="Skip vector embedding query and run lexical RRF only."),
+            typer.Option("--lexical-only", hidden=True),
         ] = False,
     ) -> None:
-        """Alias for `dahri search`: hybrid Korean/English recall via FTS5 + Hangul 2-gram + bge-m3."""
+        """Search the Korean and English text index, as with `dahri search`."""
         _execute_search(
             query=query,
             limit=limit,
             json_output=json_output,
-            lexical_only=lexical_only,
         )
 
     @app.command("purge")
