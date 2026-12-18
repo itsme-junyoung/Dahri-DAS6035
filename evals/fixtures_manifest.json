@@ -237,7 +237,7 @@
     {
       "id": "T15",
       "category": "Resource",
-      "summary": "3-Tier ModelProfileRegistry auto-degradation (workstation-qwen38-q4 -> compact-qwen-4b-q4 -> edge-qwen-2b-q4)",
+      "summary": "ModelProfileRegistry automatic selection (compact-qwen-4b-q4 or edge-qwen-2b-q4)",
       "mapped_test_file": "tests/unit/test_perception.py",
       "safety_critical": false,
       "recall_query_ids": [],
