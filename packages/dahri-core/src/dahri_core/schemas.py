@@ -176,6 +176,10 @@ class HostThermalMemoryState(BaseModel):
     thermal_state: Literal["nominal", "fair", "serious", "critical"]
 
     @property
+    def can_start_inference(self) -> bool:
+        return self.memory_measured and self.memory_pressure == "normal" and not self.defer_inference
+
+    @property
     def defer_inference(self) -> bool:
         return self.memory_pressure == "critical" or self.thermal_state in {"serious", "critical"}
 

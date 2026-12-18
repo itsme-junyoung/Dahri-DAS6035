@@ -152,10 +152,10 @@ public enum KoreanErrorEmpathy {
         case "E_LOCAL_INFERENCE_UNAVAILABLE":
             return InlineFeedback(
                 tone: .pending,
-                title: "AI가 아직 꺼져 있어요",
-                detail: "이 Mac의 AI 서버가 실행 중이 아니거나 아직 준비 중이에요. 잠시 뒤 다시 시도하거나 AI 모드를 바꿔 주세요.",
-                actionLabel: nil,
-                actionNextPath: nil
+                title: "Qwen3.5 4B를 사용할 수 없습니다",
+                detail: "설정에서 설치 상태와 모델 응답을 확인해 주세요.",
+                actionLabel: "AI 모델 설정",
+                actionNextPath: "/?setup=models"
             )
         case "E_MOLE_UNAVAILABLE":
             return InlineFeedback(

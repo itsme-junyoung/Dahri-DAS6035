@@ -7,11 +7,8 @@ from typing import Annotated
 
 import typer
 
-from dahri_core.adapters.local_qwen_inference import LocalQwenInferenceAdapter
-from dahri_core.adapters.macos_platform import MacOSPlatformAdapter
 from dahri_core.config import load_config
 from dahri_core.db.connection import Database
-from dahri_core.errors import InternalDahriError
 from dahri_core.index.hybrid_index import HybridKnowledgeIndex
 from dahri_core.mcp.server import create_mcp_server
 
@@ -21,25 +18,14 @@ def _execute_search(
     query: str,
     limit: int,
     json_output: bool,
-    lexical_only: bool,
 ) -> None:
     cfg = load_config()
     cfg.ensure_data_dirs()
     db = Database(cfg.db_path)
     db.apply_migrations()
-    try:
-        platform = None if lexical_only else MacOSPlatformAdapter(config=cfg)
-    except InternalDahriError:
-        platform = None  # Keep lexical search available without the macOS helper.
-    try:
-        inference = LocalQwenInferenceAdapter(
-            config=cfg, probe_host=platform.probe_host_governor
-        ) if platform else None
-        index = HybridKnowledgeIndex(db=db, inference=inference, config=cfg)
-        hits = index.search(query, limit=limit)
-    finally:
-        if platform:
-            platform.close()
+    # The submission pack has no embedding model. Use the local text index only.
+    index = HybridKnowledgeIndex(db=db, inference=None, config=cfg)
+    hits = index.search(query, limit=limit)
 
     if json_output:
         typer.echo(
@@ -78,15 +64,14 @@ def register(app: typer.Typer) -> None:
         ] = False,
         lexical_only: Annotated[
             bool,
-            typer.Option("--lexical-only", help="Skip vector embedding query and run lexical RRF only."),
+            typer.Option("--lexical-only", hidden=True),
         ] = False,
     ) -> None:
-        """Search indexed screenshots and documents via FTS5 trigram + Hangul 2-gram + optional bge-m3."""
+        """Search indexed screenshots and documents via FTS5 trigram and Hangul 2-gram."""
         _execute_search(
             query=query,
             limit=limit,
             json_output=json_output,
-            lexical_only=lexical_only,
         )
 
     @app.command("recall")
@@ -99,15 +84,14 @@ def register(app: typer.Typer) -> None:
         ] = False,
         lexical_only: Annotated[
             bool,
-            typer.Option("--lexical-only", help="Skip vector embedding query and run lexical RRF only."),
+            typer.Option("--lexical-only", hidden=True),
         ] = False,
     ) -> None:
-        """Alias for `dahri search`: hybrid Korean/English recall via FTS5 + Hangul 2-gram + bge-m3."""
+        """Search the Korean and English text index, as with `dahri search`."""
         _execute_search(
             query=query,
             limit=limit,
             json_output=json_output,
-            lexical_only=lexical_only,
         )
 
     @app.command("purge")

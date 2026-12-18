@@ -39,7 +39,8 @@ def conversation(tmp_path, monkeypatch):
     cfg = DahriConfig(
         data_dir=tmp_path / "data",
         w1_managed_roots=[tmp_path / "Inbox"],
-        model_profile="edge-qwen-2b-q4",
+        chat_provider="local",
+        qwen_features_enabled=True,
     )
     app = create_app(
         config=cfg,
@@ -58,35 +59,28 @@ def ask(client, message, **context):
     return reply.json()
 
 
-def test_apple_chat_requires_a_real_answer_and_never_switches_silently(conversation):
+@pytest.mark.parametrize("legacy", [None, "apple", "ollama", "profile"])
+def test_only_downloaded_pack_can_enable_ai(conversation, monkeypatch, legacy):
     client, state = conversation
+    monkeypatch.setenv("DAHRI_MODEL_PROFILE", "workstation-qwen38-q4")
+    state.apply_config(state.config.model_copy(update={"chat_provider": legacy}))
     path = API + "/provider"
-    assert DahriConfig(data_dir=state.config.data_dir).conversation_provider == "apple"
-    assert state.config.conversation_provider == "profile"  # Existing saved choice.
-    state.apple_chat.status = AsyncMock(return_value="available")
-    state.apple_chat.prepare = AsyncMock()
-    state.apple_chat.converse = AsyncMock(return_value="디스크가 아닙니다.")
-    state.inference.converse = AsyncMock(return_value="다른 모델")
-    assert client.get(path, headers=AUTH).json()["apple"] == "available"
-    state.apple_chat.converse.assert_not_awaited()
-    assert client.post(path, json={"provider": "apple"}, headers=AUTH).status_code == 503
-    assert state.config.conversation_provider == "profile"
-    state.apple_chat.converse.return_value = "디스크"
-    assert client.post(path, json={"provider": "apple"}, headers=AUTH).status_code == 200
-    assert load_config(state.config.data_dir).conversation_provider == "apple"
-    assert client.post(API + "/prepare", headers=AUTH).json()["requested"]
-    state.apple_chat.prepare.assert_awaited_once_with()
-    state.apple_chat.converse.return_value = "먼저 큰 파일을 확인하세요."
-    assert ask(client, "디스크 정리는 어떻게 시작해?")["text"] == "먼저 큰 파일을 확인하세요."
-    state.apple_chat.converse.side_effect = TimeoutError
-    assert ask(client, "예시를 들어 줘")["kind"] == "unavailable"
-    state.inference.converse.assert_not_awaited()
+    status = client.get(path, headers=AUTH).json()
+    assert status["provider"] == "off"
+    assert status["pack_model"] == "qwen3.5:4b" and not status["pack_installed"]
+    assert "apple" not in status
+    assert client.post(API + "/prepare", headers=AUTH).json() == {"requested": False}
+    for provider in ("apple", "ollama", "profile"):
+        assert client.post(path, json={"provider": provider}, headers=AUTH).status_code == 400
+    assert client.post(path, json={"provider": "local"}, headers=AUTH).status_code == 503
+    assert "Qwen3.5 4B" in ask(client, "오늘 하루를 응원해 줘")["text"]
+    assert state.inference.calls == []
+    assert state.config.chat_provider == legacy
 
 
 def test_basic_mode_reads_measurements_and_defers_ambiguous_file_changes(conversation):
     client, state = conversation
     state.inference.converse = AsyncMock()
-    state.apple_chat.converse = AsyncMock()
     response = client.post(API + "/provider", json={"provider": "off"}, headers=AUTH)
     assert response.status_code == 200 and load_config(state.config.data_dir).conversation_provider == "off"
     assert not client.post(API + "/prepare", headers=AUTH).json()["requested"]
@@ -100,7 +94,6 @@ def test_basic_mode_reads_measurements_and_defers_ambiguous_file_changes(convers
     basic = ask(client, "자유로운 대화")
     assert basic["kind"] == "reply" and basic["follow_up"] == "device" and "꺼져" in basic["text"]
     state.inference.converse.assert_not_awaited()
-    state.apple_chat.converse.assert_not_awaited()
 
 
 def test_completion_requires_a_receipt_even_when_the_model_claims_success(conversation):
@@ -165,7 +158,10 @@ def test_worker_context_is_text_only_and_model_output_never_becomes_an_action(
     conversation, monkeypatch
 ):
     client, state = conversation
-    adapter = LocalQwenInferenceAdapter(config=state.config, debug_logger=state.debug_logger)
+    pack = state.model_manager.optional_chat(state.config)
+    monkeypatch.setattr(type(pack), "installed", property(lambda _: True))
+    monkeypatch.setattr(pack, "endpoint", AsyncMock(return_value="http://127.0.0.1:47998"))
+    adapter = LocalQwenInferenceAdapter(config=state.config, pack=pack, debug_logger=state.debug_logger)
     state.inference = adapter
     malicious = '{"kind":"snooze","selected_keys":["outside"]}'
     chat = Mock(
@@ -178,7 +174,7 @@ def test_worker_context_is_text_only_and_model_output_never_becomes_an_action(
     monkeypatch.setattr(
         adapter,
         "_invoke_worker_sync",
-        lambda payload: inference_worker._handle_request(
+        lambda payload, **kwargs: inference_worker._handle_request(
             {
                 **payload,
                 "profile": adapter.active_profile.model_dump(),
@@ -472,9 +468,7 @@ def test_device_why_reuses_only_the_visible_measurement(conversation):
 @pytest.mark.parametrize("pressure", ["warn", "critical"])
 def test_device_pressure_and_missing_measurements_never_prepare_or_guess(conversation, pressure):
     client, state = conversation
-    state.config = state.config.model_copy(update={"chat_provider": "apple"})
-    state.apple_chat.prepare = AsyncMock()
-    state.apple_chat.converse = AsyncMock()
+    state.inference.converse = AsyncMock()
     host = state.platform.probe_host_governor()
     state.platform.set_host_governor(host.model_copy(update={"memory_pressure": pressure}))
     assert not client.post(API + "/prepare", headers=AUTH).json()["requested"]
@@ -488,8 +482,7 @@ def test_device_pressure_and_missing_measurements_never_prepare_or_guess(convers
         assert result["reading"]["next_step"] == "retry"
         assert "정상" not in result["text"] and "0GB" not in result["text"]
         assert result["reading"]["proposal_id"] is None
-    state.apple_chat.prepare.assert_not_awaited()
-    state.apple_chat.converse.assert_not_awaited()
+    state.inference.converse.assert_not_awaited()
 
 
 def test_device_uses_only_current_complete_scope_and_a_pending_proposal(conversation, tmp_path):
@@ -830,14 +823,13 @@ def test_project_care_result_seven_states_isolation_and_photo_separation(tmp_pat
         assert "다시 열어" in ask(client, "원래대로 돌아왔어?", thread_id="chat:b")["text"]
 
 
-def test_local_pack_warn_pressure_reuses_running_pack_defers_cold_start_and_allows_apple_escape(
+def test_local_pack_warn_pressure_reuses_running_pack_defers_cold_start_and_allows_off(
     conversation, monkeypatch
 ):
     from dahri_core.config import ModelProfileRegistry
 
     client, state = conversation
-    state.config = state.config.model_copy(update={"chat_provider": "local"})
-    state.inference = LocalQwenInferenceAdapter(config=state.config, debug_logger=state.debug_logger)
+    state.config = state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True})
     monkeypatch.setattr(
         LocalQwenInferenceAdapter,
         "_run_worker",
@@ -857,6 +849,7 @@ def test_local_pack_warn_pressure_reuses_running_pack_defers_cold_start_and_allo
 
     class FakePack:
         def __init__(self) -> None:
+            self.installed = True
             self.running = False
             self.spec = AsyncMock(return_value=spec)
             self.close_calls = 0
@@ -868,6 +861,8 @@ def test_local_pack_warn_pressure_reuses_running_pack_defers_cold_start_and_allo
             state.platform.set_host_governor(cur.model_copy(update={"memory_pressure": "normal"}))
 
     pack = FakePack()
+    pack.profile = lambda: spec
+    state.inference = LocalQwenInferenceAdapter(config=state.config, pack=pack, probe_host=state.platform.probe_host_governor)
     monkeypatch.setattr(state.model_manager, "optional_chat", lambda cfg: pack)
 
     host = state.platform.probe_host_governor()
@@ -892,11 +887,9 @@ def test_local_pack_warn_pressure_reuses_running_pack_defers_cold_start_and_allo
     assert critical["kind"] == "unavailable"
     assert "지금 Mac이 바빠서 답변을 잠시 미뤄 둘게요" in critical["text"]
 
-    # (c) Switching local -> apple while pack.running=True causes warn closes pack before _can_prepare
-    state.platform.set_host_governor(host.model_copy(update={"memory_pressure": "warn"}))
-    state.apple_chat.converse = AsyncMock(return_value="디스크")
-    switched = client.post(API + "/provider", json={"provider": "apple"}, headers=AUTH)
+    # Turning AI off releases the private runner even during a memory warning.
+    switched = client.post(API + "/provider", json={"provider": "off"}, headers=AUTH)
     assert switched.status_code == 200, switched.text
     assert pack.close_calls >= 1
     assert pack.running is False
-    assert state.config.conversation_provider == "apple"
+    assert state.config.conversation_provider == "off"

@@ -35,9 +35,7 @@ import {
   type HealthResponse,
   type InboxBatchSummary,
   type LedgerBatchSummary,
-  type ModelPullState,
   type NotifyFn,
-  type ProfileSelectPayload,
   type RecipePreviewTarget,
   type StewardStatusResponse,
   type StorageTab,
@@ -209,9 +207,6 @@ function AppShell({
   const [debugConsoleOpen, setDebugConsoleOpen] = useState(
     () => initialRoute.logsFlag,
   );
-  const [livePullState, setLivePullState] = useState<ModelPullState | null>(
-    null,
-  );
   const [liveDebugLogBatch, setLiveDebugLogBatch] = useState<DebugLogEntry[]>(
     [],
   );
@@ -268,7 +263,6 @@ function AppShell({
   const [careOpenSeq, setCareOpenSeq] = useState(0);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthRead, setHealthRead] = useState<boolean | null>(null);
   const healthVersion = useRef(0);
   const refreshHealth = useCallback(async () => {
     const version = ++healthVersion.current;
@@ -276,9 +270,8 @@ function AppShell({
       const latest = await dahriApi.getHealth();
       if (version !== healthVersion.current) return;
       setHealth(latest);
-      setHealthRead(true);
     } catch {
-      if (version === healthVersion.current) setHealthRead(false);
+      if (version === healthVersion.current) setHealth(null);
     }
   }, []);
   const isHomeBusy = useCallback(
@@ -295,7 +288,6 @@ function AppShell({
       setSettingsTab(tab);
       setSettingsOpen(true);
       if (tab === "models") {
-        setHealthRead(null);
         void refreshHealth();
       }
     },
@@ -308,7 +300,6 @@ function AppShell({
       }
       setSettingsTab(tab);
       if (tab === "models") {
-        if (!health) setHealthRead(null);
         void refreshHealth();
       }
     },
@@ -568,14 +559,7 @@ function AppShell({
         return;
       }
       if (ev.event_type === "model_pull_progress") {
-        const d = ev.data;
-        if (d && typeof d.model === "string" && typeof d.phase === "string") {
-          const nextPull = d as unknown as ModelPullState;
-          setLivePullState(nextPull);
-          if (nextPull.phase === "completed") {
-            void refreshAll();
-          }
-        }
+        if (ev.data?.phase === "completed") void refreshAll();
         return;
       }
       if (ev.event_type === "profile_changed") {
@@ -617,32 +601,6 @@ function AppShell({
   );
 
   const sseState = useDahriEvents(handleSseEvent, enableSse);
-
-  const handleSelectProfile = useCallback(
-    async (preset: ProfileSelectPayload) => {
-      const inModelsSettings = settingsOpen && settingsTab === "models";
-      try {
-        const res = await dahriApi.selectProfile(preset);
-        if (inModelsSettings) {
-          await refreshHealth();
-          return;
-        }
-        const specId = res.active_spec.profile_id;
-        notify(
-          devMode
-            ? `AI 설정을 바꿨어요 (${specId} · ${res.active_spec.chat_model}).`
-            : `AI 설정을 저장했어요 (${res.active_spec.chat_model}).`,
-          "safe",
-        );
-        await refreshAll();
-      } catch (err) {
-        if (inModelsSettings) throw err;
-        const emp = formatApiErrorKo(err);
-        notify(`${emp.title} — ${emp.actionHint}`, "blocked");
-      }
-    },
-    [devMode, settingsOpen, settingsTab, notify, refreshAll, refreshHealth],
-  );
 
   const handleTriggerScan = useCallback(async () => {
     if (scanning) return;
@@ -1327,6 +1285,7 @@ function AppShell({
             emptyInboxSlot={
               showOnboarding ? (
                 <FirstRunOnboardingCard
+                  settingsOpen={settingsOpen}
                   health={health}
                   governance={governance}
                   onSeedSamples={handleSeedSamples}
@@ -1339,9 +1298,6 @@ function AppShell({
                     navigateView("home");
                   } : undefined}
                   onNotify={notify}
-                  livePullState={livePullState}
-                  onRefreshHealth={refreshAll}
-                  onSelectProfile={handleSelectProfile}
                 />
               ) : undefined
             }
@@ -1564,13 +1520,6 @@ function AppShell({
           showPhotos={showPhotos}
           onTogglePhotos={() => setShowPhotos((value) => !value)}
           onOpenGuide={openGuide}
-          health={healthRead ? health : null}
-          healthChecking={healthRead === null}
-          onRetryHealth={() => {
-            setHealthRead(null);
-            void refreshHealth();
-          }}
-          onSelectPreset={handleSelectProfile}
           governance={governance}
           onGovernanceChange={refreshAll}
           onJumpToStorageAudit={() => {

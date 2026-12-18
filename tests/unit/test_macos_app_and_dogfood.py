@@ -299,64 +299,11 @@ def test_balanced_8b_dual_backend_and_per_profile_selection_cli_and_api(
     assert bal_omlx.embed_model == "bge-m3"
     assert bal_omlx.num_ctx == 8192
 
-    # 3. CLI `dahri profile use` persists per-profile [profiles.<id>] model selection cleanly
+    # Old catalog entries can still be read but cannot be selected by the CLI.
     runner = CliRunner()
-    use_res = runner.invoke(
-        cli_app,
-        [
-            "profile",
-            "use",
-            "balanced-qwen-8b-q4",
-            "--backend",
-            "openai_compat_local",
-            "--model",
-            "mlx-community/Qwen3-VL-8B-Instruct-4bit",
-            "--json",
-        ],
-    )
-    assert use_res.exit_code == 0, use_res.output
-    use_payload = json.loads(use_res.stdout)
-    assert use_payload["active_profile"] == "balanced-qwen-8b-q4"
-    assert use_payload["active_spec"]["chat_model"] == "mlx-community/Qwen3-VL-8B-Instruct-4bit"
-
-    list_res = runner.invoke(cli_app, ["profile", "list", "--json"])
-    assert list_res.exit_code == 0, list_res.output
-    list_payload = json.loads(list_res.stdout)
-    assert len(list_payload["profiles"]) == 4
-    assert list_payload["configured_profile"] == "balanced-qwen-8b-q4"
-
-    # 4. FastAPI GET /api/v1/profiles & POST /api/v1/profiles/select hot-reloads profile
-    reloaded_cfg = load_config(data_dir)
-    app = create_app(
-        config=reloaded_cfg,
-        platform=InMemoryFakePlatformAdapter(),
-        inference=FakeInferenceAdapter(profile_id="workstation-qwen38-q4"),
-        session_token="prof-token",
-    )
-    headers = {"Authorization": "Bearer prof-token"}
-    with TestClient(app) as client:
-        r_list = client.get("/api/v1/profiles", headers=headers)
-        assert r_list.status_code == 200
-        assert len(r_list.json()["profiles"]) == 4
-
-        r_sel = client.post(
-            "/api/v1/profiles/select",
-            headers=headers,
-            json={
-                "profile_id": "balanced-qwen-8b-q4",
-                "backend": "ollama_local",
-                "chat_model": "qwen3-vl:8b",
-                "vlm_model": "qwen3-vl:8b",
-                "num_ctx": 8192,
-                "keep_alive": "5m",
-            },
-        )
-        assert r_sel.status_code == 200
-        assert r_sel.json()["active_profile"] == "balanced-qwen-8b-q4"
-        assert r_sel.json()["active_spec"]["chat_model"] == "qwen3-vl:8b"
-
-        r_health = client.get("/api/v1/health", headers=headers)
-        assert r_health.status_code == 200
-        assert r_health.json()["active_profile"] == "balanced-qwen-8b-q4"
-        assert r_health.json()["active_model"] == "qwen3-vl:8b"
-        assert r_health.json()["configured_profile"] == "balanced-qwen-8b-q4"
+    before = cfg.config_path.read_bytes()
+    assert runner.invoke(cli_app, ["profile", "use", "balanced-qwen-8b-q4"]).exit_code != 0
+    assert runner.invoke(cli_app, ["warmup"]).exit_code != 0
+    assert cfg.config_path.read_bytes() == before
+    profiles = json.loads(runner.invoke(cli_app, ["profile", "list", "--json"]).stdout)
+    assert [item["chat_model"] for item in profiles["profiles"]] == ["qwen3.5:4b"]

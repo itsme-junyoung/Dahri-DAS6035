@@ -213,21 +213,6 @@ public final class LoopbackDaemonClient: DahriDaemonClient, Sendable {
         return res != nil
     }
 
-    public func fetchProfiles() async throws -> ProfilesResponseDTO {
-        try await send(profile: .read, method: "GET", path: "/api/v1/profiles", as: ProfilesResponseDTO.self)
-    }
-
-    public func selectProfile(_ profileId: String) async throws -> ProfileSelectResponse {
-        let encoded = try JSONEncoder().encode(ProfileSelectBody(profile_id: profileId))
-        return try await send(
-            profile: .mutation,
-            method: "POST",
-            path: "/api/v1/profiles/select",
-            bodyData: encoded,
-            as: ProfileSelectResponse.self
-        )
-    }
-
     public func fetchInbox() async throws -> [InboxItemDTO] {
         try await send(profile: .read, method: "GET", path: "/api/v1/inbox", as: [InboxItemDTO].self)
     }

@@ -20,17 +20,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from dahri_core import product_scope
 from dahri_core.api.app import DahriAppState, require_auth
 from dahri_core.api.path_review import add_path_review
-from dahri_core.api.routes_models_debug import probe_factory
 from dahri_core.config import (
     DahriConfig,
-    InferenceOverrides,
     update_governance_config,
-    update_profile_config,
 )
 from dahri_core.errors import (
     SUBCODE_NOT_FOUND,
-    BatchAlreadyCommittingError,
-    LocalInferenceUnavailableError,
     PolicyDeniedError,
     ValidationDahriError,
 )
@@ -55,11 +50,8 @@ from dahri_core.schemas import (
     InboxFileMeta,
     InboxQuestionAnswerRequest,
     InboxReplanRequest,
-    InferenceBackendKind,
     LedgerEntry,
     LedgerTimelineResponse,
-    ModelProfileId,
-    ModelProfileSpec,
     OrganizationMode,
     StartupReconciliationReport,
     TraceSpan,
@@ -85,21 +77,6 @@ class ScanRequest(BaseModel):
     roots: list[str] = Field(default_factory=list)
     paths: list[str] = Field(default_factory=list)
     organization_mode: OrganizationMode | None = None
-
-
-class ProfileSelectRequest(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    profile_id: ModelProfileId | Literal["auto"]
-    backend: InferenceBackendKind | None = None
-    base_url: str | None = None
-    chat_model: str | None = None
-    expected_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
-    vlm_model: str | None = None
-    embed_model: str | None = None
-    num_ctx: Literal[4096, 8192] | None = None
-    keep_alive: str | None = None
-    reset_overrides: bool = False
 
 
 def _assert_inside_managed_roots(target: Path, managed_roots: list[Path]) -> Path:
@@ -141,30 +118,21 @@ def _collect_scan_paths(config: DahriConfig, req: ScanRequest | None) -> list[Pa
 @router.get("/health", response_model=HealthResponse)
 async def get_health(state: AuthState) -> HealthResponse:
     thermal = state.platform.probe_host_governor()
-    status = await state.model_manager.inspect_status(
-        state.config, active_spec=state.inference.active_profile, quick=True
-    )
+    status = state.model_manager.pack_status(state.config)
     with state.db.read_connection() as conn:
         meta = conn.execute("SELECT vector_enabled FROM db_meta WHERE singleton_id = 1").fetchone()
     vector_enabled = bool(meta and int(meta["vector_enabled"]) == 1)
 
     telemetry = getattr(state.inference, "last_telemetry", None)
     ttft_ms = getattr(telemetry, "ttft_ms", None) if telemetry else None
-    # Setup and downloads still use the default endpoint. Report the user's
-    # chosen server here, even when nothing listens on the default port.
-    ollama_ok = status.ollama_reachable
-    inventory = [*status.omlx_models, *status.ollama_models]
-    if status.active_profile == "ollama-custom":
-        ollama_ok = any(item.is_active and item.reachable for item in status.profiles)
-        if status.active_chat_model_ready and status.active_model not in inventory:
-            inventory.append(status.active_model)
     return HealthResponse(
         **status.selection(),
         status="ok" if status.active_chat_model_ready else "degraded",
-        configured_profile=state.config.model_profile,
+        configured_profile=status.active_profile if status.active_chat_model_ready else None,
         omlx_ok=status.omlx_reachable,
-        ollama_ok=ollama_ok,
-        models_loaded=inventory,
+        ollama_ok=status.ollama_reachable,
+        # Status does not inspect runner memory. Report only confirmed loaded weights.
+        models_loaded=[],
         ttft_ms=ttft_ms,
         mole_version=None,
         vector_enabled=vector_enabled,
@@ -180,13 +148,12 @@ async def get_health(state: AuthState) -> HealthResponse:
 
 @router.get("/profiles")
 async def get_profiles(state: AuthState) -> dict[str, Any]:
-    active = state.inference.active_profile
-    status = await state.model_manager.inspect_status(state.config, active_spec=active, quick=True)
+    status = state.model_manager.pack_status(state.config)
     return {
         **status.selection(),
-        "configured_profile": state.config.model_profile,
+        "configured_profile": status.active_profile if status.active_chat_model_ready else None,
         "backend_ready": status.active_chat_model_ready,
-        "active_spec": active.model_dump(mode="json"),
+        "active_spec": status.active_spec.model_dump(mode="json"),
         "profiles": [
             {
                 **item.spec.model_dump(mode="json"),
@@ -196,125 +163,6 @@ async def get_profiles(state: AuthState) -> dict[str, Any]:
             for item in status.profiles
         ],
     }
-
-
-async def _check_existing_ollama(
-    state: DahriAppState, body: ProfileSelectRequest
-) -> InferenceOverrides:
-    if state.config.selection_source == "environment":
-        raise ValidationDahriError("환경변수로 모델이 고정되어 있어요.")
-    previous = state.config
-    saved = previous.profile_overrides.get("ollama-custom")
-    if body.base_url is None and body.chat_model is None and saved:
-        base_url, name = saved.base_url, saved.chat_model
-    else:
-        base_url, name = body.base_url, body.chat_model
-        if not body.expected_digest:
-            raise ValidationDahriError("서버에서 모델 목록을 먼저 확인해 주세요.")
-    if (
-        not base_url or not name or body.reset_overrides
-        or any(v is not None for v in (body.backend, body.vlm_model, body.embed_model, body.num_ctx, body.keep_alive))
-    ):
-        raise ValidationDahriError("Ollama 주소와 모델을 선택해 주세요.")
-    inventory = await state.model_manager.inspect_ollama(base_url)
-    selected = next((m for m in inventory.models if m.name == name), None)
-    if not selected or (body.expected_digest and body.expected_digest != selected.digest):
-        raise ValidationDahriError("선택한 모델이 바뀌었어요. 모델 목록을 다시 확인해 주세요.")
-
-    override = InferenceOverrides(base_url=inventory.base_url, chat_model=name)
-    candidate = previous.model_copy(update={
-        "profile_overrides": {**previous.profile_overrides, "ollama-custom": override},
-    })
-    spec = candidate.profile_registry().get("ollama-custom")
-    result = await state.model_manager.verify_connection(
-        candidate, active_spec=spec, make_probe=probe_factory(state)
-    )
-    if not result.verified:
-        raise LocalInferenceUnavailableError(
-            "이 모델의 로컬 실행 또는 한국어 응답을 확인하지 못했어요. 기존 설정을 그대로 유지할게요."
-        )
-    # A mutable tag may have been replaced while the model loaded.
-    current = await state.model_manager.inspect_ollama(inventory.base_url)
-    if not any(m.name == selected.name and m.digest == selected.digest for m in current.models):
-        raise ValidationDahriError("응답 확인 중 모델이 바뀌었어요. 모델 목록을 다시 확인해 주세요.")
-    if previous is not state.config:
-        raise BatchAlreadyCommittingError("확인하는 동안 설정이 바뀌었어요. 다시 확인해 주세요.")
-    return override
-
-
-@router.post("/profiles/select")
-async def select_profile(
-    body: ProfileSelectRequest,
-    state: AuthState,
-) -> dict[str, Any]:
-    await apply_profile(body, state)
-    return await get_profiles(state)
-
-
-async def apply_profile(
-    body: ProfileSelectRequest,
-    state: DahriAppState,
-    *,
-    verified_profile: ModelProfileSpec | None = None,
-) -> None:
-    if body.base_url is not None and body.profile_id == "auto":
-        raise ValidationDahriError("주소를 지정할 프로필을 먼저 선택해 주세요.", param="base_url")
-    effective_vlm = body.vlm_model if body.vlm_model is not None else body.chat_model
-    override: InferenceOverrides | None = None
-    if body.profile_id == "ollama-custom":
-        override = await _check_existing_ollama(state, body)
-    elif any(
-        val is not None
-        for val in (
-            body.backend,
-            body.base_url,
-            body.chat_model,
-            effective_vlm,
-            body.embed_model,
-            body.num_ctx,
-            body.keep_alive,
-        )
-    ):
-        override = InferenceOverrides(
-            backend=body.backend,
-            base_url=body.base_url,
-            chat_model=body.chat_model,
-            vlm_model=effective_vlm,
-            embed_model=body.embed_model,
-            num_ctx=body.num_ctx,
-            keep_alive=body.keep_alive,
-        )
-
-    previous = state.inference.active_profile
-    previous_chat = state.config.conversation_provider
-    new_cfg = await asyncio.to_thread(
-        update_profile_config,
-        state.config.data_dir,
-        profile_id=body.profile_id,
-        override=override,
-        reset_overrides=body.reset_overrides,
-        verified_profile=verified_profile,
-    )
-    state.apply_config(new_cfg)
-
-    reconfigure_fn = getattr(state.inference, "reconfigure", None)
-    if callable(reconfigure_fn):
-        active = await asyncio.to_thread(reconfigure_fn, new_cfg)
-    else:
-        active = state.inference.active_profile
-
-    if active != previous or previous_chat != new_cfg.conversation_provider:
-        state.broadcaster.publish(
-            "profile_changed",
-            run_id="profile",
-            data={
-                "configured_profile": new_cfg.model_profile,
-                "active_profile": active.profile_id,
-                "chat_model": active.chat_model,
-                "backend": active.backend,
-                "num_ctx": active.num_ctx,
-            },
-        )
 
 
 @router.get("/events")

@@ -11,4 +11,4 @@ Dahri (`packages/dahri-core`, `packages/dahri-mac-helper`, `packages/dahri-ui`) 
 
 - `pydantic` (MIT), `fastapi` (MIT), `uvicorn` (BSD-3-Clause), `typer` (MIT), `httpx` (BSD-3-Clause), `pillow` (MIT-CMU), `pyyaml` (MIT), `sqlite-vec` (MIT / Apache-2.0), `mcp` (MIT).
 - Users can connect their own local model servers (`oMLX` / `Ollama`) and weights under their respective licenses.
-- The optional chat download retrieves [Ollama 0.40.22](https://github.com/ollama/ollama/releases/tag/v0.40.22) and [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) into Dahri’s data directory after confirmation. The repository includes neither the runtime binaries nor the weights.
+- Free-form chat and AI file analysis require a user-confirmed download of [Ollama 0.40.22](https://github.com/ollama/ollama/releases/tag/v0.40.22) and [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) into Dahri’s data directory. The repository includes neither the runtime binaries nor the weights.

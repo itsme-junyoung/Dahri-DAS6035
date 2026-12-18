@@ -50,7 +50,6 @@ from dahri_core.maintenance.status_service import (
     probe_background_memory_pressure,
 )
 from dahri_core.maintenance.uninstall import TrashSentinelTracker
-from dahri_core.models.apple_chat import AppleChat
 from dahri_core.models.manager import LocalModelManager
 from dahri_core.observability.debug_log import DebugActivityLogger, DebugLogLevel
 from dahri_core.orchestrator.loop import (
@@ -187,7 +186,6 @@ class DahriAppState:
     broadcaster: SseBroadcaster
     debug_logger: DebugActivityLogger
     model_manager: LocalModelManager
-    apple_chat: AppleChat
     session_token: str
     scorecard_path: Path
     steward_service: StewardService
@@ -249,8 +247,6 @@ class DahriAppState:
 
     def apply_config(self, new_cfg: DahriConfig) -> None:
         """Propagate updated DahriConfig to all live holders and wake FSEvents/Steward loops."""
-        if new_cfg.conversation_provider != self.config.conversation_provider:
-            self.apple_chat.discard()
         self.config = new_cfg
         self.policy.config = new_cfg
         self.ledger.config = new_cfg
@@ -667,6 +663,7 @@ def create_app(
     plat: PlatformAdapter = platform or MacOSPlatformAdapter(config=cfg)
     inf: InferenceAdapter = inference or LocalQwenInferenceAdapter(
         config=cfg,
+        pack=mgr.optional_chat(cfg),
         debug_logger=dbg_logger,
         probe_host=plat.probe_host_governor,
     )
@@ -772,7 +769,6 @@ def create_app(
         broadcaster=sse_bus,
         debug_logger=dbg_logger,
         model_manager=mgr,
-        apple_chat=AppleChat(plat.helper_bin if isinstance(plat, MacOSPlatformAdapter) else None),
         session_token=token,
         scorecard_path=resolved_scorecard,
         allowed_origins=origins,
@@ -838,7 +834,6 @@ def create_app(
             if enable_steward:
                 await scheduler.stop()
                 service.mark_scheduler_running(False)
-            state.apple_chat.discard()
             await state.model_manager.aclose()
             if watcher_task is not None:
                 watcher_task.cancel()

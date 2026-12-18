@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import importlib
 import json
 import os
@@ -21,7 +20,6 @@ import dahri_core.cli as cli_pkg
 from dahri_core.config import (
     DahriConfig,
     load_config,
-    model_matches_installed,
     write_default_config,
 )
 from dahri_core.db.connection import Database
@@ -181,20 +179,13 @@ def _check_macos_seatbelt() -> DoctorCheckResult:
 def _check_local_qwen_inference(
     config: DahriConfig, *, fast: bool
 ) -> tuple[DoctorCheckResult, str]:
-    inspection = asyncio.run(LocalModelManager().inspect_status(config, quick=fast))
+    inspection = LocalModelManager().pack_status(config)
     profile = inspection.active_spec
-    has_bge_m3 = model_matches_installed("bge-m3", inspection.ollama_models)
     chat_ready = inspection.active_chat_model_ready
 
     status: Literal["pass", "warn", "fail"] = "pass" if chat_ready else "warn"
 
-    summary = (
-        f"next_start={profile.profile_id} ({profile.chat_model}, "
-        f"chat={'installed' if chat_ready else 'missing'}, {inspection.selection_source}), "
-        f"oMLX={'up' if inspection.omlx_reachable else 'down'}, "
-        f"Ollama={'up' if inspection.ollama_reachable else 'down'}, "
-        f"bge-m3={'installed' if has_bge_m3 else 'absent'}"
-    )
+    summary = "Qwen3.5 4B · " + ("사용 중" if chat_ready else "설정 → AI 모델에서 준비")
     return (
         DoctorCheckResult(
             check_id="local_qwen_inference",
@@ -210,7 +201,6 @@ def _check_local_qwen_inference(
                 "num_ctx": profile.num_ctx,
                 "omlx_models": inspection.omlx_models,
                 "ollama_models": inspection.ollama_models,
-                "bge_m3_ready": has_bge_m3,
             },
         ),
         profile.profile_id,

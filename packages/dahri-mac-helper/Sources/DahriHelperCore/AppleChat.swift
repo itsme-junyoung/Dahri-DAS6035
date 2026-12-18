@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(FoundationModels)
+#if DAHRI_ENABLE_APPLE_CHAT && canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -29,7 +29,7 @@ public enum AppleChatPromptBuilder {
 // These two modes never enter the file RPC dispatcher. One request per process,
 // no tools, no cloud model and no transcript on disk.
 public func runAppleChat(statusOnly: Bool) async {
-    #if canImport(FoundationModels)
+    #if DAHRI_ENABLE_APPLE_CHAT && canImport(FoundationModels)
     if #available(macOS 26.0, *) {
         await runOnDevice(statusOnly: statusOnly)
         return
@@ -38,7 +38,7 @@ public func runAppleChat(statusOnly: Bool) async {
     NDJSONWriter.shared.writeObject(["state": "unsupported"])
 }
 
-#if canImport(FoundationModels)
+#if DAHRI_ENABLE_APPLE_CHAT && canImport(FoundationModels)
 @available(macOS 26.0, *)
 private func runOnDevice(statusOnly: Bool) async {
     let model = SystemLanguageModel.default

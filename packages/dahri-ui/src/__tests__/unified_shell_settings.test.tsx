@@ -341,8 +341,8 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
 
     // 2. AI 모델 tab
     await user.click(within(dialog).getByTestId("settings-tab-models"));
-    expect(await within(dialog).findByTestId("model-profile-selector")).toBeInTheDocument();
-    expect(within(dialog).getByTestId("current-model")).toBeInTheDocument();
+    expect(await within(dialog).findByTestId("model-readiness-badge")).toHaveTextContent("Qwen3.5 4B");
+    expect(within(dialog).queryByTestId("model-profile-selector")).toBeNull();
 
     // 3. 폴더 · 보호 tab (no "이 Mac에서만 작동 중")
     await user.click(within(dialog).getByTestId("settings-tab-governance"));

@@ -8,7 +8,6 @@ from fastapi import APIRouter, Depends, Response
 
 from dahri_core.api.app import DahriAppState, require_auth
 from dahri_core.api.routes_care import Service
-from dahri_core.api.routes_models_debug import probe_factory
 from dahri_core.api.routes_selection import eligible_items, selection_record
 from dahri_core.care.service import MacCare
 from dahri_core.conversation.engine import (
@@ -29,7 +28,6 @@ def _engine(state: DahriAppState, care: MacCare | None = None) -> ConversationEn
     return ConversationEngine(
         state,
         care=care,
-        probe_factory_fn=probe_factory,
         eligible_items_fn=eligible_items,
         selection_record_fn=selection_record,
     )

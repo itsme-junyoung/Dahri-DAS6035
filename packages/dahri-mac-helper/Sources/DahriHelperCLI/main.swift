@@ -79,7 +79,7 @@ while idx < args.count {
         trashWatchRoots.append(args[idx + 1])
         idx += 2
     case "-h", "--help":
-        stderrLog("Usage: DahriHelperCLI --mode <mutator|extract|watch|apple-status|apple-chat|system-status> [--skip-trash] [--roots <p1,p2>] [--root <p>] [--apps-root <p>] [--trash-root <p>]")
+        stderrLog("Usage: DahriHelperCLI --mode <mutator|extract|watch|system-status> [--skip-trash] [--roots <p1,p2>] [--root <p>] [--apps-root <p>] [--trash-root <p>]")
         exit(0)
     default:
         stderrLog("error: unknown argument '\(arg)'")

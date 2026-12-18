@@ -141,7 +141,7 @@ async def test_env_pinned_model_uses_its_own_server_and_preserves_embedding(
     assert next(p.chat_model for p in current.profiles if p.is_active) == "old:4b"
 
 
-def test_env_pinned_selection_agrees_across_cli_health_and_profiles(
+def test_legacy_pins_are_ignored_across_cli_health_and_profiles(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cfg = DahriConfig(
@@ -188,26 +188,15 @@ def test_env_pinned_selection_agrees_across_cli_health_and_profiles(
         assert not health["chat_model_ready"]
         assert not profiles["backend_ready"]
         assert health["inference_deferred"] is True
-        assert health["profile_models"]["workstation-qwen38-q4"] == "Qwen3.8-private"
-        # Saving an unchanged choice must not reset an open conversation.
-        saved = client.post("/api/v1/profiles/select", json={"profile_id": "edge-qwen-2b-q4"})
-        assert saved.status_code == 200
-        assert saved.json()["active_spec"]["base_url"] == "http://localhost:8111/v1"
+        assert health["profile_models"] == {"compact-qwen-4b-q4": "qwen3.5:4b"}
         assert not any(evt.event_type == "profile_changed" for evt in events.replay_since(0))
 
-    def get(_client: httpx.Client, url: str) -> httpx.Response:
-        data = [{"id": name} for name in models(url)]
-        return httpx.Response(200, json={"data": data}, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(httpx.Client, "get", get)
     result = CliRunner().invoke(cli_app, ["profile", "list", "--json"])
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout)["selection_scope"] == "next_start"
     for view in (health, profiles, json.loads(result.stdout)):
-        assert view["selection_source"] == "environment"
-        assert view["configured_profile"] == "edge-qwen-2b-q4"
-        assert view["active_model"] == "Qwen3.8-private"
-        assert view["recommended_model"] == "qwen3-vl:4b"
+        assert view["selection_source"] == "auto"
+        assert view["active_model"] == view["recommended_model"] == "qwen3.5:4b"
+    assert load_config(tmp_path).model_profile == "edge-qwen-2b-q4"
 
 
 async def test_compact_worker_defers_under_load_then_serializes_chat_and_embedding(
@@ -501,107 +490,6 @@ async def test_local_model_manager_detects_http200_ndjson_error_and_cancels(tmp_
     assert start_res.binary_path is None
 
 
-def test_existing_ollama_requires_a_local_inventory_and_verified_response(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    cfg = _build_test_config(tmp_path)
-    db = Database(cfg.db_path)
-    db.apply_migrations()
-    before = cfg.config_path.read_bytes()
-    # The live adapter and status manager must both see the synthetic 18 GiB host.
-    monkeypatch.setattr("dahri_core.config.detect_host_ram_bytes", lambda: 18 * GIB)
-    inference = LocalQwenInferenceAdapter(config=cfg, spec=cfg.profile_registry().get("compact-qwen-4b-q4"))
-    original = inference.active_profile
-    endpoint = "http://127.0.0.1:11439"
-    name, digest = "tiny:latest", "a" * 64
-    details = {"format": "gguf", "parameter_size": "950M"}
-    local = {"name": name, "digest": digest, "details": details}
-    calls: list[str] = []
-    prompts: list[str] = []
-
-    def handle(request: httpx.Request) -> httpx.Response:
-        assert request.method == "GET"
-        calls.append(request.url.path)
-        if request.url.port != 11439:
-            return httpx.Response(200, json={"error": "no inventory"})
-        if request.url.path == "/api/version":
-            return httpx.Response(200, json={"version": "0.40.22"})
-        assert request.url.path == "/api/tags"
-        return httpx.Response(200, json={"models": [
-            local,
-            {**local, "name": "model:cloud"},
-            {**local, "name": "alias:latest", "remote_model": "remote"},
-            {**local, "name": "mlx:latest", "details": {"format": "mlx"}},
-            {**local, "name": "bad:latest", "digest": ""},
-        ]})
-
-    async def respond(self: LocalQwenInferenceAdapter, message: str, *, history: list[object]) -> str:
-        assert self.active_profile.chat_model == name and self.active_profile.base_url == endpoint
-        assert history == []
-        prompts.append(message)
-        if len(prompts) == 2:
-            local["digest"] = "b" * 64
-        return "확인" if len(prompts) > 1 else "확인할 수 없습니다."
-
-    monkeypatch.setattr(LocalQwenInferenceAdapter, "converse", respond)
-    mgr = LocalModelManager(
-        http_client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle)),
-        probe_omlx_fn=lambda _: (False, [], None),
-        probe_ollama_fn=lambda url: (url == endpoint, [name], 1.0),
-        binary_locator=lambda _: None,
-        ram_bytes_fn=lambda: 18 * GIB,
-    )
-    token = "synthetic-connection-test"
-    app = create_app(
-        config=cfg, db=db, platform=InMemoryFakePlatformAdapter(),
-        inference=inference, model_manager=mgr, session_token=token,
-    )
-    inspect = "/api/v1/models/ollama/inspect"
-    select = "/api/v1/profiles/select"
-    body = {"profile_id": "ollama-custom", "base_url": endpoint, "chat_model": name, "expected_digest": digest}
-    with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as client:
-        for url in ("https://example.com:11434", "http://[", "http://localhost:47821", endpoint + "/api"):
-            assert client.post(inspect, json={"base_url": url}).status_code == 400
-        assert not calls
-        assert client.post(inspect, json={"base_url": "http://localhost:11438"}).status_code == 503
-        assert client.post("/api/v1/models/verify", json={"profile_id": "ollama-custom"}).status_code == 400
-        result = client.post(inspect, json={"base_url": endpoint + "/"})
-        assert result.json() == {
-            "base_url": endpoint, "version": "0.40.22",
-            "models": [{"name": name, "digest": digest, "parameter_size": "950M"}],
-        }
-        assert calls[-2:] == ["/api/version", "/api/tags"]
-        assert client.post(select, json={**body, "chat_model": "alias:latest"}).status_code == 400
-        assert client.post(select, json={**body, "expected_digest": "c" * 64}).status_code == 400
-        assert not prompts
-        assert client.post(select, json=body).status_code == 503
-        assert client.post(select, json=body).status_code == 400  # Tag changed during generation.
-        assert len(prompts) == 2
-        assert cfg.config_path.read_bytes() == before
-        assert inference.active_profile == original
-        local["digest"] = digest
-        response = client.post(select, json=body)
-        assert response.status_code == 200
-        assert response.json()["active_spec"]["profile_id"] == "ollama-custom"
-        assert response.json()["recommended_profile"] == "compact-qwen-4b-q4"
-        health = client.get("/api/v1/health").json()
-        assert health["ollama_ok"] is True and health["chat_model_ready"] is True
-        assert name in health["models_loaded"]
-        assert len(prompts) == 3 and set(prompts) == {"‘확인’ 두 글자만 답해 주세요."}
-        saved = load_config(cfg.data_dir)
-        spec = saved.profile_registry().get("ollama-custom")
-        assert saved.conversation_provider == "profile"
-        assert saved.model_profile == "ollama-custom" and spec == inference.active_profile
-        assert spec.base_url == endpoint and spec.chat_model == name
-        assert spec.vlm_model is None and spec.embed_model is None
-        assert saved.ollama_base_url == cfg.ollama_base_url
-        assert saved.profile_registry().get("compact-qwen-4b-q4") == original
-        assert client.post(select, json={"profile_id": "auto"}).status_code == 200
-        assert inference.active_profile == original
-        assert client.post(select, json={"profile_id": "ollama-custom"}).status_code == 200
-        assert len(prompts) == 4 and inference.active_profile == spec
-
-
 def test_models_and_debug_api_routes_and_cli_logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = _build_test_config(tmp_path)
     db = Database(cfg.db_path)
@@ -637,36 +525,14 @@ def test_models_and_debug_api_routes_and_cli_logs(tmp_path: Path, monkeypatch: p
         assert r_status.status_code == 200
         body = r_status.json()
         assert body["host_ram_gib"] == 128.0
-        assert body["ollama_reachable"] is True
-        assert body["ollama_models"] == ["bge-m3:latest"]
-        # FakeInferenceAdapter defaults to compact-qwen-4b-q4 (qwen3-vl:4b) -> NOT ready!
-        assert body["active_chat_model_ready"] is False
-        assert body["active_embed_model_ready"] is True
-        assert body["active_overall_ready"] is False
-        assert "qwen3-vl:4b" in body["active_missing_models"]
-
-        # Verify connection
-        r_verify = client.post("/api/v1/models/verify", headers=headers, json={})
-        assert r_verify.status_code == 200
-        assert r_verify.json()["overall_ready"] is False
-        assert r_verify.json()["latency_ms"] == 11.2
-
-        # Reject non-loopback endpoint update with HTTP 400
-        r_bad_ep = client.patch(
-            "/api/v1/models/endpoints",
-            headers=headers,
-            json={"ollama_base_url": "https://evil.example.com:11434"},
-        )
-        assert r_bad_ep.status_code == 400
-
-        # Valid loopback endpoint update succeeds
-        r_ok_ep = client.patch(
-            "/api/v1/models/endpoints",
-            headers=headers,
-            json={"ollama_base_url": "http://127.0.0.1:11435"},
-        )
-        assert r_ok_ep.status_code == 200
-        assert r_ok_ep.json()["ollama_base_url"] == "http://127.0.0.1:11435"
+        assert not body["ollama_reachable"] and body["ollama_models"] == []
+        assert not body["active_chat_model_ready"]
+        assert not body["active_embed_model_ready"]
+        assert body["active_missing_models"] == ["qwen3.5:4b"]
+        assert client.patch("/api/v1/models/endpoints", headers=headers, json={
+            "ollama_base_url": "http://127.0.0.1:11435"
+        }).status_code in (404, 405)
+        dbg.emit(level="INFO", subsystem="models", event="status", message="status checked")
 
         # Debug level update + logs retrieval
         r_lvl = client.post("/api/v1/debug/level", headers=headers, json={"level": "DEBUG"})
@@ -753,7 +619,7 @@ async def test_optional_chat_pull_is_private_opt_in_and_does_not_switch_provider
     pack.install_engine.assert_awaited_once()
     pack.close.assert_awaited_once()
     assert mgr.chat_pull and mgr.chat_pull.phase == "completed"
-    assert load_config(cfg.data_dir).conversation_provider == "apple"
+    assert load_config(cfg.data_dir).conversation_provider == "off"
     await mgr.aclose()
 
 

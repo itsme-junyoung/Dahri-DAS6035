@@ -100,6 +100,7 @@ def _make_app(tmp_path: Path, monkeypatch, *, chat_provider=None, proactive_scre
         data_dir=home / ".dahri",
         w1_managed_roots=[desk],
         canonical_destinations={"courses": dest},
+        qwen_features_enabled=chat_provider == "local",
         chat_provider=chat_provider,
         steward=StewardConfig(proactive_screenshot_care=proactive_screenshots),
     )
@@ -191,14 +192,13 @@ def test_completion_claim_blocks_empty_verbs_but_allows_read_only_explanation():
 
 
 def test_proposal_qa_bypasses_model_for_unverified_why_but_passes_general_question(tmp_path, monkeypatch):
-    app, _, _ = _make_app(tmp_path, monkeypatch, chat_provider=None)
+    app, _, _ = _make_app(tmp_path, monkeypatch, chat_provider="local")
     with TestClient(app) as client:
         state = app.state.dahri
         _seed_care_item(state, item_id="proj-qa")
-        state.apple_chat.converse = AsyncMock(
+        state.inference.converse = AsyncMock(
             return_value="이 캐시를 비우면 복원 대기함으로 이동해 나중에 되돌릴 수 있어요."
         )
-        state.inference.converse = AsyncMock(return_value="Qwen fallback")
 
         for question in ("왜?", "보관이 무슨 뜻이야?"):
             resp = client.post(
@@ -213,13 +213,12 @@ def test_proposal_qa_bypasses_model_for_unverified_why_but_passes_general_questi
 
             if question == "왜?":
                 assert body["explained_by"] == "app" and "확인할 수 없어요" in body["text"]
-                state.apple_chat.converse.assert_not_awaited()
+                state.inference.converse.assert_not_awaited()
 
-        assert state.apple_chat.converse.await_count == 1
-        kwargs = state.apple_chat.converse.await_args.kwargs
+        assert state.inference.converse.await_count == 1
+        kwargs = state.inference.converse.await_args.kwargs
         assert kwargs["proposal_context"].startswith("<proposal_facts>\n")
         assert len(kwargs["proposal_context"]) <= 600
-        state.inference.converse.assert_not_awaited()
 
 
 def test_project_explanation_rejects_conflicting_selection_before_model(tmp_path, monkeypatch):
@@ -228,7 +227,6 @@ def test_project_explanation_rejects_conflicting_selection_before_model(tmp_path
         state = app.state.dahri
         item = _seed_care_item(state)
         state.remember_thread_care("other", "different")
-        state.apple_chat.converse = AsyncMock(return_value="잘못 고른 대상")
         state.inference.converse = AsyncMock(return_value="잘못 고른 대상")
         for conflict in ({"thread_id": "other"}, {"reading_id": "expired"}):
             response = client.post(
@@ -238,7 +236,6 @@ def test_project_explanation_rejects_conflicting_selection_before_model(tmp_path
             ).json()
             assert response["kind"] == "reply" and response["proposal_id"] is None
             assert response["explained_by"] == "app" and "제안" in response["text"]
-        state.apple_chat.converse.assert_not_awaited()
         state.inference.converse.assert_not_awaited()
 
 
@@ -251,7 +248,7 @@ async def test_only_verified_project_facts_reach_4k_model_and_app_owns_reply(rig
             (offer.id,),
         )
     state = care.state
-    state.apply_config(state.config.model_copy(update={"chat_provider": "profile"}))
+    state.apply_config(state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     engine = ConversationEngine(state, care=care)
     model = AsyncMock(return_value="복원 대기함의 영향을 먼저 설명해요.")
     monkeypatch.setattr(state.inference, "converse", model)
@@ -284,7 +281,7 @@ async def test_only_verified_project_facts_reach_4k_model_and_app_owns_reply(rig
 async def test_project_choice_defers_if_settings_change_while_provider_fails(rig, monkeypatch):
     care, offer = await growth_offer(rig, monkeypatch)
     state = care.state
-    state.apply_config(state.config.model_copy(update={"chat_provider": "profile"}))
+    state.apply_config(state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     engine = ConversationEngine(state, care=care)
 
     async def change_settings(*args, **kwargs):
@@ -301,9 +298,8 @@ async def test_recurrence_explanation_keeps_verified_facts_when_provider_fails_o
     state = care.state
     engine = ConversationEngine(state, care=care)
     request = ConversationRequest(message="어떤 근거로 이 제안을 했어?", care_item_id=offer.id)
-    apple = AsyncMock(side_effect=LocalInferenceUnavailableError("offline"))
+    state.apply_config(state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     model = AsyncMock(side_effect=LocalInferenceUnavailableError("offline"))
-    monkeypatch.setattr(state.apple_chat, "converse", apple)
     monkeypatch.setattr(state.inference, "converse", model)
     reply = await engine.converse(request)
     assert reply.explained_by == "app" and reply.proposal_id is None
@@ -313,54 +309,19 @@ async def test_recurrence_explanation_keeps_verified_facts_when_provider_fails_o
     assert "그대로" not in reply.text and "MiB" not in reply.text
     state.apply_config(state.config.model_copy(update={"chat_provider": "off"}))
     assert await engine.converse(request) == reply
-    apple.assert_awaited_once()
     model.assert_awaited_once()
 
 
-def test_unpinned_fallback_chain_apple_unavailable_to_qwen_to_offline(tmp_path, monkeypatch):
-    app, _, _ = _make_app(tmp_path, monkeypatch, chat_provider=None)
+def test_pack_busy_and_offline_fall_back_only_to_app_facts(tmp_path, monkeypatch):
+    app, _, _ = _make_app(tmp_path, monkeypatch, chat_provider="local")
     with TestClient(app) as client:
         state = app.state.dahri
         _seed_care_item(state, item_id="proj-fb")
-
-        # 1. AppleChat unavailable (disabled/unsupported/language/preparing/error) -> falls back to state.inference
-        for apple_state in ("unsupported", "disabled", "language", "preparing", "error"):
-            state.apple_chat.converse = AsyncMock(
-                side_effect=LocalInferenceUnavailableError("apple down", details={"apple_state": apple_state})
-            )
-            state.inference.converse = AsyncMock(
-                return_value="복원 대기함으로 옮겨 안전하게 비우는 제안이에요."
-            )
-            resp = client.post(
-                API,
-                json={"message": "보관이 무슨 뜻이야?", "thread_id": "chat:home", "care_item_id": "proj-fb"},
-                headers=AUTH,
-            )
-            assert resp.status_code == 200
-            assert resp.json()["text"] == "복원 대기함으로 옮겨 안전하게 비우는 제안이에요."
-            assert state.inference.converse.await_count == 1
-            assert "<proposal_facts>" in state.inference.converse.await_args.kwargs["proposal_context"]
-
-        # 2. NEVER fall back on E_HOST_BUSY or E_CHAT_LENGTH
-        for subcode in ("E_HOST_BUSY", "E_CHAT_LENGTH"):
-            state.apple_chat.converse = AsyncMock(
-                side_effect=LocalInferenceUnavailableError("blocked", details={"subcode": subcode})
-            )
-            state.inference.converse = AsyncMock(return_value="should not run")
-            resp = client.post(
-                API,
-                json={"message": "보관이 무슨 뜻이야?", "thread_id": "chat:home", "care_item_id": "proj-fb"},
-                headers=AUTH,
-            )
-            assert resp.json()["kind"] == "unavailable"
-            state.inference.converse.assert_not_awaited()
-
         # 3. Respects thermal/memory deferral (_can_prepare=False) without calling either model
         host = state.platform.probe_host_governor()
         state.platform.set_host_governor(
             host.model_copy(update={"memory_pressure": "critical", "defer_inference": True})
         )
-        state.apple_chat.converse = AsyncMock(return_value="should not run")
         state.inference.converse = AsyncMock(return_value="should not run")
         resp = client.post(
             API,
@@ -369,14 +330,10 @@ def test_unpinned_fallback_chain_apple_unavailable_to_qwen_to_offline(tmp_path, 
         )
         assert resp.json()["kind"] == "unavailable"
         assert "바빠서" in resp.json()["text"]
-        state.apple_chat.converse.assert_not_awaited()
         state.inference.converse.assert_not_awaited()
         state.platform.set_host_governor(host)
 
-        # 4. All local providers unavailable -> deterministic Korean proposal summary + settings hint
-        state.apple_chat.converse = AsyncMock(
-            side_effect=LocalInferenceUnavailableError("down", details={"apple_state": "unsupported"})
-        )
+        # Qwen offline still yields a grounded proposal summary.
         state.inference.converse = AsyncMock(
             side_effect=LocalInferenceUnavailableError("offline")
         )
@@ -391,9 +348,8 @@ def test_unpinned_fallback_chain_apple_unavailable_to_qwen_to_offline(tmp_path, 
         assert "복원 대기함" in body["text"]
         assert "설정 → AI 모델에서 로컬 모델을 켜면 더 자세히 답해 드릴 수 있어요." in body["text"]
 
-        # 5. Explicit chat_provider == "off" never calls AppleChat or state.inference
+        # Explicit off never calls the model.
         state.config = state.config.model_copy(update={"chat_provider": "off"})
-        state.apple_chat.converse = AsyncMock(return_value="no")
         state.inference.converse = AsyncMock(return_value="no")
         resp = client.post(
             API,
@@ -402,7 +358,6 @@ def test_unpinned_fallback_chain_apple_unavailable_to_qwen_to_offline(tmp_path, 
         )
         assert resp.json()["kind"] == "reply"
         assert "설정 → AI 모델에서 로컬 모델을 켜면 더 자세히 답해 드릴 수 있어요." in resp.json()["text"]
-        state.apple_chat.converse.assert_not_awaited()
         state.inference.converse.assert_not_awaited()
 
 

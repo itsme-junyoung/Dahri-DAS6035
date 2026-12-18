@@ -26,7 +26,6 @@ from dahri_core.db.connection import Database
 from dahri_core.errors import (
     BatchAlreadyCommittingError,
     LocalInferenceUnavailableError,
-    ValidationDahriError,
 )
 from dahri_core.models.manager import LocalModelManager
 from dahri_core.policy.broker import PolicyBroker
@@ -59,6 +58,7 @@ def _make_engine_rig(
     cfg = DahriConfig(
         data_dir=tmp_path / ".dahri",
         w1_managed_roots=[tmp_path / "Inbox"],
+        qwen_features_enabled=chat_provider == "local",
         chat_provider=chat_provider,  # type: ignore[arg-type]
     )
     cfg.ensure_data_dirs()
@@ -209,25 +209,23 @@ async def test_engine_status_prepare_and_select_provider(
 ) -> None:
     engine, state, _ = _make_engine_rig(tmp_path, monkeypatch, chat_provider=None)
     st = await engine.status()
-    assert st.apple == "available"
-    assert st.provider == "apple"
-    assert st.pinned is False
+    assert not st.pack_installed and st.provider == "off"
+    state.apple_chat.status.assert_not_awaited()
 
     prep = await engine.prepare()
-    assert prep == {"requested": True}
-    state.apple_chat.prepare.assert_awaited_once()
+    assert prep == {"requested": False}
+    state.apple_chat.prepare.assert_not_awaited()
 
     # Selecting "off" updates config directly
     chosen = await engine.select_provider(ProviderChoice(provider="off"))
     assert chosen.provider == "off"
     assert state.config.conversation_provider == "off"
 
-    # Environment-pinned config blocks provider switches
+    # Legacy environment settings cannot block basic mode
     pinned_engine, _, _ = _make_engine_rig(
         tmp_path / "pinned", monkeypatch, selection_source="environment"
     )
-    with pytest.raises(ValidationDahriError):
-        await pinned_engine.select_provider(ProviderChoice(provider="off"))
+    assert (await pinned_engine.select_provider(ProviderChoice(provider="off"))).provider == "off"
 
 
 async def test_engine_select_provider_detects_concurrent_config_change(
@@ -237,11 +235,14 @@ async def test_engine_select_provider_detects_concurrent_config_change(
 
     async def mutating_converse(*_args, **_kwargs) -> str:
         state.config = state.config.model_copy(update={"chat_provider": "profile"})
-        return "디스크"
+        return "확인"
 
-    state.apple_chat.converse = AsyncMock(side_effect=mutating_converse)
+    pack = SimpleNamespace(installed=True, spec=AsyncMock(), close=AsyncMock())
+    monkeypatch.setattr(state.model_manager, "optional_chat", lambda _: pack)
+    state.inference.converse = AsyncMock(side_effect=mutating_converse)
+    engine = ConversationEngine(state, probe_factory_fn=lambda _: lambda spec: state.inference)
     with pytest.raises(BatchAlreadyCommittingError):
-        await engine.select_provider(ProviderChoice(provider="apple"))
+        await engine.select_provider(ProviderChoice(provider="local"))
 
 
 async def test_engine_nlu_routing_and_care_lookup(
@@ -267,16 +268,12 @@ async def test_engine_nlu_routing_and_care_lookup(
     assert "아직 옮기지 않았어요" in approve_guard.text
 
 
-async def test_engine_unpinned_failover_and_host_deferral(
+async def test_engine_pack_failure_and_host_deferral(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    engine, state, _ = _make_engine_rig(tmp_path, monkeypatch, chat_provider=None)
+    engine, state, _ = _make_engine_rig(tmp_path, monkeypatch, chat_provider="local")
     item = _seed_project_item(state, "proj-failover")
 
-    # Apple unavailable -> falls back to state.inference with <proposal_facts>
-    state.apple_chat.converse = AsyncMock(
-        side_effect=LocalInferenceUnavailableError("down", details={"apple_state": "unsupported"})
-    )
     state.inference.converse = AsyncMock(return_value="복원 대기함에서 되돌릴 수 있어요.")
     resp = await engine.converse(
         ConversationRequest(message="이게 뭔가요?", care_item_id=item.id)
@@ -285,7 +282,7 @@ async def test_engine_unpinned_failover_and_host_deferral(
     ctx_passed = state.inference.converse.await_args.kwargs["proposal_context"]
     assert ctx_passed == build_proposal_context(item)
 
-    # Both fail -> deterministic_proposal_fallback
+    # Pack failure uses the verified proposal
     state.inference.converse = AsyncMock(side_effect=LocalInferenceUnavailableError("offline"))
     fallback_resp = await engine.converse(
         ConversationRequest(message="보관이 무슨 뜻이야?", care_item_id=item.id)

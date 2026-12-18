@@ -1,32 +1,20 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Download, MessageCircle } from "lucide-react";
+import { Download } from "lucide-react";
 import { DahriApiError, dahriApi } from "../lib/apiClient";
 import type { ChatStatus, ModelPullState } from "../lib/types";
-import { SavedProfileCheck } from "./SavedProfileCheck";
-import { OllamaConnection } from "./OllamaConnection";
 import "./ChatSetup.css";
 
 type Status = ChatStatus;
 
 interface Props {
   welcome?: boolean;
-  onModels?: () => void;
   settingsOpen?: boolean;
-  profileReady?: boolean;
   busy: boolean;
   setBusy: (value: boolean) => void;
   onReady: () => void;
 }
 
-const messages: Record<string, string> = {
-  preparing: "Mac이 Apple Intelligence를 준비하고 있어요. 기다리는 동안 기본 기능을 쓸 수 있어요.",
-  disabled: "Apple Intelligence가 꺼져 있어요. 시스템 설정에서 켠 뒤 다시 확인할 수 있어요.",
-  unsupported: "이 Mac에서는 Apple의 기기 내 대화 모델을 쓸 수 없어요.",
-  language: "현재 기기 내 모델은 한국어 대화를 지원하지 않아요.",
-  error: "Apple Intelligence 상태를 확인하지 못했어요.",
-};
-
-export function ChatSetup({ welcome, onModels, settingsOpen, profileReady, busy, setBusy, onReady }: Props) {
+export function ChatSetup({ welcome, settingsOpen, busy, setBusy, onReady }: Props) {
   const [status, setStatus] = useState<Status>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -38,20 +26,18 @@ export function ChatSetup({ welcome, onModels, settingsOpen, profileReady, busy,
 
   useEffect(() => {
     let live = true;
-    let timer: number | undefined;
     if (settingsOpen) return;
     void dahriApi.getConversationProvider().then(data => {
       if (!live) return;
       setStatus(data);
       setFailed(false);
       setPull(data.pull);
-      if (data.apple === "preparing" && !data.pull?.active) timer = window.setTimeout(refresh, 12000);
     }).catch(() => { if (live) setFailed(true); });
-    return () => { live = false; window.clearTimeout(timer); };
+    return () => { live = false; };
   }, [revision, settingsOpen]);
 
   useEffect(() => {
-    if (!pull?.active) return;
+    if (!pull?.active || settingsOpen) return;
     let live = true;
     const timer = window.setTimeout(async () => {
       try {
@@ -63,7 +49,7 @@ export function ChatSetup({ welcome, onModels, settingsOpen, profileReady, busy,
       } catch { if (live) setFailed(true); }
     }, 1400);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [pull]);
+  }, [pull, settingsOpen]);
 
   async function run(work: () => Promise<void>) {
     if (busy) return;
@@ -84,51 +70,32 @@ export function ChatSetup({ welcome, onModels, settingsOpen, profileReady, busy,
     });
   }
 
-  const available = status?.apple === "available";
-  const saved = status?.provider === "local" ? "따리가 받은 대화 모델" :
-    status?.provider === "profile" || status?.provider === "ollama" ? status.model :
-    status?.provider === "off" ? "기본 기능만 사용" : "Apple Intelligence";
+  const enabled = status?.provider === "local" && status.pack_installed;
   const pulling = !!pull?.active;
   const retry = <button type="button" className="steward-link" disabled={busy}
     onClick={() => { setFailed(false); setError(""); refresh(); }}>다시 확인</button>;
-  const basic = <button type="button" className="steward-link" disabled={busy}
-    onClick={() => choose("off")}>{welcome ? "기본 기능으로 시작" : "자유 대화 끄기"}</button>;
-  if (welcome && status && (status.configured || status.pinned)) {
-    return <div className="chat-setup" aria-label="대화 설정" role="group">
-      <p>{status.pinned ? "환경변수에서 지정한 모델" : "저장된 설정"} · {saved}</p>
-      {status.provider === "profile" && onModels && <SavedProfileCheck onModels={onModels}
-        settingsOpen={!!settingsOpen} disabled={busy} />}
-      <button type="button" className="steward-button steward-primary" disabled={busy} onClick={onReady}>
-        이 설정으로 계속하기
-      </button>
-    </div>;
-  }
-  return <div className="chat-setup" aria-label="대화 설정" role="group">
-    {!welcome && status && <strong>대화 설정 · {saved}</strong>}
-    {failed ? <div role="alert">대화 설정을 읽지 못했어요. {retry}</div> :
-      !status ? <p role="status">이 Mac의 Apple Intelligence를 확인하고 있어요…</p> :
-      status.pinned ? <>
-        <p>환경변수에서 대화 모델을 {status.model}로 지정했어요.</p>
-      </> :
-      available ? <p>이 Mac에서 Apple Intelligence의 한국어 응답을 확인할 수 있어요.{welcome && " 추가 다운로드가 필요 없어요."}</p> :
-      <p>자유 대화에는 이 Mac에서 실행할 AI 모델이 필요해요. {messages[status.apple] ?? messages.error} {retry}</p>}
-    {status && !failed && !status.pinned && <>
-      {welcome && status && <p>기본 기능으로도 저장 공간과 메모리를 확인하고 파일을 정리할 수 있어요.</p>}
-      <div className="chat-start-actions">
-        {available && <button type="button" className="steward-button steward-primary" disabled={busy}
-          onClick={() => choose("apple")}><MessageCircle size={16} />{welcome ? "대화 시작" : "Apple로 대화하기"}</button>}
-        {status?.pack_installed && !pulling && <button type="button" className="steward-button steward-primary"
-          disabled={busy} onClick={() => choose("local")}>받은 모델 응답 확인 후 사용</button>}
-        {status && !pulling && !confirm && !status.pack_installed &&
-          <button type="button" className={available ? "steward-link" : "steward-button steward-primary"}
-            disabled={busy} onClick={() => setConfirm(true)}>
-            <Download size={16} />추가 대화 모델 알아보기</button>}
-        {welcome && basic}
-      </div>
+  return <div className="chat-setup" aria-label="AI 모델 설정" role="group">
+    {failed ? <div role="alert">설치 상태를 확인하지 못했습니다. {retry}</div> :
+      !status ? <p role="status">설치 상태를 확인하고 있습니다…</p> : <>
+        <strong data-testid="model-readiness-badge">Qwen3.5 4B · {enabled ? "사용 중" :
+          status.pack_installed ? "설치됨" : pulling ? "다운로드 중" : "다운로드 필요"}</strong>
+        {!enabled && <p>자유 대화와 파일 분석에는 Qwen3.5 4B가 필요합니다. 캐시 점검과 이동, 복원은 모델 없이도 가능합니다.</p>}
+        <div className="chat-start-actions">
+          {!pulling && !confirm && !status.pack_installed &&
+            <button type="button" className="steward-button steward-primary" disabled={busy}
+              onClick={() => setConfirm(true)}><Download size={16} />Qwen3.5 4B 다운로드</button>}
+          {!pulling && status.pack_installed && !enabled &&
+            <button type="button" className="steward-button steward-primary" disabled={busy}
+              onClick={() => choose("local")}>응답 확인 후 사용</button>}
+          {enabled && welcome && <button type="button" className="steward-button steward-primary"
+            disabled={busy} onClick={onReady}>이 설정으로 계속하기</button>}
+          {enabled && !welcome && <button type="button" className="steward-link" disabled={busy}
+            onClick={() => choose("off")}>AI 기능 끄기</button>}
+        </div>
       {confirm && status && !pulling && !status.pack_installed && <div className="chat-pack">
-        <strong>이 Mac에 대화 모델을 받을까요?</strong>
-        <p>따리 전용 폴더에 Ollama와 대화 모델({status.pack_model})을 받아요.
-          인터넷에서 약 3.5GB를 받으며 디스크에 4.5GB 이상 여유가 있어야 해요.</p>
+        <strong>이 Mac에 Qwen3.5 4B를 다운로드할까요?</strong>
+        <p>따리 전용 폴더에 Ollama와 Qwen3.5 4B를 설치합니다.
+          약 3.5GB를 다운로드합니다. 디스크에 4.5GB 이상 여유가 필요합니다.</p>
         <p>받는 동안 ‘내려받기 취소’를 누르면 중단돼요. 일부 파일이 남을 수 있어요.</p>
         <div className="chat-start-actions">
           <button type="button" className="steward-button steward-primary" disabled={busy} onClick={() => void run(async () => {
@@ -139,7 +106,7 @@ export function ChatSetup({ welcome, onModels, settingsOpen, profileReady, busy,
         </div>
       </div>}
       {pull?.active && <div className="chat-pack">
-        <strong>대화를 준비하고 있어요</strong>
+        <strong>Qwen3.5 4B를 준비하고 있습니다</strong>
         <p>기본 기능을 먼저 써도 다운로드는 계속돼요. 설정에서 진행 상황을 확인하거나 취소할 수 있어요.</p>
         <span role="status">{pull.status === "따리 대화 엔진 준비 중" ? "대화 엔진을 준비하고 있어요…" :
           pull.total_bytes ? "대화 모델을 받고 있어요. 현재 파일 " + Math.round(pull.percent) + "%" :
@@ -152,18 +119,12 @@ export function ChatSetup({ welcome, onModels, settingsOpen, profileReady, busy,
       </div>}
       {pull?.phase === "error" && <p role="alert">{pull.error || "모델을 받지 못했어요."}</p>}
       {pull?.phase === "cancelled" && <p role="status">내려받기를 취소했어요.</p>}
-      {pull?.phase === "completed" && status?.provider !== "local" && <p role="status">설치를 확인했어요. 응답을 확인한 후 대화에 사용해요.</p>}
+      {pull?.phase === "completed" && status.pack_installed && !enabled && <p role="status">설치가 끝났습니다. 응답을 확인한 후 사용할 수 있습니다.</p>}
       {checking && <p role="status">짧은 한국어 질문으로 응답을 확인하고 있어요…</p>}
-      {error && <p role="alert">{error}</p>}
-      {!pulling && <OllamaConnection initialUrl={status.ollama_url}
-        busy={busy} setBusy={setBusy} onConnected={onReady} />}
-      {!welcome && status && <div className="chat-start-actions">
-        {profileReady && status.provider !== "profile" &&
-          <button type="button" className="steward-link" disabled={busy} onClick={() => choose("profile")}>
-            {status.profile_model}로 대화하기 <ArrowRight size={14} /></button>}
-        {status.provider !== "off" && basic}
-      </div>}
-      {!welcome && <p>대화 모델을 바꾸면 현재 대화와 작성 중인 내용이 지워져요.</p>}
+      {!welcome && (enabled || status.pack_installed) && <p>AI 기능을 켜거나 끄면 현재 대화와 작성 중인 내용이 지워집니다.</p>}
     </>}
+    {welcome && !enabled && <button type="button" className="steward-link" disabled={busy}
+      onClick={() => choose("off")}>기본 기능으로 시작</button>}
+    {error && <p role="alert">{error}</p>}
   </div>;
 }

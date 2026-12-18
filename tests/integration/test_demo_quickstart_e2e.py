@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import socket
+import shutil
 import subprocess
 import sys
 import time
@@ -19,9 +19,10 @@ from dahri_core.adapters.macos_platform import MacOSPlatformAdapter
 from dahri_core.api.app import create_app
 from dahri_core.cli import cmd_demo_eval
 from dahri_core.cli.main import app as cli
-from dahri_core.config import load_config
+from dahri_core.config import load_config, update_chat_provider
 from dahri_core.db.connection import Database
 from dahri_core.mcp.server import ReadOnlyMcpService
+from dahri_core.models.optional_chat import OptionalChat
 from dahri_core.ports.inference import FakeInferenceAdapter
 
 
@@ -45,12 +46,14 @@ def _run_dahri_entry(
     )
 
 
-def _listening(port: int) -> bool:
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
-            return True
-    except ConnectionRefusedError:
-        return False
+def test_demo_without_pack_preserves_workspace(tmp_path: Path) -> None:
+    demo = tmp_path / "demo"
+    demo.mkdir()
+    (demo / "before").write_bytes(b"keep")
+    proc = _run_dahri_entry(["demo", "seed", "--dir", str(demo)], data_dir=tmp_path / "data")
+    assert proc.returncode != 0
+    assert "Qwen3.5 4B" in proc.stderr
+    assert (demo / "before").read_bytes() == b"keep"
 
 
 def test_offline_quickstart_with_native_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -58,6 +61,8 @@ def test_offline_quickstart_with_native_files(tmp_path: Path, monkeypatch: pytes
     data_dir = tmp_path / "offline"
     demo_dir = tmp_path / "demo"
     monkeypatch.setenv("DAHRI_DATA_DIR", str(data_dir))
+    update_chat_provider(load_config(data_dir), "local")
+    monkeypatch.setattr(OptionalChat, "installed", property(lambda _: True))
     monkeypatch.setattr(cmd_demo_eval, "LocalQwenInferenceAdapter", lambda **_: FakeInferenceAdapter())
     result = CliRunner().invoke(cli, ["demo", "seed", "--dir", str(demo_dir), "--json"])
     assert result.exit_code == 0, result.exception
@@ -66,16 +71,16 @@ def test_offline_quickstart_with_native_files(tmp_path: Path, monkeypatch: pytes
     _verify_seeded_workspace(data_dir, demo_dir)
 
 
-@pytest.mark.skipif(
-    os.environ.get("CI") == "true",
-    reason="Requires live local Ollama/oMLX server for un-faked dahri demo seed",
-)
 def test_t33_cold_start_demo_quickstart_full_journey_e2e(tmp_path: Path) -> None:
-    """Verify full cold-start user journey in an isolated temp $DAHRI_DATA_DIR (TTHW < 120s)."""
-    if not any(_listening(port) for port in (8000, 11434)):
-        pytest.skip("Live Quickstart requires oMLX or Ollama on localhost")
+    """Run real inference only with a copy of an activated private pack."""
+    source = load_config()
+    pack = OptionalChat(source)
+    if source.conversation_provider != "local" or not pack.installed:
+        pytest.skip("Live Quickstart requires an activated private Qwen3.5 4B pack")
     data_dir = tmp_path / "dahri-quickstart-e2e"
     demo_dir = data_dir / "demo_workspace"
+    shutil.copytree(pack.root, data_dir / "local-chat")
+    update_chat_provider(load_config(data_dir), "local")
 
     # 1. Cold-start `dahri demo seed` (measure TTHW < 120s)
     t_seed_start = time.perf_counter()
@@ -91,19 +96,16 @@ def test_t33_cold_start_demo_quickstart_full_journey_e2e(tmp_path: Path) -> None
     assert seed_payload["indexed_files"] >= 1
     assert tthw_sec < 120.0, f"Cold-start TTHW exceeded 120s SLO: {tthw_sec:.2f}s"
 
-    # 2. `dahri doctor --fast --json` -> 7/7 PASS, workstation-qwen38-q4 + 3-tier codesign
+    # 2. `dahri doctor --fast --json` -> 7/7 PASS, Qwen3.5 4B + 3-tier codesign
     doc_proc = _run_dahri_entry(["doctor", "--fast", "--json"], data_dir=data_dir, timeout_s=30.0)
     assert doc_proc.returncode == 0, f"doctor failed:\nstdout={doc_proc.stdout}\nstderr={doc_proc.stderr}"
     doc_payload = json.loads(doc_proc.stdout)
     assert doc_payload["overall_status"] == "ok", doc_payload
     assert len(doc_payload["checks"]) == 7
     assert all(c["status"] == "pass" for c in doc_payload["checks"])
-    assert doc_payload["active_profile"] in {
-        "workstation-qwen38-q4",
-        "balanced-qwen-8b-q4",
-        "compact-qwen-4b-q4",
-        "edge-qwen-2b-q4",
-    }
+    inference_check = next(c for c in doc_payload["checks"] if c["check_id"] == "local_qwen_inference")
+    assert inference_check["detail"]["chat_model"] == "qwen3.5:4b"
+    assert inference_check["detail"]["chat_model_ready"]
     native_storage_check = next(
         c for c in doc_payload["checks"] if c["check_id"] == "native_storage_engine"
     )

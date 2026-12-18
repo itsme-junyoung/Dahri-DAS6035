@@ -72,23 +72,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/profiles/select": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Select Profile */
-        post: operations["select_profile_api_v1_profiles_select_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -850,33 +833,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Models Status
-         * @description Inspect local oMLX/Ollama reachability, exact model readiness, RAM recommendation & pull state.
-         */
+        /** Get Models Status */
         get: operations["get_models_status_api_v1_models_status_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/models/runtime/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start Local Runtime
-         * @description Start local Ollama runtime on loopback with OLLAMA_NO_CLOUD=1.
-         */
-        post: operations["start_local_runtime_api_v1_models_runtime_start_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -921,80 +881,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/v1/models/ollama/inspect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Inspect Ollama */
-        post: operations["inspect_ollama_api_v1_models_ollama_inspect_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/models/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Verify Model Connection
-         * @description Check one capability without switching the running profile or reading user data.
-         */
-        post: operations["verify_model_connection_api_v1_models_verify_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/models/ollama": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Check Ollama Connection */
-        post: operations["check_ollama_connection_api_v1_models_ollama_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/models/endpoints": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Patch Model Endpoints
-         * @description Validate and atomically persist loopback oMLX/Ollama endpoints, propagating to live state.
-         */
-        patch: operations["patch_model_endpoints_api_v1_models_endpoints_patch"];
         trace?: never;
     };
     "/api/v1/debug/logs": {
@@ -2444,23 +2330,15 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "apple" | "profile" | "local" | "ollama" | "off";
-            /** Apple */
-            apple: string;
+            provider: "local" | "off";
             /** Configured */
             configured: boolean;
-            /** Pinned */
-            pinned: boolean;
             /** Model */
             model: string;
-            /** Profile Model */
-            profile_model: string;
             /** Pack Installed */
             pack_installed: boolean;
             /** Pack Model */
             pack_model: string;
-            /** Ollama Url */
-            ollama_url: string;
             pull: components["schemas"]["ModelPullState"] | null;
         };
         /** ChildSizeEntry */
@@ -2627,54 +2505,6 @@ export interface components {
              * @default
              */
             summary_ko: string;
-        };
-        /** ConnectionVerifyRequest */
-        ConnectionVerifyRequest: {
-            /** Profile Id */
-            profile_id?: ("workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom") | null;
-            /**
-             * Capability
-             * @default chat
-             * @enum {string}
-             */
-            capability: "chat" | "embed";
-        };
-        /** ConnectionVerifyResult */
-        ConnectionVerifyResult: {
-            /**
-             * Capability
-             * @enum {string}
-             */
-            capability: "chat" | "embed";
-            /** Verified */
-            verified: boolean;
-            /**
-             * Profile Id
-             * @enum {string}
-             */
-            profile_id: "workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
-            /** Backend */
-            backend: string;
-            /** Base Url */
-            base_url: string;
-            /** Reachable */
-            reachable: boolean;
-            /** Chat Model */
-            chat_model: string;
-            /** Chat Model Ready */
-            chat_model_ready: boolean;
-            /** Embed Model */
-            embed_model?: string | null;
-            /** Embed Model Ready */
-            embed_model_ready: boolean;
-            /** Overall Ready */
-            overall_ready: boolean;
-            /** Missing Models */
-            missing_models?: string[];
-            /** Latency Ms */
-            latency_ms?: number | null;
-            /** Message Ko */
-            message_ko: string;
         };
         /**
          * ContainerVmDiskAttribution
@@ -3572,15 +3402,6 @@ export interface components {
             /** Last Used At */
             last_used_at?: string | null;
         };
-        /** InstalledOllamaModel */
-        InstalledOllamaModel: {
-            /** Name */
-            name: string;
-            /** Digest */
-            digest: string;
-            /** Parameter Size */
-            parameter_size: string | null;
-        };
         /** InstallerPlanRequest */
         InstallerPlanRequest: {
             /** Roots */
@@ -4000,27 +3821,6 @@ export interface components {
             /** Memories */
             memories: components["schemas"]["ScopedMemory"][];
         };
-        /** ModelEndpointsPatchRequest */
-        ModelEndpointsPatchRequest: {
-            /** Omlx Base Url */
-            omlx_base_url?: string | null;
-            /** Ollama Base Url */
-            ollama_base_url?: string | null;
-        };
-        /** ModelEndpointsResponse */
-        ModelEndpointsResponse: {
-            /** Omlx Base Url */
-            omlx_base_url: string;
-            /** Ollama Base Url */
-            ollama_base_url: string;
-            /**
-             * Active Profile
-             * @enum {string}
-             */
-            active_profile: "workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
-            /** Active Overall Ready */
-            active_overall_ready: boolean;
-        };
         /** ModelOnboardingStatus */
         ModelOnboardingStatus: {
             /** Configured Profile */
@@ -4240,55 +4040,6 @@ export interface components {
              * @default
              */
             label_ko: string;
-        };
-        /** OllamaConnectionRequest */
-        OllamaConnectionRequest: {
-            /** Base Url */
-            base_url: string;
-            /** Chat Model */
-            chat_model: string;
-            /** Expected Digest */
-            expected_digest?: string | null;
-            /**
-             * Apply
-             * @default false
-             */
-            apply: boolean;
-        };
-        /** OllamaConnectionResult */
-        OllamaConnectionResult: {
-            /** Base Url */
-            base_url: string;
-            /** Chat Model */
-            chat_model: string;
-            /**
-             * Verified
-             * @default false
-             */
-            verified: boolean;
-            /**
-             * Applied
-             * @default false
-             */
-            applied: boolean;
-            /** Parameter Size */
-            parameter_size?: string | null;
-            /** Message Ko */
-            message_ko: string;
-        };
-        /** OllamaInspectRequest */
-        OllamaInspectRequest: {
-            /** Base Url */
-            base_url: string;
-        };
-        /** OllamaInventory */
-        OllamaInventory: {
-            /** Base Url */
-            base_url: string;
-            /** Version */
-            version: string;
-            /** Models */
-            models: components["schemas"]["InstalledOllamaModel"][];
         };
         /** OptimizeActionPreview */
         OptimizeActionPreview: {
@@ -4512,32 +4263,6 @@ export interface components {
             /** Can Auto Pull */
             can_auto_pull: boolean;
         };
-        /** ProfileSelectRequest */
-        ProfileSelectRequest: {
-            /** Profile Id */
-            profile_id: ("workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom") | "auto";
-            /** Backend */
-            backend?: ("openai_compat_local" | "ollama_local") | null;
-            /** Base Url */
-            base_url?: string | null;
-            /** Chat Model */
-            chat_model?: string | null;
-            /** Expected Digest */
-            expected_digest?: string | null;
-            /** Vlm Model */
-            vlm_model?: string | null;
-            /** Embed Model */
-            embed_model?: string | null;
-            /** Num Ctx */
-            num_ctx?: (4096 | 8192) | null;
-            /** Keep Alive */
-            keep_alive?: string | null;
-            /**
-             * Reset Overrides
-             * @default false
-             */
-            reset_overrides: boolean;
-        };
         /** ProjectStatus */
         ProjectStatus: {
             /** Project */
@@ -4553,7 +4278,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "apple" | "profile" | "local" | "ollama" | "off";
+            provider: "local" | "off";
         };
         /** PullCancelRequest */
         PullCancelRequest: {
@@ -4842,35 +4567,6 @@ export interface components {
             relative_subpath?: string | null;
             /** Rename Template */
             rename_template?: string | null;
-        };
-        /** RuntimeStartRequest */
-        RuntimeStartRequest: {
-            /**
-             * Runtime
-             * @default ollama
-             */
-            runtime: string;
-        };
-        /** RuntimeStartResult */
-        RuntimeStartResult: {
-            /**
-             * Runtime
-             * @default ollama
-             * @constant
-             */
-            runtime: "ollama";
-            /** Started */
-            started: boolean;
-            /** Already Running */
-            already_running: boolean;
-            /** Reachable */
-            reachable: boolean;
-            /** Binary Path */
-            binary_path?: string | null;
-            /** Host */
-            host: string;
-            /** Message Ko */
-            message_ko: string;
         };
         /** SabotageAuditReport */
         SabotageAuditReport: {
@@ -6092,41 +5788,6 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
-                };
-            };
-        };
-    };
-    select_profile_api_v1_profiles_select_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProfileSelectRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7583,39 +7244,6 @@ export interface operations {
             };
         };
     };
-    start_local_runtime_api_v1_models_runtime_start_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["RuntimeStartRequest"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RuntimeStartResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     start_model_pull_api_v1_models_pull_post: {
         parameters: {
             query?: never;
@@ -7669,138 +7297,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PullCancelResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    inspect_ollama_api_v1_models_ollama_inspect_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OllamaInspectRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OllamaInventory"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    verify_model_connection_api_v1_models_verify_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["ConnectionVerifyRequest"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConnectionVerifyResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    check_ollama_connection_api_v1_models_ollama_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OllamaConnectionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OllamaConnectionResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    patch_model_endpoints_api_v1_models_endpoints_patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModelEndpointsPatchRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelEndpointsResponse"];
                 };
             };
             /** @description Validation Error */

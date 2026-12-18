@@ -84,7 +84,16 @@ test.describe("Dahri Live Control Center E2E & Visual QA (Issue #16)", () => {
     await settingsBtn.click();
     await expect(page.getByTestId("settings-dialog")).toBeVisible();
     await page.getByTestId("settings-tab-models").click();
-    await expect(page.getByRole("combobox", { name: "모델 선택" })).toBeVisible();
+    const setup = page.getByTestId("settings-dialog").getByRole("group", { name: "AI 모델 설정" });
+    await expect(setup.getByTestId("model-readiness-badge")).toContainText("Qwen3.5 4B");
+    await expect(setup.getByRole("combobox")).toHaveCount(0);
+    const download = setup.getByRole("button", { name: "Qwen3.5 4B 다운로드" });
+    if (await download.isVisible()) {
+      await download.click();
+      await expect(setup.getByRole("button", { name: "약 3.5GB 받기" })).toBeVisible();
+      await setup.getByRole("button", { name: "나중에" }).click();
+      await expect(download).toBeVisible();
+    }
     await page.keyboard.press("Escape");
     await expect(settingsBtn).toBeFocused();
     await expect(page.getByTestId("action-inbox-view")).toBeVisible();

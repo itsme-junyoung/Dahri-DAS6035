@@ -15,8 +15,6 @@ public protocol DahriDaemonClient: Sendable {
     func fetchHealth() async throws -> HealthDTO
     func checkHealth() async -> Bool
     func setDebugLevel(_ level: String) async -> Bool
-    func fetchProfiles() async throws -> ProfilesResponseDTO
-    func selectProfile(_ profileId: String) async throws -> ProfileSelectResponse
     func fetchInbox() async throws -> [InboxItemDTO]
     func approvePlan(_ planId: String) async throws -> ApprovalReceiptDTO
     func fetchExecutedLedger(limit: Int) async throws -> [LedgerBatchDTO]

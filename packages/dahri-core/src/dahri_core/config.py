@@ -29,7 +29,9 @@ from dahri_core.schemas import (
 )
 
 _CONFIG_LOCK = threading.RLock()
-ChatProvider = Literal["apple", "profile", "local", "ollama", "off"]
+ChatProvider = Literal["local", "off"]
+# Read old config files without enabling retired providers or rewriting them on startup.
+StoredChatProvider = Literal["apple", "profile", "local", "ollama", "off"]
 
 GIB = 1024**3
 
@@ -537,7 +539,9 @@ class DahriConfig(BaseModel):
     sacred_fences: SacredFences = Field(default_factory=SacredFences)
     deadlines: list[DeadlineSpec] = Field(default_factory=list)
     model_profile: ModelProfileId | None = None
-    chat_provider: ChatProvider | None = None
+    chat_provider: StoredChatProvider | None = None
+    # Earlier "local" consent covered conversation only, not file analysis.
+    qwen_features_enabled: bool = False
     chat_ollama: InferenceOverrides | None = None
     inference_overrides: InferenceOverrides | None = None
     profile_overrides: dict[ModelProfileId, InferenceOverrides] = Field(default_factory=dict)
@@ -669,13 +673,11 @@ class DahriConfig(BaseModel):
 
     @property
     def first_chat_setup(self) -> bool:
-        return not self.onboarding_completed and not self.chat_provider and not self.model_profile
+        return not self.onboarding_completed and self.chat_provider != "off" and self.conversation_provider == "off"
 
     @property
     def conversation_provider(self) -> ChatProvider:
-        if self.selection_source == "environment":
-            return "profile"
-        return self.chat_provider or ("profile" if self.model_profile else "apple")
+        return "local" if self.chat_provider == "local" and self.qwen_features_enabled else "off"
 
     def profile_registry(self) -> ModelProfileRegistry:
         return ModelProfileRegistry(
@@ -746,6 +748,7 @@ def render_config_toml(config: DahriConfig) -> str:
         f"organization_mode = {_format_toml_str(config.organization_mode)}",
         f"soft_organize_default = {'true' if config.soft_organize_default else 'false'}",
         f"screenshot_habits_enabled = {'true' if config.screenshot_habits_enabled else 'false'}",
+        f"qwen_features_enabled = {'true' if config.qwen_features_enabled else 'false'}",
         f"onboarding_completed = {'true' if config.onboarding_completed else 'false'}",
     ]
     if config.model_profile is not None:
@@ -889,6 +892,7 @@ def load_config(data_dir: Path | str | None = None) -> DahriConfig:
         "deadlines": deadlines,
         "model_profile": raw.get("model_profile"),
         "chat_provider": raw.get("chat_provider"),
+        "qwen_features_enabled": raw.get("qwen_features_enabled", False),
         "chat_ollama": raw.get("chat_ollama"),
         "inference_overrides": inference_overrides,
         "profile_overrides": profile_overrides,
@@ -984,17 +988,13 @@ def update_profile_config(
 
 
 def update_chat_provider(
-    config: DahriConfig, provider: ChatProvider, *, connection: InferenceOverrides | None = None
+    config: DahriConfig, provider: ChatProvider
 ) -> DahriConfig:
     with _CONFIG_LOCK:
         current = load_config(config.data_dir) if config.config_path.exists() else config
-        if current.selection_source == "environment":
-            raise ValidationDahriError("실행 환경에서 대화 모델을 고정했어요.")
-        if provider == "ollama" and connection is None:
-            raise ValidationDahriError("Ollama 응답을 먼저 확인해 주세요.")
         updated = current.model_copy(update={
             "chat_provider": provider,
-            "chat_ollama": connection or current.chat_ollama,
+            "qwen_features_enabled": provider == "local",
         })
         write_default_config(updated, overwrite=True)
         return updated

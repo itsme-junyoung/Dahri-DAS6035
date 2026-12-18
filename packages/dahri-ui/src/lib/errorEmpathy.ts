@@ -272,9 +272,9 @@ const CODE_MAP: Record<ApiErrorCode, Omit<FriendlyErrorKo, "code" | "subcode">> 
     safetyNote: DEFAULT_SAFETY_NOTE,
   },
   E_LOCAL_INFERENCE_UNAVAILABLE: {
-    title: "AI가 아직 꺼져 있어요",
-    cause: "이 Mac의 AI 서버가 실행 중이 아니거나 아직 준비 중이에요.",
-    actionHint: "잠시 뒤 다시 시도하거나 샘플 파일로 먼저 체험해 보세요.",
+    title: "Qwen3.5 4B를 사용할 수 없습니다",
+    cause: "모델이 설치되지 않았거나 응답을 받지 못했습니다.",
+    actionHint: "설정 → AI 모델에서 설치 상태와 응답을 확인해 주세요.",
     safetyNote: DEFAULT_SAFETY_NOTE,
   },
   E_MOLE_UNAVAILABLE: {

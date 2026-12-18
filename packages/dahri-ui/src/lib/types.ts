@@ -45,15 +45,6 @@ export type ModelProfileId =
   | "edge-qwen-2b-q4"
   | "ollama-custom";
 
-export type OllamaInventory = components["schemas"]["OllamaInventory"];
-
-export type ProfileSelectPayload = Omit<
-  components["schemas"]["ProfileSelectRequest"],
-  "reset_overrides"
-> & {
-  reset_overrides?: boolean;
-};
-
 export type HostThermalMemoryState = components["schemas"]["HostThermalMemoryState"];
 
 export type DebugLogLevel = components["schemas"]["DebugLevelResponse"]["level"];
@@ -172,15 +163,15 @@ export const MODEL_PROFILE_META: Record<ModelProfileId, ModelProfileDisplayMeta>
   },
   "compact-qwen-4b-q4": {
     profileId: "compact-qwen-4b-q4",
-    consumerLabelKo: "Qwen3-VL 4B",
+    consumerLabelKo: "Qwen3.5 4B",
     badgeText: "compact-qwen-4b-q4 · num_ctx=4096",
     shortLabel: "compact-qwen-4b-q4",
-    tierLabelKo: "Qwen3-VL 4B",
+    tierLabelKo: "Qwen3.5 4B",
     numCtx: 4096,
     isLowRamFallback: true,
     vlmSkipped: false,
-    lexicalOnly: false,
-    detailKo: "4B Qwen (qwen3-vl:4b) + bge-m3 (~3.9GB) · num_ctx=4096 · keep_alive=60s",
+    lexicalOnly: true,
+    detailKo: "Qwen3.5 4B · 키워드 검색 · num_ctx=4096 · keep_alive=60s",
   },
   "edge-qwen-2b-q4": {
     profileId: "edge-qwen-2b-q4",
@@ -693,16 +684,7 @@ export type ModelPullState = components["schemas"]["ModelPullState"];
 
 export type ModelOnboardingStatus = components["schemas"]["ModelOnboardingStatus"];
 
-export type RuntimeStartResult = components["schemas"]["RuntimeStartResult"];
-
 export type PullCancelResult = components["schemas"]["PullCancelResult"];
-
-export type ConnectionVerifyResult = components["schemas"]["ConnectionVerifyResult"];
-
-export type OllamaConnectionRequest = components["schemas"]["OllamaConnectionRequest"];
-export type OllamaConnectionResult = components["schemas"]["OllamaConnectionResult"];
-
-export type ModelEndpointsResponse = components["schemas"]["ModelEndpointsResponse"];
 
 export type DebugLogEntry = components["schemas"]["DebugLogEntry"];
 

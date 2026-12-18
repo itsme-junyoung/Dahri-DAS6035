@@ -1,4 +1,4 @@
-"""Auto-discovered CLI commands: `dahri demo seed|reset`, `dahri warmup`, and `dahri eval`."""
+"""Local demonstration and evaluation commands."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-import httpx
 import typer
 
 from dahri_core.adapters.local_qwen_inference import LocalQwenInferenceAdapter
@@ -22,7 +21,8 @@ from dahri_core.db.connection import Database
 from dahri_core.index.hybrid_index import HybridKnowledgeIndex
 from dahri_core.ledger.memory_store import SqliteMemoryRuleEngine
 from dahri_core.ledger.wal_ledger import TransactionalLedger
-from dahri_core.orchestrator.loop import W1StewardOrchestrator
+from dahri_core.models.optional_chat import OptionalChat
+from dahri_core.orchestrator.loop import StagedRunResult, W1StewardOrchestrator
 from dahri_core.policy.broker import PolicyBroker
 from dahri_core.ports.inference import FakeInferenceAdapter, InferenceAdapter
 from dahri_core.ports.platform import InMemoryFakePlatformAdapter, PlatformAdapter
@@ -97,6 +97,8 @@ def _seed_demo_workspace_sync(
         w3_diagnostic_roots=[ws.workspaces_dir],
         canonical_destinations=dest_map,
         model_profile=cfg.model_profile,
+        chat_provider=cfg.chat_provider,
+        qwen_features_enabled=cfg.qwen_features_enabled,
         omlx_base_url=cfg.omlx_base_url,
         ollama_base_url=cfg.ollama_base_url,
     )
@@ -116,6 +118,7 @@ def _seed_demo_workspace_sync(
 
     platform: PlatformAdapter
     inference: InferenceAdapter
+    pack = OptionalChat(demo_cfg)
     if use_fake:
         fake_plat = InMemoryFakePlatformAdapter()
         for cid in _DEMO_CASE_IDS:
@@ -139,7 +142,7 @@ def _seed_demo_workspace_sync(
     else:
         platform = MacOSPlatformAdapter(config=demo_cfg, sandbox_extract=False)
         inference = LocalQwenInferenceAdapter(
-            config=demo_cfg, request_timeout_s=30.0, probe_host=platform.probe_host_governor
+            config=demo_cfg, pack=pack, request_timeout_s=30.0, probe_host=platform.probe_host_governor
         )
 
     try:
@@ -161,10 +164,17 @@ def _seed_demo_workspace_sync(
 
         staged_batches = 0
         indexed_files = 0
+
+        async def stage(path: Path) -> StagedRunResult:
+            try:
+                return await orch.scan_and_stage([path])
+            finally:
+                await pack.close()
+
         # Keep the demo within the same capture policy as a user-initiated scan.
         eligible = [path for path in seeded_files if allowed_capture_scope(path, demo_cfg)]
         for fpath in eligible[:4]:
-            res = asyncio.run(orch.scan_and_stage([fpath]))
+            res = asyncio.run(stage(fpath))
             staged_batches += 1
             for obs in res.observations:
                 index.upsert_observation(obs)
@@ -217,112 +227,9 @@ def _reset_demo_workspace_sync(*, demo_dir: Path, cfg: DahriConfig) -> dict[str,
     }
 
 
-def _run_warmup_sync(cfg: DahriConfig) -> dict[str, Any]:
-    registry = cfg.profile_registry()
-    profile = registry.resolve_profile(config_profile=cfg.model_profile)
-
-    chat_ok = False
-    chat_ttft_ms: int | None = None
-    chat_latency_ms: int | None = None
-    chat_cached_tokens: int = 0
-    chat_error: str | None = None
-
-    with httpx.Client(timeout=30.0, trust_env=False) as client:
-        t0 = time.perf_counter()
-        try:
-            if profile.backend == "openai_compat_local":
-                resp = client.post(
-                    f"{profile.base_url.rstrip('/')}/chat/completions",
-                    json={
-                        "model": profile.chat_model,
-                        "messages": [
-                            {"role": "system", "content": "Return JSON {\"ok\": true}."},
-                            {"role": "user", "content": "warmup"},
-                        ],
-                        "temperature": 0.0,
-                        "max_tokens": 16,
-                        "response_format": {"type": "json_object"},
-                        "chat_template_kwargs": {"enable_thinking": False},
-                    },
-                )
-                resp.raise_for_status()
-                body = resp.json()
-                chat_latency_ms = int((time.perf_counter() - t0) * 1000)
-                usage = body.get("usage") if isinstance(body, dict) else {}
-                if isinstance(usage, dict):
-                    raw_ttft = usage.get("time_to_first_token")
-                    if isinstance(raw_ttft, (int, float)):
-                        chat_ttft_ms = int(raw_ttft * 1000) if raw_ttft < 100 else int(raw_ttft)
-                    details = usage.get("prompt_tokens_details")
-                    if isinstance(details, dict):
-                        chat_cached_tokens = int(details.get("cached_tokens") or 0)
-                chat_ok = True
-            else:
-                resp = client.post(
-                    f"{profile.base_url.rstrip('/')}/api/chat",
-                    json={
-                        "model": profile.chat_model,
-                        "messages": [{"role": "user", "content": "warmup"}],
-                        "stream": False,
-                        "keep_alive": profile.keep_alive,
-                        "think": False,
-                    },
-                )
-                resp.raise_for_status()
-                body = resp.json()
-                chat_latency_ms = int((time.perf_counter() - t0) * 1000)
-                raw_dur = body.get("prompt_eval_duration") if isinstance(body, dict) else None
-                if isinstance(raw_dur, (int, float)) and raw_dur > 0:
-                    chat_ttft_ms = int(raw_dur / 1_000_000)
-                chat_ok = True
-        except Exception as exc:
-            chat_error = str(exc)
-
-        embed_ok = False
-        embed_dim = 0
-        embed_latency_ms: int | None = None
-        embed_error: str | None = None
-        if profile.embed_model and profile.embed_base_url:
-            t1 = time.perf_counter()
-            try:
-                eresp = client.post(
-                    f"{profile.embed_base_url.rstrip('/')}/api/embed",
-                    json={
-                        "model": profile.embed_model,
-                        "input": ["연세대학교 DAS6035 기말과제 영수증"],
-                        "keep_alive": profile.keep_alive,
-                    },
-                )
-                eresp.raise_for_status()
-                ebody = eresp.json()
-                embed_latency_ms = int((time.perf_counter() - t1) * 1000)
-                embs = ebody.get("embeddings") if isinstance(ebody, dict) else []
-                if isinstance(embs, list) and embs and isinstance(embs[0], list):
-                    embed_dim = len(embs[0])
-                embed_ok = True
-            except Exception as exc:
-                embed_error = str(exc)
-
-    return {
-        "active_profile": profile.profile_id,
-        "chat_model": profile.chat_model,
-        "chat_ok": chat_ok,
-        "ttft_ms": chat_ttft_ms,
-        "chat_latency_ms": chat_latency_ms,
-        "cached_tokens": chat_cached_tokens,
-        "chat_error": chat_error,
-        "embed_model": profile.embed_model,
-        "embed_ok": embed_ok,
-        "embed_dim": embed_dim,
-        "embed_latency_ms": embed_latency_ms,
-        "embed_error": embed_error,
-    }
-
-
 def _collect_dogfood_status_sync(cfg: DahriConfig) -> dict[str, Any]:
     """Summarize real SQLite usage, corrections, Undo history, and latency for EXP-009."""
-    registry = cfg.profile_registry()
-    profile = registry.resolve_profile(config_profile=cfg.model_profile)
+    profile = OptionalChat(cfg).profile()
 
     if not cfg.db_path.is_file():
         return {
@@ -485,7 +392,7 @@ def _render_dogfood_markdown(report: dict[str, Any]) -> str:
 
 
 def register(app: typer.Typer) -> None:
-    """Register `dahri demo`, `dahri warmup`, and `dahri eval` on the root Typer app."""
+    """Register `dahri demo` and `dahri eval` on the root Typer app."""
     demo_app = typer.Typer(
         name="demo",
         help="Use a fresh DAHRI_DATA_DIR. Seed and reset change its config and database.",
@@ -509,6 +416,8 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Seed realistic KO+EN screenshots, PDFs, receipts, PII card, and W3 repo into an isolated demo workspace."""
         cfg = load_config()
+        if not fake and (cfg.conversation_provider != "local" or not OptionalChat(cfg).installed):
+            raise typer.BadParameter("설정 → AI 모델에서 Qwen3.5 4B를 준비하거나 --fake를 사용하세요.")
         cfg.ensure_data_dirs()
         target = dir_path.expanduser() if dir_path is not None else (cfg.data_dir / "demo_workspace")
         result = _seed_demo_workspace_sync(demo_dir=target, cfg=cfg, use_fake=fake)
@@ -543,28 +452,6 @@ def register(app: typer.Typer) -> None:
 
     app.add_typer(demo_app, name="demo")
 
-    @app.command("warmup")
-    def cmd_warmup(
-        json_output: Annotated[
-            bool,
-            typer.Option("--json", help="Output warmup telemetry as JSON."),
-        ] = False,
-    ) -> None:
-        """Warm active local Qwen (:8000/:11434) and bge-m3 (:11434) models and report TTFT."""
-        cfg = load_config()
-        report = _run_warmup_sync(cfg)
-        if json_output:
-            typer.echo(json.dumps(report, ensure_ascii=False, indent=2))
-            return
-        typer.echo(
-            f"Warmup [{report['active_profile']}]: chat={report['chat_model']} "
-            f"ok={report['chat_ok']} ttft={report['ttft_ms']}ms latency={report['chat_latency_ms']}ms | "
-            f"embed={report['embed_model']} ok={report['embed_ok']} dim={report['embed_dim']} "
-            f"latency={report['embed_latency_ms']}ms"
-        )
-        if not report["chat_ok"]:
-            raise typer.Exit(code=1)
-
     @app.command("eval")
     def cmd_eval(
         eval_slice: Annotated[
@@ -597,6 +484,8 @@ def register(app: typer.Typer) -> None:
         ] = False,
     ) -> None:
         """Run the 4-way paired evaluation harness (A/B/C/D) and CI regression gate."""
+        if not fake:
+            raise typer.BadParameter("제출본의 비교 평가는 --fake 옵션으로 실행해 주세요.")
         repo_root = _ensure_repo_root_on_path()
         from evals.runner import run_paired_evaluation
 

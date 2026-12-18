@@ -6,7 +6,7 @@ import { App } from "../App";
 import { CommandPalette } from "../components/CommandPalette";
 import { FirstRunOnboardingCard } from "../components/FirstRunOnboardingCard";
 import { ModelProfileBadge } from "../components/ModelProfileBadge";
-import { DahriApiError } from "../lib/apiClient";
+import { dahriApi, DahriApiError } from "../lib/apiClient";
 import { DevModeProvider, useDevMode } from "../lib/devMode";
 import type {
   GovernanceResponse,
@@ -112,6 +112,23 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
     vi.restoreAllMocks();
   });
 
+  it("refreshes the first-run model state after closing settings", async () => {
+    const status = { provider: "off" as const, configured: false, model: "qwen3.5:4b",
+      pack_installed: false, pack_model: "qwen3.5:4b", pull: null };
+    vi.spyOn(dahriApi, "getConversationProvider").mockResolvedValueOnce(status)
+      .mockResolvedValue({ ...status, pack_installed: true, configured: true, provider: "local" });
+    const card = (settingsOpen: boolean) => <FirstRunOnboardingCard
+      health={HEALTHY_LOCAL} governance={BASE_GOVERNANCE} settingsOpen={settingsOpen}
+      onSeedSamples={vi.fn()} onCleanupSamples={vi.fn()} onTriggerScan={vi.fn()}
+      onUpdateGovernance={vi.fn()} onDismiss={vi.fn()} onNotify={vi.fn()} />;
+    const view = render(card(false));
+    expect(await screen.findByText("Qwen3.5 4B 다운로드")).toBeVisible();
+    view.rerender(card(true));
+    view.rerender(card(false));
+    expect(await screen.findByText("이 설정으로 계속하기")).toBeVisible();
+    expect(screen.queryByText("Qwen3.5 4B 다운로드")).toBeNull();
+  });
+
   it("renders the non-blocking vertical 3-step stepper with consumer copy and hides dev sandbox path by default", () => {
     const onSeedSamples = vi.fn().mockResolvedValue(undefined);
     const onCleanupSamples = vi.fn().mockResolvedValue(undefined);
@@ -147,7 +164,7 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
       "이 Mac에서만 안전하게 작동해요",
     );
     expect(screen.getByTestId("onboarding-shield-status")).toHaveTextContent("외부 전송 없음");
-    expect(screen.getByTestId("model-readiness-badge")).toHaveTextContent("대화 모델 설치 확인");
+    expect(screen.getByRole("button", { name: "기본 기능으로 시작" })).toBeEnabled();
     expect(screen.queryByText("AI 준비 완료")).not.toBeInTheDocument();
     expect(screen.getByTestId("onboarding-step-1")).not.toHaveTextContent("oMLX :8000");
     expect(screen.queryByTestId("onboarding-offline-notice")).not.toBeInTheDocument();
@@ -202,9 +219,7 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
       />,
     );
 
-    const notice = screen.getByTestId("onboarding-offline-notice");
-    expect(notice).toBeInTheDocument();
-    expect(notice).toHaveTextContent("AI가 꺼져 있어도 샘플로 먼저 써볼 수 있어요.");
+    expect(screen.getByRole("button", { name: "기본 기능으로 시작" })).toBeEnabled();
     expect(screen.getByTestId("onboarding-shield-status")).toHaveTextContent("외부 전송 없음");
   });
 

@@ -23,7 +23,6 @@ import type {
   CleanupRecipePreviewRequest,
   CleanupRecipeRunRequest,
   CleanupRunRecord,
-  ConnectionVerifyResult,
   ConversationRequest,
   ConversationResponse,
   DebugLevelResponse,
@@ -56,15 +55,11 @@ import type {
   MaintenanceExecuteResponse,
   MemoryDeleteResponse,
   MemoryListResponse,
-  ModelEndpointsResponse,
   ModelOnboardingStatus,
   ModelProfileId,
   ModelProfileSpecEntry,
   ModelPullState,
   NotificationDeliveredResponse,
-  OllamaConnectionRequest,
-  OllamaConnectionResult,
-  OllamaInventory,
   OptimizeExecuteResponse,
   OptimizePlanRequest,
   OptimizePlanResponse,
@@ -72,7 +67,6 @@ import type {
   PendingNotificationItem,
   PersonalReviewResponse,
   PreparedCleanup,
-  ProfileSelectPayload,
   ProfilesListResponse,
   ProviderChoice,
   PullCancelResult,
@@ -90,7 +84,6 @@ import type {
   RoutinePatchRequest,
   RuleDecisionAction,
   RulesListResponse,
-  RuntimeStartResult,
   SabotageAuditReport,
   SampleCleanupResponse,
   SampleSeedResponse,
@@ -375,24 +368,6 @@ export const dahriApi = {
   async getProfiles(opts?: ReadRequestOptions): Promise<ProfilesListResponse> {
     const raw = await apiRequest<unknown>("/api/v1/profiles", withSignal(opts));
     return normalizeProfiles(raw);
-  },
-
-  selectProfile(payload: ProfileSelectPayload): Promise<{
-    configured_profile: ModelProfileId | null;
-    active_profile: ModelProfileId;
-    backend_ready?: boolean;
-    active_spec: {
-      profile_id: ModelProfileId;
-      backend: string;
-      chat_model: string;
-      num_ctx: number;
-    };
-    profiles?: ModelProfileSpecEntry[];
-  }> {
-    return apiRequest("/api/v1/profiles/select", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
   },
 
   triggerScan(
@@ -720,13 +695,6 @@ export const dahriApi = {
     return apiRequest<ModelOnboardingStatus>("/api/v1/models/status", withSignal(opts));
   },
 
-  startLocalRuntime(runtime: "ollama" = "ollama"): Promise<RuntimeStartResult> {
-    return apiRequest<RuntimeStartResult>("/api/v1/models/runtime/start", {
-      method: "POST",
-      body: JSON.stringify({ runtime }),
-    });
-  },
-
   pullLocalModel(payload: {
     model: string;
     additional_models?: string[];
@@ -746,40 +714,6 @@ export const dahriApi = {
     return apiRequest<PullCancelResult>("/api/v1/models/pull/cancel", {
       method: "POST",
       body: JSON.stringify({ started_at: startedAt }),
-    });
-  },
-
-  inspectOllama(baseUrl: string): Promise<OllamaInventory> {
-    return apiRequest("/api/v1/models/ollama/inspect", {
-      method: "POST",
-      body: JSON.stringify({ base_url: baseUrl }),
-    });
-  },
-
-  verifyModelConnection(
-    profileId?: ModelProfileId | null,
-    capability: "chat" | "embed" = "chat",
-  ): Promise<ConnectionVerifyResult> {
-    return apiRequest<ConnectionVerifyResult>("/api/v1/models/verify", {
-      method: "POST",
-      body: JSON.stringify({ profile_id: profileId, capability }),
-    });
-  },
-
-  checkOllama(payload: OllamaConnectionRequest): Promise<OllamaConnectionResult> {
-    return apiRequest<OllamaConnectionResult>("/api/v1/models/ollama", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-  },
-
-  updateModelEndpoints(payload: {
-    omlx_base_url?: string | null;
-    ollama_base_url?: string | null;
-  }): Promise<ModelEndpointsResponse> {
-    return apiRequest<ModelEndpointsResponse>("/api/v1/models/endpoints", {
-      method: "PATCH",
-      body: JSON.stringify(payload),
     });
   },
 
@@ -1085,10 +1019,6 @@ export const dahriApi = {
   },
 
   // --- Conversation, Habits, Selection, Developer Activity & Cache Followups ---
-  prepareConversation(): Promise<unknown> {
-    return apiRequest("/api/v1/conversation/prepare", { method: "POST" });
-  },
-
   converse(
     payload: ConversationRequest,
     opts?: ReadRequestOptions,
