@@ -391,7 +391,7 @@ def _render_dogfood_markdown(report: dict[str, Any]) -> str:
 
 
 def register(app: typer.Typer) -> None:
-    """Register `dahri demo`, `dahri warmup`, and `dahri eval` on the root Typer app."""
+    """Register `dahri demo` and `dahri eval` on the root Typer app."""
     demo_app = typer.Typer(
         name="demo",
         help="Use a fresh DAHRI_DATA_DIR. Seed and reset change its config and database.",
@@ -415,6 +415,8 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Seed realistic KO+EN screenshots, PDFs, receipts, PII card, and W3 repo into an isolated demo workspace."""
         cfg = load_config()
+        if not fake and (cfg.conversation_provider != "local" or not OptionalChat(cfg).installed):
+            raise typer.BadParameter("설정 → AI 모델에서 Qwen3.5 4B를 준비하거나 --fake를 사용하세요.")
         cfg.ensure_data_dirs()
         target = dir_path.expanduser() if dir_path is not None else (cfg.data_dir / "demo_workspace")
         result = _seed_demo_workspace_sync(demo_dir=target, cfg=cfg, use_fake=fake)

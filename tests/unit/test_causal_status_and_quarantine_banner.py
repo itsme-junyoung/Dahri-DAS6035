@@ -232,7 +232,7 @@ def test_device_readings_0mib_causal_summary_and_camel_scrubbing(
 ) -> None:
     state = _make_state(tmp_path, monkeypatch)
     state.inference.converse = AsyncMock()
-    state.apple_chat.converse = AsyncMock()
+    assert not hasattr(state, "apple_chat")
 
     host = HostThermalMemoryState(
         ram_total_bytes=16 * GIB,
@@ -292,9 +292,8 @@ def test_device_readings_0mib_causal_summary_and_camel_scrubbing(
     assert "com.ghost.updater" in status_text
     assert len(sanitize_process_name("A" * 100)) <= 40
 
-    # Strict 0-MiB / CaMeL tools=[]: neither local LLM nor Apple Chat was called
+    # Strict 0-MiB / CaMeL tools=[]: device readings require no model
     state.inference.converse.assert_not_awaited()
-    state.apple_chat.converse.assert_not_awaited()
 
 
 def test_quarantine_status_14d_expiry_counters_without_auto_delete(
