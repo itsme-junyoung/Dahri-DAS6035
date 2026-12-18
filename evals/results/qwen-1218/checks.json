@@ -1,0 +1,182 @@
+{
+  "date_kst": "2026-12-18",
+  "host": {
+    "chip": "M5 Max",
+    "ram_gib": 128,
+    "macos": "26.7.3"
+  },
+  "scope": {
+    "home": "isolated",
+    "input": "synthetic",
+    "native_smoke": {
+      "app_bundle_ok": true,
+      "daemon_ready": true,
+      "steward_ok": true,
+      "nonce_minted": true
+    },
+    "ui": "Chrome headless with local Dahri UI and API",
+    "watcher": false,
+    "steward": false
+  },
+  "installation": {
+    "base": "67f9118",
+    "provider_before": "off",
+    "model_directory_before_confirmation": false,
+    "request": {
+      "model": "qwen3.5:4b",
+      "conversation_pack": true,
+      "additional_models": []
+    },
+    "accepted_at": "2026-12-18T13:47:17.228Z",
+    "completed_at": "2026-12-18T14:04:04.402Z",
+    "elapsed_s": 1007.174,
+    "provider_after_download": "off",
+    "activation_http": 200,
+    "activated_at": "2026-12-18T14:04:10.128Z",
+    "provider_after_activation": "local",
+    "provider_after_restart": "local",
+    "ollama": "0.40.22",
+    "models": [
+      "qwen3.5:4b"
+    ],
+    "loaded": {
+      "name": "qwen3.5:4b",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen35",
+        "families": [
+          "qwen35"
+        ],
+        "parameter_size": "4.2B",
+        "quantization_level": "Q4_K_M"
+      },
+      "context_length": 4096
+    },
+    "model_files": {
+      "manifest": "manifests/registry.ollama.ai/library/qwen3.5/4b",
+      "sha256": "e0b8c85c75aad2573ff49bec177ebb1013772fba665a53d64c04266439a2222d",
+      "total": 3324175492,
+      "runner": "llamacpp",
+      "format": "gguf",
+      "verified": [
+        {
+          "bytes": 177,
+          "sha256": "788a4d94bc3f431ac0cd067005be4b838a09330427962952420b05d10ecf84db"
+        },
+        {
+          "bytes": 675569120,
+          "sha256": "e56a899b1540860385465756dd308c84417410b94dbc1c380adffd20a921ca60"
+        },
+        {
+          "bytes": 2648593216,
+          "sha256": "a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50"
+        },
+        {
+          "bytes": 13,
+          "sha256": "b507b9c2f6ca642bffcd06665ea7c91f235fd32daeefdf875a0f938db05fb315"
+        },
+        {
+          "bytes": 11343,
+          "sha256": "50cbab8a892c5f2993b8c7351a99182507472def3b1374558308605d99b86b32"
+        },
+        {
+          "bytes": 65,
+          "sha256": "9371364b27a52acac9d87f88bd93c9db1174d8d6ec57f6888925cdc1788871ff"
+        },
+        {
+          "bytes": 470,
+          "sha256": "492e37dc69072c5a189a0cf21d32d844c983d599e4553a1e4d2ebd3f6b1299e2"
+        },
+        {
+          "bytes": 1088,
+          "sha256": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04"
+        }
+      ]
+    }
+  },
+  "conversation": {
+    "question": "초등학생도 이해할 수 있도록 무지개가 생기는 이유를 한국어 한 문장으로 설명해 줘.",
+    "initial": "무지개는 햇빛이 물방울을 통과하며 분해되어 나타나는七彩의 빛입니다.",
+    "intermediate": [
+      "태양 빛이 비방울에 부딪혀 퍼져서 다시 모였을 때 나타나는 색상의 띠입니다.",
+      "무지개는 햇빛이 물방울을 통과하며 분해되어 나타나는七彩 (칠색) 빛입니다."
+    ],
+    "retest": "무지개는 햇빛이 물방울을 통과하고 분리되어 나타나는 색들입니다.",
+    "retest_commit": "a2b8ce8",
+    "verification_http": 200
+  },
+  "direct_review": {
+    "pdf": "sample-17.pdf",
+    "sha256": "87810b0a5d49a76ea3a304afad2a1f567fe8279dc9ae0ebf77681c019036261d",
+    "unchanged": true,
+    "scan_http": 202,
+    "scan_elapsed_ms": 3111,
+    "status": "AWAITING_APPROVAL",
+    "planner_source": "model",
+    "folder": "Courses",
+    "tags": [
+      "das6035",
+      "회귀분석",
+      "강수량",
+      "자전거 대여량",
+      "통계학",
+      "실습"
+    ],
+    "inference_ms": {
+      "extract_untrusted": 951.0,
+      "plan_batch": 165.0
+    }
+  },
+  "sandboxed_files": [
+    {
+      "task": "extract_facts",
+      "answer": {
+        "title_hint": "DAS6035 기말 프로젝트: 자전거 수요 예측 보고서 안내",
+        "topic_tags": [
+          "학업",
+          "프로젝트",
+          "자전거",
+          "수요 예측",
+          "강수량",
+          "보고서"
+        ],
+        "summary_ko": "DAS6035 과목의 기말 프로젝트로, 12월 21일까지 강수량과 자전거 대여량의 관계를 설명하는 보고서를 제출해야 함.",
+        "injection_suspected": false
+      },
+      "telemetry": {
+        "backend": "ollama_local",
+        "model_id": "qwen3.5:4b",
+        "prompt_tokens": 222,
+        "cached_tokens": 0,
+        "completion_tokens": 130,
+        "ttft_ms": 93,
+        "latency_ms": 1907,
+        "prefix_cache_hit_pct": 0.0
+      }
+    },
+    {
+      "task": "describe_image_1280px",
+      "answer": "화면은 일색의 짙은 파란색 배경으로, 텍스트나 아이콘 등 구체적인 시각적 요소가 없습니다.",
+      "telemetry": {
+        "backend": "ollama_local",
+        "model_id": "qwen3.5:4b",
+        "prompt_tokens": 204,
+        "cached_tokens": 0,
+        "completion_tokens": 27,
+        "ttft_ms": 161,
+        "latency_ms": 371,
+        "prefix_cache_hit_pct": 0.0
+      }
+    }
+  ],
+  "quickstart": {
+    "test": "test_t33_cold_start_demo_quickstart_full_journey_e2e",
+    "outcome": "PASS",
+    "seed_inference": "private Qwen3.5 4B",
+    "api_followup_inference": "FakeInferenceAdapter",
+    "metrics": "[QUICKSTART_E2E_METRICS] TTHW_seed=16.89s (<120s) | search_ms=2ms (<100ms) | sabotage=5/5 | reset=0.88s (<5s)",
+    "doctor_checks_passed": 7
+  }
+}

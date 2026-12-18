@@ -4,7 +4,7 @@
 
 ## 실행한 환경
 
-Apple M5 Max 128 GiB, macOS 26.7.3 (25G342), Python 3.12.14, uv 0.13.15, Swift 6.4.2. 프로필은 `workstation-qwen38-q4`다. 로컬 oMLX의 `Qwen3.8-27B-Uncensored-oQ4e-mtp`와 Ollama의 `bge-m3:latest`를 썼다. 생성 요청의 temperature는 0이다. 각 시행의 프로세스 제한은 240초다. 두 버전은 각각 48911과 48912를 기준 주소로 쓰는 앱 내부 TestClient로 호출했다.
+Apple M5 Max 128 GiB, macOS 26.7.3 (25G342), Python 3.12.14, uv 0.13.15, Swift 6.4.2. 이전 빌드에서 사용한 모델의 식별자는 [실행 원본](trials.jsonl)과 [파일 해시](model-hashes.json)에 남겼다. 이 비교는 제출 앱의 성능 평가에서 제외했다. 생성 요청의 temperature는 0이다. 각 시행의 프로세스 제한은 240초다. 두 버전은 각각 48911과 48912를 기준 주소로 쓰는 앱 내부 TestClient로 호출했다.
 
 | 파일 | 읽는 법 |
 |---|---|
