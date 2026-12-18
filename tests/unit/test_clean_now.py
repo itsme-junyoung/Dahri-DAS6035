@@ -204,3 +204,56 @@ def test_probe_again_after_enumeration(client: TestClient, monkeypatch: pytest.M
     )
     assert client.post(API + "/run", json={"token": token}).json()["deleted_count"] == 0
     assert target.exists()
+
+
+@pytest.mark.parametrize(
+    "status,output,warning", [(1, "", ""), (0, "", ""), (0, "n/tmp/test", "incomplete")]
+)
+def test_no_preview_with_inconclusive_lsof(
+    client: TestClient, status: int, output: str, warning: str
+) -> None:
+    from dahri_core.maintenance.handle_guard import ActiveHandleGuard
+    from dahri_core.steward.contracts import CmdResult, FakeCommandRunner
+
+    runner = FakeCommandRunner(
+        handler=lambda argv, *_: (
+            CmdResult(status, output, warning) if "lsof" in argv[0] else CmdResult(0, "launchd", "")
+        )
+    )
+    client.app.state.dahri.handle_guard = ActiveHandleGuard(runner=runner)
+    target = old(BREW)
+    assert client.get(API + "/preview").status_code == 400
+    assert target.exists()
+
+
+def test_no_run_with_concurrent_recipe_or_expired_token(client: TestClient) -> None:
+    from dahri_core.maintenance.plans import MaintenancePlanStore
+
+    state = client.app.state.dahri
+    state.maintenance_plans = MaintenancePlanStore(state.db, token_ttl_seconds=-1)
+    target = old(BREW)
+    token = client.get(API + "/preview").json()["token"]
+    with state.ledger.cleanup_slot():
+        assert client.post(API + "/run", json={"token": token}).status_code == 409
+    assert client.post(API + "/run", json={"token": token}).status_code == 403
+    assert target.exists()
+
+
+def test_expired_passive_previews_do_not_accumulate_or_erase_history(client: TestClient) -> None:
+    from dahri_core.maintenance.plans import MaintenancePlanStore
+
+    state = client.app.state.dahri
+    old(BREW)
+    token = client.get(API + "/preview").json()["token"]
+    assert client.post(API + "/run", json={"token": token}).status_code == 200
+    old(BREW)
+    plans = MaintenancePlanStore(state.db, token_ttl_seconds=-1)
+    state.maintenance_plans = plans
+    manual, _ = plans.create_plan(
+        domain="clean", scan_status="complete", target_paths=[], payload={}, total_bytes=0
+    )
+    expired = client.get(API + "/preview").json()["token"]
+    assert client.get(API + "/preview").json()["token"]
+    assert plans.load_plan(expired.split(".")[0]) is None
+    assert plans.load_plan(manual) and plans.load_plan(token.split(".")[0])
+    assert plans.list_audit_entries()[1] == 1

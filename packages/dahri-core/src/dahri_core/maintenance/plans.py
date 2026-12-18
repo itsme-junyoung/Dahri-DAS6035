@@ -88,6 +88,20 @@ class MaintenancePlanStore:
         digest = compute_targets_digest(target_paths)
 
         with self._db.write_transaction() as conn:
+            # Home previews run on page load. Expired, unclaimed fingerprints
+            # have no audit value. Never collect manual plans or ledger history.
+            if domain == "clean" and "instant_v1" in payload:
+                conn.execute(
+                    """
+                    DELETE FROM maintenance_plans
+                    WHERE domain = 'clean' AND consumed_at IS NULL AND expires_at < ?
+                      AND batch_id IS NULL AND json_valid(payload_json)
+                      AND json_type(payload_json, '$.instant_v1') = 'array'
+                      AND NOT EXISTS (SELECT 1 FROM maintenance_audit_log AS audit
+                                      WHERE audit.plan_id = maintenance_plans.plan_id)
+                    """,
+                    (issued_at.isoformat(),),
+                )
             conn.execute(
                 """
                 INSERT INTO maintenance_plans (

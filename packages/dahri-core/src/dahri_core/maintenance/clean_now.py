@@ -230,7 +230,7 @@ def _scan(state: DahriAppState) -> tuple[list[Entry], bool]:
     inspected = 0
     probe = state.handle_guard.probe(force=True)
     if probe.state != "direct" or not probe.complete:
-        raise ValidationDahriError("열린 파일을 확인할 수 없습니다. 잠시 후 다시 점검하세요.")
+        raise ValidationDahriError("열린 파일을 확인하지 못했어요. 잠시 후 다시 점검해 주세요.")
     deadline = time.monotonic() + 6
 
     def visit(source: Source, folder: Path, prefix: str = "") -> None:
