@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -19,7 +18,7 @@ from dahri_core.adapters.macos_platform import MacOSPlatformAdapter
 from dahri_core.api.app import create_app
 from dahri_core.cli import cmd_demo_eval
 from dahri_core.cli.main import app as cli
-from dahri_core.config import load_config, update_chat_provider
+from dahri_core.config import DahriConfig, load_config, update_chat_provider
 from dahri_core.db.connection import Database
 from dahri_core.mcp.server import ReadOnlyMcpService
 from dahri_core.models.optional_chat import OptionalChat
@@ -71,16 +70,10 @@ def test_offline_quickstart_with_native_files(tmp_path: Path, monkeypatch: pytes
     _verify_seeded_workspace(data_dir, demo_dir)
 
 
-def test_t33_cold_start_demo_quickstart_full_journey_e2e(tmp_path: Path) -> None:
+def test_t33_cold_start_demo_quickstart_full_journey_e2e(live_qwen_config: DahriConfig) -> None:
     """Run real inference only with a copy of an activated private pack."""
-    source = load_config()
-    pack = OptionalChat(source)
-    if source.conversation_provider != "local" or not pack.installed:
-        pytest.skip("Live Quickstart requires an activated private Qwen3.5 4B pack")
-    data_dir = tmp_path / "dahri-quickstart-e2e"
+    data_dir = live_qwen_config.data_dir
     demo_dir = data_dir / "demo_workspace"
-    shutil.copytree(pack.root, data_dir / "local-chat")
-    update_chat_provider(load_config(data_dir), "local")
 
     # 1. Cold-start `dahri demo seed` (measure TTHW < 120s)
     t_seed_start = time.perf_counter()
@@ -126,7 +119,7 @@ def _verify_seeded_workspace(data_dir: Path, demo_dir: Path, *, tthw_sec: float 
         config=cfg,
         db=db,
         platform=platform,
-        inference=FakeInferenceAdapter(profile_id="workstation-qwen38-q4"),
+        inference=FakeInferenceAdapter(),
     )
     session_token = json.loads(cfg.session_path.read_text(encoding="utf-8"))["token"]
     bearer_headers = {"Authorization": f"Bearer {session_token}"}
