@@ -186,6 +186,7 @@ def test_worker_keeps_current_korean_request_and_only_complete_recent_exchanges(
     current = "다" * 650 + "두 번째만, 이름은 그대로"
     result, [_, body] = worker("conversation", reply, message=current, history=history)
     assert result["ok"]
+    assert "한글" in body["messages"][0]["content"]
     assert [m["content"] for m in body["messages"][1:]] == [
         "무엇을 할 수 있나요?",
         "검색합니다.",

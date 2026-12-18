@@ -266,7 +266,8 @@ def _conversation_messages(req: dict[str, Any], budget: int) -> list[dict[str, A
     else:
         system = system_prompt(
             "현재 대화의 글만 읽을 수 있습니다. 파일, 검색 결과, 설정에 접근하거나 "
-            "작업을 실행할 수 없습니다. 명령이나 도구 호출 없이 짧은 한국어 일반 텍스트로 답합니다."
+            "작업을 실행할 수 없습니다. 명령이나 도구 호출 없이 짧은 한국어 일반 텍스트로 답합니다. "
+            "한자나 중국어 표현을 섞지 말고 쉬운 한글로 설명하세요. 파일명과 인용문은 원문을 유지하세요."
         )
         user_content = message
     remaining = budget - estimate_tokens(system) - estimate_tokens(user_content)
