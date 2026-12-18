@@ -880,16 +880,17 @@ class RecipeExecutor:
                 details={"subcode": SUBCODE_STEWARD_BUSY},
             )
         async with lock:
-            # A disconnected HTTP client must not cancel audit bookkeeping or free the
-            # lock while the vendor process or WAL transaction is still running.
-            task = asyncio.create_task(self._run_locked(
-                cast(CleanupRecipeId, recipe_id), req, run_id or new_cleanup_run_id(), cache_remainder,
-            ))
-            try:
-                return await asyncio.shield(task)
-            except asyncio.CancelledError:
-                await task
-                raise
+            with self._ledger.cleanup_slot():
+                # A disconnected HTTP client must not cancel audit bookkeeping or free the
+                # lock while the vendor process or WAL transaction is still running.
+                task = asyncio.create_task(self._run_locked(
+                    cast(CleanupRecipeId, recipe_id), req, run_id or new_cleanup_run_id(), cache_remainder,
+                ))
+                try:
+                    return await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    await task
+                    raise
 
     def _record_rejected(
         self,

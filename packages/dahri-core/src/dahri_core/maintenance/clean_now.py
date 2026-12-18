@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import ctypes
+import gzip
 import hashlib
 import os
 import re
 import secrets
 import shutil
 import stat
+import tarfile
 import time
+import zlib
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -19,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from dahri_core.errors import PolicyDeniedError
+from dahri_core.errors import PolicyDeniedError, ValidationDahriError
 from dahri_core.maintenance.plans import publish_maintenance_ledger_committed
 from dahri_core.ports.platform import SF_DATALESS
 from dahri_core.steward.agent_paths import overlaps_agent_data
@@ -134,6 +137,7 @@ class File:
 @dataclass(frozen=True)
 class Entry:
     label: str
+    commands: tuple[str, ...]
     directory: Path
     files: tuple[File, ...]
 
@@ -175,12 +179,37 @@ def _folder(path: Path, markers: tuple[str, ...]) -> Iterator[int]:
         os.close(fd)
 
 
-def _matches(fd: int, file: File, source: Source) -> bool:
+def _complete_archive(handle: int, deadline: float) -> bool:
+    # Stream through the gzip trailer to verify checksum and size. Do not extract.
+    with (
+        os.fdopen(handle, "rb", closefd=False) as stream,
+        gzip.GzipFile(fileobj=stream, mode="rb") as decoded,
+    ):
+        header = decoded.read(512)
+        if not header.strip(b"\0"):
+            return False
+        tarfile.TarInfo.frombuf(header, "utf-8", "surrogateescape")
+        total = 512
+        tail = b""
+        while chunk := decoded.read(1024**2):
+            total += len(chunk)
+            if time.monotonic() >= deadline or total > 1024**3:
+                raise TimeoutError
+            tail = (tail + chunk[-1024:])[-1024:]
+        return total % 512 == 0 and tail == bytes(1024)
+
+
+def _matches(fd: int, file: File, source: Source, deadline: float) -> bool:
     handle = os.open(file.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
     try:
-        return os.fstat(handle).st_ino == file.inode and os.read(handle, 8).startswith(
-            source.headers
-        )
+        if os.fstat(handle).st_ino != file.inode:
+            return False
+        if file.name.endswith((".tar.gz", ".crate")):
+            try:
+                return _complete_archive(handle, deadline)
+            except (gzip.BadGzipFile, zlib.error, EOFError, tarfile.HeaderError):
+                return False
+        return os.read(handle, 8).startswith(source.headers)
     finally:
         os.close(handle)
 
@@ -200,8 +229,9 @@ def _scan(state: DahriAppState) -> tuple[list[Entry], bool]:
     partial = False
     inspected = 0
     probe = state.handle_guard.probe(force=True)
-    if probe.state != "direct":
-        return [], True
+    if probe.state != "direct" or not probe.complete:
+        raise ValidationDahriError("열린 파일을 확인할 수 없습니다. 잠시 후 다시 점검하세요.")
+    deadline = time.monotonic() + 6
 
     def visit(source: Source, folder: Path, prefix: str = "") -> None:
         nonlocal inspected, partial
@@ -214,7 +244,11 @@ def _scan(state: DahriAppState) -> tuple[list[Entry], bool]:
             ):
                 for child in children:
                     inspected += 1
-                    if inspected > MAX_ENTRIES or len(entries) >= MAX_FILES:
+                    if (
+                        inspected > MAX_ENTRIES
+                        or len(entries) >= MAX_FILES
+                        or time.monotonic() >= deadline
+                    ):
                         raise OverflowError
                     name = child.name
                     if source.pip_pair and len(prefix) < 5:
@@ -231,8 +265,8 @@ def _scan(state: DahriAppState) -> tuple[list[Entry], bool]:
                         continue
                     try:
                         files = tuple(File.read(fd, n) for n in names)
-                        if _matches(fd, files[0], source):
-                            entries.append(Entry(source.label, folder, files))
+                        if _matches(fd, files[0], source, deadline):
+                            entries.append(Entry(source.label, source.commands, folder, files))
                     except (ValueError, FileNotFoundError):
                         continue
                     except OSError:
@@ -328,9 +362,21 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
     allowed = set(payload["instant_v1"])
     entries, _ = _scan(state)
     count = size = 0
+    # The scan can take seconds. Never rely on the pre-scan open-file list here.
+    probe = state.handle_guard.probe(force=True)
     before = _free()
     for entry in entries:
         if entry.key not in allowed:
+            continue
+        if time.monotonic() - probe.captured_at_monotonic > 1:
+            probe = state.handle_guard.probe(force=True)
+        if probe.state != "direct" or not probe.complete:
+            break
+        if probe.running_commands.intersection(entry.commands) or any(
+            str(entry.directory / f.name) in probe.open_paths
+            or _protected(state, entry.directory / f.name)
+            for f in entry.files
+        ):
             continue
         try:
             with _folder(entry.directory, state.config.sacred_fences.workspace_marker_files) as fd:

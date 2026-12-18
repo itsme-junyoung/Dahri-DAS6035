@@ -603,6 +603,7 @@ def test_api_app_steward_bootstrap_routes_and_config_reload(tmp_path: Path) -> N
         "/api/v1/steward/cache-followups",
         "/api/v1/steward/cache-followups/{key}",
         "/api/v1/steward/developer-activity",
+        "/api/v1/steward/growth",
         "/api/v1/steward/notifications/pending",
         "/api/v1/steward/notifications/{notification_id}/delivered",
         "/api/v1/steward/routines",
@@ -615,7 +616,7 @@ def test_api_app_steward_bootstrap_routes_and_config_reload(tmp_path: Path) -> N
     }
     assert set(steward_paths) == expected_paths
     method_count = sum(len(openapi["paths"][p]) for p in steward_paths)
-    assert method_count == 29
+    assert method_count == 30
 
     # apply_config wakes steward_reload_event
     state = app.state.dahri

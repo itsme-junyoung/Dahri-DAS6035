@@ -28,7 +28,7 @@ from dahri_core.schemas import (
 )
 from dahri_core.steward.agent_paths import agent_data_roots, in_agent_data, overlaps_agent_data
 from dahri_core.steward.contracts import parse_utc_iso, to_utc_iso
-from dahri_core.steward.copy_ko import RECIPE_LABELS_KO
+from dahri_core.steward.copy_ko import RECIPE_LABELS_KO, format_bytes_ko
 from dahri_core.steward.probes import (
     DOCKER_RECLAIM_RECEIPT,
     SIMCTL_RECLAIM_RECEIPT,
@@ -562,6 +562,11 @@ def query_ledger_timeline(
                 title = f"지금 정리 · {item_count}개 삭제"
                 if result["skipped_count"]:
                     title += f" · {result['skipped_count']}개 건너뜀"
+                delta = result["free_delta_bytes"]
+                change = format_bytes_ko(delta, iec=True)
+                if delta is not None and delta > 0:
+                    change = "+" + change
+                title += f" · 삭제량 {format_bytes_ko(result['deleted_bytes'], iec=True)} · 여유 공간 변화 {change}"
                 target_paths = []
             timeline_items.append(
                 LedgerTimelineItem(

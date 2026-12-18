@@ -376,7 +376,8 @@ class SqliteStewardStore:
                         sample.bytes,
                         sample.status,
                         sample.method,
-                        capped_detail.model_dump_json(),
+                        json.dumps({**capped_detail.model_dump(mode="json"), "_growth_scope": sample.growth_scope})
+                        if sample.growth_scope else capped_detail.model_dump_json(),
                     ),
                 )
         return len(samples)
@@ -491,13 +492,15 @@ class SqliteStewardStore:
         return [_row_to_raw_sample(r) for r in rows]
 
     def growth_series(
-        self, subject_id: str, since: datetime, now: datetime
+        self, subject_id: str, scope: str, since: datetime, now: datetime
     ) -> list[tuple[str, int]]:
         """Read aggregate evidence only. A failed latest observation invalidates the pair."""
         with self._db.read_connection() as conn:
             rows = conn.execute(
                 """
                 SELECT measured_at, method,
+                       CASE WHEN json_valid(detail_json)
+                            THEN json_extract(detail_json, '$._growth_scope') END AS scope,
                        CASE WHEN status = 'complete' AND bytes >= 0
                                  AND json_valid(detail_json)
                                  AND coalesce(json_extract(detail_json, '$.skipped_permission_dirs'), 0) = 0
@@ -510,10 +513,13 @@ class SqliteStewardStore:
             ).fetchall()
         if not rows or rows[-1]["size"] is None:
             return []
-        return [
-            (row["measured_at"], row["size"]) for row in rows
-            if row["size"] is not None and row["method"] == rows[-1]["method"]
-        ]
+        points = []
+        for row in reversed(rows):
+            if row["scope"] != scope or row["method"] != rows[-1]["method"]:
+                break
+            if row["size"] is not None:
+                points.append((row["measured_at"], row["size"]))
+        return points[::-1]
 
     def query_series(
         self,

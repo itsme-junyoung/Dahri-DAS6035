@@ -67,6 +67,7 @@ from dahri_core.steward.subjects import (
     WORKTREE_PREFIX,
     build_walk_exclusions,
     build_watch_subjects,
+    growth_scope,
     is_forbidden_subject_root,
     sacred_blocked_roots,
     worktree_subject_id,
@@ -553,6 +554,11 @@ class SubjectSampler:
     ) -> RawSample:
         if size is None:
             status = "unavailable"
+        scope = subject.growth_scope
+        if scope and subject.kind == "path" and status == "complete":
+            excluded = (*agent_data_roots(self._home), *self._worktrees.values())
+            if growth_scope(subject, self._fences, excluded) != scope:
+                scope = None
         return RawSample(
             id=new_sample_id(),
             subject_id=subject.subject_id,
@@ -561,6 +567,7 @@ class SubjectSampler:
             status=status,
             method=method,
             detail=detail,
+            growth_scope=scope,
         )
 
     def _safe_sample(

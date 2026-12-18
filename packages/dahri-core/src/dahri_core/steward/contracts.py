@@ -270,6 +270,7 @@ class WatchSubjectDef:
     parent_subject_id: str | None
     recipe_ids: tuple[CleanupRecipeId, ...]
     interval_minutes: int
+    growth_scope: str | None = None
 
 
 @dataclass(frozen=True)
@@ -281,6 +282,7 @@ class RawSample:
     status: SampleStatus
     method: SampleMethod
     detail: SampleDetailPayload = field(default_factory=SampleDetailPayload)
+    growth_scope: str | None = None
 
 
 @dataclass(frozen=True)
@@ -332,7 +334,7 @@ class StewardStore(Protocol):
     ) -> list[RawSample]: ...
 
     def growth_series(
-        self, subject_id: str, since: datetime, now: datetime
+        self, subject_id: str, scope: str, since: datetime, now: datetime
     ) -> list[tuple[str, int]]: ...
 
     def query_series(

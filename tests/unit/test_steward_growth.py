@@ -1,6 +1,8 @@
 """Growth suggestions use only scoped, complete observations in an isolated home."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -75,12 +77,13 @@ def test_growth_returns_real_measurement_dates_and_stable_private_id(home: Path)
     service.clock = FakeClock(NOW)
     subject = next(s for s in service.list_subject_defs() if s.path == root)
     sid = subject.subject_id
+    scoped = partial(RawSample, growth_scope=subject.growth_scope)
     start = to_utc_iso(NOW - timedelta(days=3))
     end = to_utc_iso(NOW - timedelta(hours=1))
     service.store.record_samples(
         [
-            RawSample("a", sid, start, 2048 * MIB, "complete", "path_walk"),
-            RawSample("b", sid, end, 2560 * MIB, "complete", "path_walk"),
+            scoped("a", sid, start, 2048 * MIB, "complete", "path_walk"),
+            scoped("b", sid, end, 2560 * MIB, "complete", "path_walk"),
         ]
     )
     with TestClient(app) as client:
@@ -99,7 +102,7 @@ def test_growth_returns_real_measurement_dates_and_stable_private_id(home: Path)
         }
         assert "보호" in item["advice"] and "/" not in repr(item) and sid not in repr(item)
         service.store.record_samples(
-            [RawSample("c", sid, to_utc_iso(NOW), 2560 * MIB, "complete", "path_walk")]
+            [scoped("c", sid, to_utc_iso(NOW), 2560 * MIB, "complete", "path_walk")]
         )
         assert client.get(GROWTH).json()["items"][0]["id"] == item["id"]
 
@@ -134,17 +137,18 @@ def test_growth_limits_scope_skips_invalid_samples_and_honors_mute(home: Path) -
             continue
         name = subject.path.name if subject.path else ""
         sid = subject.subject_id
+        scoped = partial(RawSample, growth_scope=subject.growth_scope)
         start = to_utc_iso(NOW - timedelta(days=8 if name == "expired" else 7))
         before = 8192 if name == "low-percent" else 1024
         delta = 511 if name == "small" else 512
         if name != "new":
             store.record_samples(
-                [RawSample(sid + "-a", sid, start, before * MIB, "complete", "path_walk")]
+                [scoped(sid + "-a", sid, start, before * MIB, "complete", "path_walk")]
             )
         store.record_samples(
             [
-                RawSample(sid + "-fake", sid, start, 0, "complete", "synthetic"),
-                RawSample(
+                scoped(sid + "-fake", sid, start, 0, "complete", "synthetic"),
+                scoped(
                     sid + "-b",
                     sid,
                     to_utc_iso(NOW - timedelta(hours=1)),
@@ -153,7 +157,7 @@ def test_growth_limits_scope_skips_invalid_samples_and_honors_mute(home: Path) -
                     "path_walk",
                     SampleDetailPayload(skipped_permission_dirs=int(name == "unreadable")),
                 ),
-                RawSample(
+                scoped(
                     sid + "-future",
                     sid,
                     to_utc_iso(NOW + timedelta(hours=1)),
@@ -165,7 +169,7 @@ def test_growth_limits_scope_skips_invalid_samples_and_honors_mute(home: Path) -
         )
         if name == "partial":
             store.record_samples(
-                [RawSample("partial", sid, to_utc_iso(NOW), 10**11, "partial", "path_walk")]
+                [scoped("partial", sid, to_utc_iso(NOW), 10**11, "partial", "path_walk")]
             )
         if name == "muted":
             store.set_subject_pref(sid, muted=True)
@@ -218,11 +222,13 @@ def test_project_growth_honors_prior_dismissal_and_current_scope(home: Path) -> 
     service = app.state.dahri.steward_service
     service.clock = FakeClock(NOW)
     store = service.store
-    sid = next(s.subject_id for s in service.list_subject_defs() if s.path == tree)
+    subject = next(s for s in service.list_subject_defs() if s.path == tree)
+    sid = subject.subject_id
+    scoped = partial(RawSample, growth_scope=subject.growth_scope)
     store.record_samples(
         [
-            RawSample("a", sid, to_utc_iso(NOW - timedelta(days=3)), MIB, "complete", "path_walk"),
-            RawSample(
+            scoped("a", sid, to_utc_iso(NOW - timedelta(days=3)), MIB, "complete", "path_walk"),
+            scoped(
                 "b", sid, to_utc_iso(NOW - timedelta(hours=1)), 1024 * MIB, "complete", "path_walk"
             ),
         ]
@@ -249,10 +255,10 @@ def test_project_growth_honors_prior_dismissal_and_current_scope(home: Path) -> 
         service.clock.advance(timedelta(hours=2))
         store.record_samples(
             [
-                RawSample(
+                scoped(
                     "c", sid, to_utc_iso(NOW + timedelta(hours=1)), MIB, "complete", "path_walk"
                 ),
-                RawSample(
+                scoped(
                     "d",
                     sid,
                     to_utc_iso(NOW + timedelta(hours=2)),
@@ -312,3 +318,120 @@ def test_recreated_project_worktree_starts_without_prior_history(home: Path) -> 
     assert sampler.sample_subject(original).status == "unavailable"
     replacement = next(s for s in sampler.list_subjects(cfg) if s.path == root)
     assert replacement.subject_id != original.subject_id
+
+
+@pytest.mark.parametrize("change", ["replacement", "fences", "worktree"])
+def test_new_scope_does_not_inherit_old_folder_growth(home: Path, change: str) -> None:
+    project = home / "project"
+    project.mkdir()
+    config = DahriConfig(data_dir=home / "state", w3_diagnostic_roots=[project])
+    app = create_app(platform=InMemoryFakePlatformAdapter(), config=config, session_token="local")
+    service = app.state.dahri.steward_service
+    service.clock = FakeClock(NOW)
+
+    def record(hours: int, mib: int) -> None:
+        subject = next(s for s in service.list_subject_defs(refresh=True) if s.path == project)
+        sample = service.sampler.sample_subject(subject)
+        stamp = to_utc_iso(NOW - timedelta(hours=hours))
+        service.store.record_samples([replace(sample, measured_at=stamp, bytes=mib * MIB)])
+
+    with TestClient(app) as client:
+        client.headers["Authorization"] = "Bearer local"
+        record(3, 1024)
+        record(2, 2048)
+        assert len(client.get(GROWTH).json()["items"]) == 1
+        if change == "replacement":
+            project.rename(home / "old-project")
+            project.mkdir()
+        elif change == "worktree":
+            (project / ".claude/worktrees").mkdir(parents=True)
+        else:
+            fences = config.sacred_fences.model_copy(
+                update={"secret_filename_globs": ("*.private",)}
+            )
+            app.state.dahri.apply_config(config.model_copy(update={"sacred_fences": fences}))
+        assert client.get(GROWTH).json()["items"] == []
+        record(1, 4096)
+        assert client.get(GROWTH).json()["items"] == []
+        record(0, 6144)
+        assert client.get(GROWTH).json()["items"][0]["delta_bytes"] == 2048 * MIB
+
+
+def test_muted_child_does_not_hide_distinct_parent_growth(home: Path) -> None:
+    parent = home / "projects"
+    child = parent / "small"
+    child.mkdir(parents=True)
+    cfg = DahriConfig(data_dir=home / "state", w3_diagnostic_roots=[parent, child])
+    app = create_app(platform=InMemoryFakePlatformAdapter(), config=cfg, session_token="local")
+    service = app.state.dahri.steward_service
+    service.clock = FakeClock(NOW)
+    for subject in service.list_subject_defs():
+        if subject.path not in (parent, child):
+            continue
+        sid = subject.subject_id
+        scoped = partial(RawSample, growth_scope=subject.growth_scope)
+        if subject.path == child:
+            service.store.set_subject_pref(sid, muted=True)
+        delta = 512 if subject.path == child else 20 * 1024
+        service.store.record_samples(
+            [
+                scoped(
+                    sid + "-a",
+                    sid,
+                    to_utc_iso(NOW - timedelta(hours=1)),
+                    1024 * MIB,
+                    "complete",
+                    "path_walk",
+                ),
+                scoped(
+                    sid + "-b", sid, to_utc_iso(NOW), (1024 + delta) * MIB, "complete", "path_walk"
+                ),
+            ]
+        )
+    with TestClient(app) as client:
+        client.headers["Authorization"] = "Bearer local"
+        (item,) = client.get(GROWTH).json()["items"]
+        assert item["label"] == "projects"
+        assert item["delta_bytes"] == 20 * 1024**3
+
+
+def test_growth_after_a_peak_uses_the_lowest_complete_prior_point(home: Path) -> None:
+    root = home / "workspace"
+    root.mkdir()
+    cfg = DahriConfig(data_dir=home / "state", w1_managed_roots=[root])
+    app = create_app(platform=InMemoryFakePlatformAdapter(), config=cfg, session_token="local")
+    service = app.state.dahri.steward_service
+    service.clock = FakeClock(NOW)
+    subject = next(s for s in service.list_subject_defs() if s.path == root)
+    scoped = partial(RawSample, growth_scope=subject.growth_scope)
+    service.store.record_samples(
+        [
+            scoped(
+                str(hours),
+                subject.subject_id,
+                to_utc_iso(NOW - timedelta(hours=hours)),
+                gib * 1024**3,
+                "complete",
+                "path_walk",
+            )
+            for hours, gib in ((4, 3), (3, 1), (2, 2))
+        ]
+    )
+    with TestClient(app) as client:
+        client.headers["Authorization"] = "Bearer local"
+        (row,) = client.get(GROWTH).json()["items"]
+        assert row["delta_bytes"] == 1024**3
+        assert row["previous_at"] == to_utc_iso(NOW - timedelta(hours=3))
+        service.store.record_samples(
+            [
+                scoped(
+                    "latest",
+                    subject.subject_id,
+                    to_utc_iso(NOW),
+                    3 * 1024**3,
+                    "complete",
+                    "path_walk",
+                )
+            ]
+        )
+        assert client.get(GROWTH).json()["items"][0]["id"] == row["id"]

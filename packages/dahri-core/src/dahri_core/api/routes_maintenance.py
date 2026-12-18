@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -121,7 +121,15 @@ async def preview_clean_now(state: StateDep) -> clean_now.CleanNowPreview:
 
 @router.post("/clean-now/run")
 async def run_clean_now(req: clean_now.CleanNowRun, state: StateDep) -> clean_now.CleanNowResult:
-    return await _run_exclusive(state, "clean", lambda: clean_now.run(state, req))
+    def execute() -> clean_now.CleanNowResult:
+        with ExitStack() as locks:
+            for domain in sorted(state.maintenance_locks):
+                if domain != "status":
+                    locks.enter_context(_single_flight_domain_lock(state, domain))
+            with state.ledger.cleanup_slot(instant=True):
+                return clean_now.run(state, req)
+
+    return await asyncio.to_thread(execute)
 
 
 @router.post("/clean/plan", response_model=CleanPlanResponse)

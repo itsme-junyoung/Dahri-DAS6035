@@ -1,6 +1,8 @@
 """Exercise the Home action against real files in a private temporary home."""
 
+import io
 import os
+import tarfile
 import time
 from pathlib import Path
 
@@ -30,10 +32,19 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     return TestClient(app, headers={"Authorization": f"Bearer {app.state.dahri.session_token}"})
 
 
-def old(name: str, content: bytes = b"\x1f\x8b\x08" + b"0" * 4096) -> Path:
+def archive() -> bytes:
+    stream = io.BytesIO()
+    with tarfile.open(mode="w:gz", fileobj=stream) as tar:
+        member = tarfile.TarInfo("demo/1.0/INSTALL_RECEIPT.json")
+        member.size = 2
+        tar.addfile(member, io.BytesIO(b"{}"))
+    return stream.getvalue()
+
+
+def old(name: str, content: bytes | None = None) -> Path:
     path = Path.home() / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(content)
+    path.write_bytes(archive() if content is None else content)
     stamp = time.time() - 10 * 86400
     os.utime(path, (stamp, stamp))
     return path
@@ -46,12 +57,13 @@ def test_one_click_only_runs_once_on_displayed_files(client: TestClient) -> None
     assert preview.status_code == 200
     token = preview.json()["token"]
     assert token and target.exists() and str(target) not in preview.text
-    assert preview.json()["groups"][0]["bytes"] == target.stat().st_size
+    amount = target.stat().st_size
+    assert preview.json()["groups"][0]["bytes"] == amount
     saved.append(old(BREW.replace("demo", "added")))
     response = client.post(API + "/run", json={"token": token})
     assert response.status_code == 200
     result = response.json()
-    assert result["deleted_count"] == 1 and result["deleted_bytes"] == 4099
+    assert result["deleted_count"] == 1 and result["deleted_bytes"] == amount
     assert result["skipped_count"] == 0 and "free_delta_bytes" in result
     assert not target.exists() and all(p.exists() for p in saved)
     assert client.post(API + "/run", json={"token": token}).status_code == 403
@@ -110,7 +122,7 @@ def test_protects_links_open_unknown_and_replaced_files(
         "probe",
         lambda **_: HandleProbeResult("unknown", frozenset(), frozenset(), time.monotonic()),
     )
-    assert client.get(API + "/preview").json() == {"groups": [], "partial": True, "token": None}
+    assert client.get(API + "/preview").status_code == 400
     assert all(p.exists() for p in (first, second, linked, fresh))
 
 
@@ -143,6 +155,7 @@ def test_timeline_distinguishes_deletion_from_space_change(client: TestClient) -
     assert result["deleted_count"] == 1
     entry = client.get("/api/v1/ledger/timeline?limit=10").json()["items"][0]
     assert "1개 삭제" in entry["title_ko"]
+    assert "여유 공간" in entry["title_ko"] and " B" in entry["title_ko"]
     assert entry["can_undo"] is False
     assert entry["bytes_reclaimed"] == 0
 
@@ -166,3 +179,28 @@ def test_skip_files_opened_after_preview(
     )
     result = client.post(API + "/run", json={"token": token}).json()
     assert result["deleted_count"] == 0 and result["skipped_count"] == 1 and target.exists()
+
+
+def test_bad_archives_and_other_ongoing_cleanup(client: TestClient) -> None:
+    old(BREW, archive()[:-8])
+    old(BREW.replace("demo", "bad"), b"\x1f\x8b\x08" + b"0" * 2000)
+    assert client.get(API + "/preview").json()["token"] is None
+    target = old(BREW)
+    token = client.get(API + "/preview").json()["token"]
+    with client.app.state.dahri.maintenance_locks["purge"]:
+        assert client.post(API + "/run", json={"token": token}).status_code == 409
+    assert target.exists()
+    assert client.post(API + "/run", json={"token": token}).json()["deleted_count"] == 1
+
+
+def test_probe_again_after_enumeration(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = old(BREW)
+    token = client.get(API + "/preview").json()["token"]
+    probes = iter([frozenset(), frozenset({str(target)})])
+    monkeypatch.setattr(
+        client.app.state.dahri.handle_guard,
+        "probe",
+        lambda **_: HandleProbeResult("direct", next(probes), frozenset(), time.monotonic()),
+    )
+    assert client.post(API + "/run", json={"token": token}).json()["deleted_count"] == 0
+    assert target.exists()

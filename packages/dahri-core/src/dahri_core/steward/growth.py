@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from dahri_core.steward.contracts import StewardStore, WatchSubjectDef, to_utc_iso
+from dahri_core.steward.contracts import StewardStore, WatchSubjectDef, parse_utc_iso, to_utc_iso
 from dahri_core.steward.subjects import WORKTREE_PREFIX
 
 _MIN_GROWTH = 512 * 1024**2
@@ -54,17 +55,20 @@ def growth_suggestions(
     store: StewardStore, subjects: Sequence[WatchSubjectDef], now: datetime
 ) -> GrowthSuggestions:
     prefs = store.list_subject_prefs()
-    excluded_parents: set[Path] = set()
+    changes: dict[Path, tuple[datetime, datetime, int]] = {}
     candidates: dict[str, tuple[Path | None, GrowthItem]] = {}
     for subject in subjects:
-        if subject.kind == "volume":
+        if subject.kind == "volume" or not subject.growth_scope:
             continue
         sid = subject.subject_id
-        points = store.growth_series(sid, now - timedelta(days=7), now)
+        points = store.growth_series(sid, subject.growth_scope, now - timedelta(days=7), now)
         if len(points) < 2 or points[0][0] == points[-1][0]:
             continue
-        previous_at, before = points[0]
         measured_at, current = points[-1]
+        # A previous peak should not hide regrowth. On ties, use the latest low.
+        previous_at, before = min(
+            (p for p in reversed(points) if p[0] < measured_at), key=lambda p: p[1]
+        )
         delta = current - before
         # Anchor dismissal to the first threshold crossing, not every new observation.
         threshold = before + max(_MIN_GROWTH, (before + 3) // 4)
@@ -73,7 +77,7 @@ def growth_suggestions(
         # Prefer a specific growth source over its enclosing folder, even when muted.
         # Agent totals and worktrees are already excluded from ordinary parent walks.
         if subject.path is not None and not sid.startswith("path:agent_"):
-            excluded_parents.update(subject.path.parents)
+            changes[subject.path] = (parse_utc_iso(previous_at), parse_utc_iso(measured_at), delta)
         if sid in prefs and prefs[sid].muted:
             continue
         crossed = measured_at
@@ -104,5 +108,21 @@ def growth_suggestions(
                 advice=_advice(subject),
             ),
         )
-    items = [item for path, item in candidates.values() if path not in excluded_parents]
+    # Attribute only time-aligned changes to the nearest measured ancestor. This
+    # avoids counting grandchildren twice or obscuring significant sibling growth.
+    covered: Counter[Path] = Counter()
+    for path, (start, end, size) in changes.items():
+        for parent in path.parents:
+            if parent in changes:
+                first, last, _ = changes[parent]
+                if abs(first - start) <= timedelta(minutes=1) and abs(last - end) <= timedelta(
+                    minutes=1
+                ):
+                    covered[parent] += size
+                break
+    items = [
+        item
+        for path, item in candidates.values()
+        if path is None or item.delta_bytes - covered[path] >= _MIN_GROWTH
+    ]
     return GrowthSuggestions(items=sorted(items, key=lambda item: -item.delta_bytes))

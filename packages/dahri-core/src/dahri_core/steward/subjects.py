@@ -11,7 +11,7 @@ import hashlib
 import os
 import stat
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from dahri_core.config import DahriConfig
@@ -186,6 +186,26 @@ def worktree_subject_id(
     # Re-creating a worktree container at the same path starts a new history.
     identity = (path, st.st_dev, st.st_ino, getattr(st, "st_birthtime_ns", 0))
     return WORKTREE_PREFIX + hashlib.sha256(repr(identity).encode()).hexdigest()[:24]
+
+
+def growth_scope(
+    subject: WatchSubjectDef, fences: SacredFences, excluded: Iterable[Path]
+) -> str | None:
+    """Bind aggregate comparisons to the measured directory and its actual exclusions."""
+    path = subject.path
+    if subject.kind == "volume":
+        return None
+    if path is None:
+        return hashlib.sha256(repr((subject.subject_id, subject.recipe_ids)).encode()).hexdigest()
+    try:
+        st = path.lstat()
+    except OSError:
+        return None
+    if not stat.S_ISDIR(st.st_mode):
+        return None
+    boundaries = sorted({root for root in excluded if root != path and root.is_relative_to(path)})
+    scope = (path, st.st_dev, st.st_ino, getattr(st, "st_birthtime_ns", 0), fences, boundaries)
+    return hashlib.sha256(repr(scope).encode()).hexdigest()
 
 
 def _union(
@@ -383,7 +403,11 @@ def build_watch_subjects(
                     interval_minutes=scaled_interval_minutes(60, sample_minutes),
                 )
             )
-    return subjects
+    excluded = (
+        *private_roots,
+        *(s.path for s in subjects if s.subject_id.startswith(WORKTREE_PREFIX) and s.path),
+    )
+    return [replace(s, growth_scope=growth_scope(s, fences, excluded)) for s in subjects]
 
 
 __all__ = [
