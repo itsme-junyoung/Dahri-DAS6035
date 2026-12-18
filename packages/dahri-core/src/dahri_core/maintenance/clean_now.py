@@ -38,11 +38,14 @@ if TYPE_CHECKING:
     from dahri_core.schemas import SacredFences
 
 
-class CleanNowGroup(BaseModel):
-    category: str = "package"
+class CacheSummary(BaseModel):
     label: str
     count: int
     bytes: int
+
+
+class CleanNowGroup(CacheSummary):
+    category: str = "package"
 
 
 class CleanNowPreview(BaseModel):
@@ -58,6 +61,7 @@ class CleanNowRun(BaseModel):
 
 
 class CleanNowResult(BaseModel):
+    deleted_groups: list[CacheSummary] = Field(default_factory=list)
     deleted_count: int
     deleted_bytes: int
     skipped_count: int
@@ -432,7 +436,9 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
 
     entries, _ = _scan(state, Notes())
     stores, _ = app_caches.scan(state)
-    count = size = unrestored_files = 0
+    counts: Counter[str] = Counter()
+    sizes: Counter[str] = Counter()
+    unrestored_files = 0
     interrupted = unrestored = 0
     # The scan can take seconds. Never rely on the pre-scan open-file list here.
     probe = state.handle_guard.probe(force=True)
@@ -447,8 +453,8 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
         if isinstance(entry, (clang_cache.Context, python_cache.Bytecode)):
             provider = clang_cache if isinstance(entry, clang_cache.Context) else python_cache
             removal = provider.remove(state, entry, probe)
-            count += removal.count
-            size += removal.size
+            counts[entry.label] += removal.count
+            sizes[entry.label] += removal.size
             if isinstance(entry, clang_cache.Context):
                 interrupted += removal.interrupted
                 unrestored += removal.unrestored
@@ -475,8 +481,8 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
                     continue
                 for file in entry.files:
                     _delete_verified(fd, file)
-                    count += 1
-                    size += file.size
+                    counts[entry.label] += 1
+                    sizes[entry.label] += file.size
         except RestoreFailed:
             unrestored_files += 1
         except (OSError, ValueError):
@@ -486,16 +492,22 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
             if time.monotonic() - probe.captured_at_monotonic > 1:
                 probe = state.handle_guard.probe(force=True)
             removal = app_caches.remove(state, store, probe)
-            count += removal.count
-            size += removal.size
+            counts[store.label] += removal.count
+            sizes[store.label] += removal.size
             interrupted += removal.interrupted
             unrestored += removal.unrestored
     after = _free()
+    count = counts.total()
     result = CleanNowResult(
+        deleted_groups=[
+            CacheSummary(label=label, count=n, bytes=sizes[label])
+            for label, n in counts.items()
+            if n
+        ],
         deleted_count=count,
         interrupted_stores=interrupted,
         unrestored_stores=unrestored,
-        deleted_bytes=size,
+        deleted_bytes=sizes.total(),
         unrestored_files=unrestored_files,
         skipped_count=payload["count"] - count - unrestored_files,
         free_delta_bytes=after - before if before is not None and after is not None else None,

@@ -20,6 +20,8 @@ public protocol DahriDaemonClient: Sendable {
     func fetchExecutedLedger(limit: Int) async throws -> [LedgerBatchDTO]
     func fetchMenuTimeline() async throws -> MenuTimelineDTO
     func undoBatch(_ batchId: String) async throws -> BatchUndoResultDTO
+    func previewCache() async throws -> CachePreviewDTO
+    func cleanCache(token: String) async throws -> CacheReceiptDTO
     func triggerScan() async throws -> ScanResponseDTO
     func mintNonce() async -> String?
     func buildBootstrapURL(nonce: String, nextPath: String) -> URL?

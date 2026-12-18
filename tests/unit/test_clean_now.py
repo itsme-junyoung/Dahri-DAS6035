@@ -286,3 +286,16 @@ def test_new_download_has_explanation_but_no_grant(client: TestClient) -> None:
     note = next(item for item in data["exclusions"] if item["label"] == "Homebrew")
     assert note["reason"] == "recent" and note["occupied_bytes"] == target.stat().st_blocks * 512
     assert note["measured_at"] and note["action"] == "wait"
+
+
+def test_manual_summary_only_counts_actual_deletions(client: TestClient) -> None:
+    removed = old(BREW)
+    size = removed.stat().st_size
+    kept = old("Library/Caches/Quick Look/" + "a" * 32 + ".png", b"\x89PNG\r\n\x1a\nthumb")
+    preview = client.get(API + "/preview").json()
+    assert len(preview["groups"]) == 2
+    kept.write_bytes(b"changed")
+    receipt = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert receipt["deleted_groups"] == [{"label": "Homebrew", "count": 1, "bytes": size}]
+    assert receipt["deleted_bytes"] == size and receipt["skipped_count"] == 1
+    assert not removed.exists() and kept.exists()

@@ -2248,6 +2248,15 @@ export interface components {
             /** Paused */
             paused: boolean;
         };
+        /** CacheSummary */
+        CacheSummary: {
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+            /** Bytes */
+            bytes: number;
+        };
         /** CareBoard */
         CareBoard: {
             /**
@@ -2475,17 +2484,17 @@ export interface components {
         };
         /** CleanNowGroup */
         CleanNowGroup: {
-            /**
-             * Category
-             * @default package
-             */
-            category: string;
             /** Label */
             label: string;
             /** Count */
             count: number;
             /** Bytes */
             bytes: number;
+            /**
+             * Category
+             * @default package
+             */
+            category: string;
         };
         /** CleanNowPreview */
         CleanNowPreview: {
@@ -2500,6 +2509,8 @@ export interface components {
         };
         /** CleanNowResult */
         CleanNowResult: {
+            /** Deleted Groups */
+            deleted_groups?: components["schemas"]["CacheSummary"][];
             /** Deleted Count */
             deleted_count: number;
             /** Deleted Bytes */

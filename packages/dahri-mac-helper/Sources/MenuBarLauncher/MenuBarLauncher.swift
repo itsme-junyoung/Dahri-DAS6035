@@ -477,6 +477,8 @@ private struct MenuBarPopoverView: View {
                     refreshing: store.isRefreshing, visible: store.isPopoverVisible, showChat: showChat,
                     statusMissing: store.stewardStatus == nil, retry: refresh
                 )
+                Divider().padding(.horizontal, 16)
+                CacheCleanupRow(store: store)
                 if (store.quarantineStatus?.item_count ?? 0) > 0 || store.appRemnantsCount > 0 {
                     popoverCompactSummaryRow
                 }
@@ -499,7 +501,7 @@ private struct MenuBarPopoverView: View {
                             Button("한눈에 보기") {
                                 store.onOpenControlCenter?("/storage?tab=overview")
                             }
-                            Button("캐시 · 정리") {
+                            Button("캐시 관리 화면 열기") {
                                 store.onOpenControlCenter?("/storage?tab=cleanup")
                             }
                             Button("중복 모델 하나로 합치기") {
