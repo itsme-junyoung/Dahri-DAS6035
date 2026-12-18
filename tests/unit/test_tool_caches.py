@@ -116,3 +116,49 @@ def test_arrival_during_final_probe_cancels_tool(client, commands, monkeypatch):
     monkeypatch.setattr(client.app.state.dahri.handle_guard, "probe", probe)
     assert client.post(URL + "/run", json=grant).json()["outcome"] == "skipped"
     assert not commands
+
+
+def test_tool_exclusions_separate_protection_version_and_activity(client, commands, monkeypatch):
+    old(".cache/uv/CACHEDIR.TAG")
+    old(".cache/uv/archive-v0/private.pem")
+    old("Library/pnpm/store/v10/entry")
+    old("Library/pnpm/store/v11/index.db")
+    old(".npm/_cacache/content-v2/a")
+    monkeypatch.setattr(tools, "_command", lambda *args, **kw: "uv 0.10.1")
+    monkeypatch.setattr(
+        client.app.state.dahri.handle_guard,
+        "probe",
+        lambda **kw: HandleProbeResult(
+            "direct", frozenset(), frozenset({"npm exec", "pnpm"}), time.monotonic()
+        ),
+    )
+    response = client.get(URL)
+    assert "private.pem" not in response.text and str(Path.home()) not in response.text
+    data = response.json()
+    assert data["items"] == [] and not commands
+    assert {(row["label"], row["reason"]) for row in data["exclusions"]} == {
+        ("uv", "protected"),
+        ("pnpm v10", "unsupported"),
+        ("pnpm v11", "busy"),
+        ("npm", "busy"),
+    }
+    assert all(
+        row["occupied_bytes"] is None or row["occupied_bytes"] > 0 for row in data["exclusions"]
+    )
+
+
+def test_allocated_tool_usage_counts_linked_blocks_once(client, commands):
+    import os
+
+    target = old(GO, b"data")
+    os.link(target, target.with_name("a" * 64 + "-d"))
+    (item,) = client.get(URL).json()["items"]
+    assert item["occupied_bytes"] == target.stat().st_blocks * 512
+
+
+def test_unknown_npm_storage_version_is_explicit(client, commands, monkeypatch):
+    monkeypatch.setattr(tools, "_command", lambda *args, **kw: "11.0.0")
+    old(".npm/_cacache/content-v3/something")
+    result = client.get(URL).json()
+    assert not result["items"]
+    assert result["exclusions"][0]["reason"] == "unsupported"

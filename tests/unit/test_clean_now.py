@@ -222,7 +222,9 @@ def test_no_preview_with_inconclusive_lsof(
     )
     client.app.state.dahri.handle_guard = ActiveHandleGuard(runner=runner)
     target = old(BREW)
-    assert client.get(API + "/preview").status_code == 400
+    response = client.get(API + "/preview")
+    assert response.status_code == 400
+    assert "E_CACHE_OPEN_FILES_INCOMPLETE" in response.text
     assert target.exists()
 
 
@@ -274,3 +276,13 @@ def test_unrestored_file_requires_attention(client, monkeypatch):
     assert result["deleted_count"] == result["skipped_count"] == 0
     entry = client.get("/api/v1/ledger/timeline?limit=10").json()["items"][0]
     assert entry["outcome"] == "attention" and "파일 1개 복구 실패" in entry["title_ko"]
+
+
+def test_new_download_has_explanation_but_no_grant(client: TestClient) -> None:
+    target = old(BREW)
+    os.utime(target)
+    data = client.get(API + "/preview").json()
+    assert not data["groups"] and not data["token"]
+    note = next(item for item in data["exclusions"] if item["label"] == "Homebrew")
+    assert note["reason"] == "recent" and note["occupied_bytes"] == target.stat().st_blocks * 512
+    assert note["measured_at"] and note["action"] == "wait"

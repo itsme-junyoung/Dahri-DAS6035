@@ -4,6 +4,7 @@ import { DahriApiError, getStorageProposals, previewCleanNow, previewTools, revi
 import { formatBytesSummaryKo } from "../lib/format";
 import type { CleanNowPreview, CleanNowResult, StorageProposals, ToolPreview, ToolResult, WorktreeSummary } from "../lib/types";
 import type { PersonalHomeProps } from "./PersonalHome";
+import { CacheExclusions } from "./CacheExclusions";
 import "./HomeStorage.css";
 
 type Props = Pick<PersonalHomeProps, "refreshSeq" | "onOpenStorageTab" | "onHistory"> & {
@@ -58,8 +59,12 @@ function useCacheCleanup(setBusy: Props["setBusy"]) {
       if (controller.signal.aborted) return;
       if (!validPreview(preview)) throw new Error("Invalid cache preview");
       setState({ phase: "ready", preview });
-    }).catch(() => {
-      if (!controller.signal.aborted) setState({ phase: "failed", message: "캐시를 점검하지 못했습니다." });
+    }).catch(error => {
+      if (controller.signal.aborted) return;
+      const probeFailed = error instanceof DahriApiError && error.apiError.details?.subcode === "E_CACHE_OPEN_FILES_INCOMPLETE";
+      setState({ phase: "failed", message: probeFailed
+        ? "열린 파일을 확인하지 못했습니다. 잠시 후 다시 점검하세요."
+        : "캐시를 점검하지 못했습니다." });
     });
     return () => controller.abort();
   }, [state.phase]);
@@ -90,10 +95,10 @@ function useCacheCleanup(setBusy: Props["setBusy"]) {
 
 const categories: Record<string, string> = {
   browser: "브라우저", desktop: "데스크톱 앱", graphics: "그래픽 및 코드",
-  package: "패키지 다운로드", developer: "개발 도구", system: "시스템 사용자 캐시",
+  package: "패키지 다운로드", compiler: "컴파일 캐시", developer: "개발 도구", system: "시스템 사용자 캐시",
 };
 
-function CacheGroups({ groups, disabled, check }: Pick<CleanNowPreview, "groups"> & { disabled: boolean; check: () => void }) {
+function CacheGroups({ groups }: Pick<CleanNowPreview, "groups">) {
   const rows = new Map<string, typeof groups>();
   for (const group of groups) {
     const key = group.category ?? "package";
@@ -106,8 +111,8 @@ function CacheGroups({ groups, disabled, check }: Pick<CleanNowPreview, "groups"
       <b>{categories[key] ?? key} · {size(items.reduce((n, item) => n + item.bytes, 0))}</b>
       {items.map(group => <span key={group.label}>{group.label} {group.count}개 · {size(group.bytes)}</span>)}
     </div>)}
-    <p>앱을 종료한 뒤 다시 점검하면 해당 앱의 캐시도 확인합니다.</p>
-    <button disabled={disabled} onClick={check}>다시 점검</button>
+    {groups.some(g => g.category === "compiler") &&
+      <p>다음 빌드나 실행 때 캐시를 다시 만들면서 시간이 더 걸릴 수 있습니다.</p>}
   </details>;
 }
 
@@ -123,7 +128,7 @@ function CacheCleanup({ cache, disabled }: { cache: ReturnType<typeof useCacheCl
       {state.phase === "done" && <CleanResult result={state.result} />}
       {preview && (token ? <>
         <strong className="cache-amount">{amount}</strong> 캐시 정리 가능
-        <CacheGroups groups={preview.groups} disabled={disabled} check={check} />
+        <CacheGroups groups={preview.groups} />
         <p id="clean-now-warning">다시 만들 수 있는 캐시만 삭제합니다. 되돌릴 수 없습니다.</p>
       </> : <p>{preview.partial ? "확인한 범위에 정리할 캐시가 없습니다." : "지금 정리할 캐시가 없습니다."}</p>)}
       {preview?.partial && <p className="cache-note">일부 캐시만 점검했습니다.</p>}
@@ -132,6 +137,10 @@ function CacheCleanup({ cache, disabled }: { cache: ReturnType<typeof useCacheCl
       onClick={() => void run(token)}>지금 정리</button> :
       state.phase !== "checking" && state.phase !== "running" &&
       <button disabled={disabled} onClick={check}>다시 점검</button>}
+    {preview && (token || !!preview.exclusions?.length) && <div className="cache-review">
+      <CacheExclusions rows={preview.exclusions} />
+      {token && <button disabled={disabled} onClick={check}>다시 점검</button>}
+    </div>}
   </section>;
 }
 
@@ -221,15 +230,18 @@ function ToolCleanup({ disabled, setBusy, onChecking }: Pick<Props, "disabled" |
         : result?.outcome === "skipped" ? "사용 중이거나 점검한 범위가 달라 건너뛰었습니다." : "도구 실행 결과를 확인하지 못했습니다."
       : preview === undefined ? "도구 캐시를 점검합니다." : !preview ? "점검하지 못했습니다."
         : preview.partial ? "사용 중이거나 범위를 확인하지 못한 도구는 제외했습니다." : "정리할 도구 캐시가 없습니다."}</p>
+    {result === undefined && <CacheExclusions rows={preview?.exclusions} />}
     {preview !== undefined && <button disabled={disabled} onClick={retry}>도구 다시 점검</button>}
   </div>;
   return <>
     <p>각 도구가 직접 정리합니다. 사용량 중 일부만 줄어들 수 있으며 되돌릴 수 없습니다.</p>
     {preview.items.map(item => <div key={item.tool} className="tool-row">
-      <div><b>{item.tool} · {size(item.bytes)} 사용 중</b><p id={"scope-" + item.tool}>{toolScope[item.tool]}</p></div>
+      <div><b>{item.tool} · {size(item.occupied_bytes ?? item.bytes)} 사용 중</b><p id={"scope-" + item.tool}>{toolScope[item.tool]}</p></div>
       <button disabled={disabled} aria-describedby={"scope-" + item.tool} onClick={() => void run(item)}>{item.tool} 정리</button>
     </div>)}
-    {preview.partial && <p>사용 중이거나 범위를 확인하지 못한 도구는 제외했습니다.</p>}
+    <CacheExclusions rows={preview.exclusions} />
+    {preview.partial && !preview.exclusions?.length && <p>사용 중이거나 범위를 확인하지 못한 도구는 제외했습니다.</p>}
+    <button disabled={disabled} onClick={retry}>도구 다시 점검</button>
   </>;
 }
 

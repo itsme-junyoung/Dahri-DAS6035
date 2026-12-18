@@ -214,12 +214,15 @@ def test_explicit_fences_and_truncated_enumeration_are_never_approved(
         update={"blocked_prefixes": ("~/Library/Application Support",)}
     )
     monkeypatch.setattr(state, "config", cfg.model_copy(update={"sacred_fences": fences}))
-    assert client.get(API + "/preview").json()["token"] is None
+    protected = client.get(API + "/preview").json()
+    assert protected["token"] is None
+    assert [(n["label"], n["reason"]) for n in protected["exclusions"]] == [("Chrome", "protected")]
     monkeypatch.setattr(state, "config", cfg)
     budget = app_caches.Budget
     monkeypatch.setattr(app_caches, "Budget", lambda deadline: budget(deadline, remaining=2))
     preview = client.get(API + "/preview").json()
     assert preview["partial"] and preview["token"] is None and target.exists()
+    assert [(n["label"], n["reason"]) for n in preview["exclusions"]] == [("Chrome", "incomplete")]
 
 
 def test_separate_cache_path_obeys_profile_lock(client: TestClient) -> None:
@@ -228,7 +231,11 @@ def test_separate_cache_path_obeys_profile_lock(client: TestClient) -> None:
     profile.mkdir(parents=True)
     lock = profile / "SingletonLock"
     lock.symlink_to("host-123")
-    assert client.get(API + "/preview").json()["token"] is None
+    locked = client.get(API + "/preview").json()
+    assert locked["token"] is None and not locked["partial"]
+    assert [(n["label"], n["reason"], n["occupied_bytes"]) for n in locked["exclusions"]] == [
+        ("Chrome", "locked", allocated(target))
+    ]
     lock.unlink()
     assert client.get(API + "/preview").json()["token"]
     assert target.exists()
@@ -241,3 +248,143 @@ def test_governance_update_keeps_default_desktop_cache_scope(client):
     simple("Application Support/Claude/Code Cache/js")
     state.apply_config(update_governance_config(state.config.data_dir, onboarding_completed=True))
     assert client.get(API + "/preview").json()["token"]
+
+
+def allocated(*roots: Path) -> int:
+    return sum(p.stat().st_blocks * 512 for root in roots for p in root.rglob("*") if p.is_file())
+
+
+def test_refresh_distinguishes_busy_idle_and_unknown_store(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = simple(CODE)
+    simple(PROFILE + "/Sessions")
+    running = frozenset({"google chrome"})
+    monkeypatch.setattr(
+        client.app.state.dahri.handle_guard,
+        "probe",
+        lambda **_: HandleProbeResult("direct", frozenset(), running, time.monotonic()),
+    )
+    busy = client.get(API + "/preview").json()
+    assert busy["token"] is None and not busy["groups"] and not busy["partial"]
+    assert [(n["label"], n["reason"], n["occupied_bytes"]) for n in busy["exclusions"]] == [
+        ("Chrome", "busy", allocated(target))
+    ]
+
+    running = frozenset()
+    idle = client.get(API + "/preview").json()
+    assert idle["token"] and not idle["exclusions"]
+
+    (target / "unknown-private-name").write_bytes(b"keep")
+    response = client.get(API + "/preview")
+    assert "unknown-private-name" not in response.text
+    unknown = response.json()
+    assert unknown["token"] is None and not unknown["groups"] and not unknown["partial"]
+    assert [(n["label"], n["reason"], n["occupied_bytes"]) for n in unknown["exclusions"]] == [
+        ("Chrome", "format", allocated(target))
+    ]
+    assert client.post(API + "/run", json={"token": idle["token"]}).json()["deleted_count"] == 0
+
+
+def test_measurement_failure_keeps_independent_grant_and_omits_unknown_size(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    idle = simple(CODE)
+    busy = simple("Caches/Codex/Default/Partitions/private/Code Cache/js")
+    monkeypatch.setattr(
+        client.app.state.dahri.handle_guard,
+        "probe",
+        lambda **_: HandleProbeResult(
+            "direct", frozenset({str(busy / "index")}), frozenset(), time.monotonic()
+        ),
+    )
+    original = os.scandir
+    denied = busy.stat().st_ino
+
+    def restricted(path):
+        if isinstance(path, int) and os.fstat(path).st_ino == denied:
+            raise PermissionError
+        return original(path)
+
+    monkeypatch.setattr(os, "scandir", restricted)
+    preview = client.get(API + "/preview").json()
+    assert preview["partial"] and preview["token"]
+    assert any(
+        n["label"] == "Codex" and n["reason"] == "busy" and n["occupied_bytes"] is None
+        for n in preview["exclusions"]
+    )
+    result = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert result["deleted_count"] == 3 and not idle.exists() and busy.exists()
+
+
+def test_nested_profile_lock_blocks_only_its_own_stores(client: TestClient) -> None:
+    local = simple(CODE)
+    remote = simple("Caches/Google/Chrome/Default/Code Cache/js")
+    sibling = simple("Caches/Google/Chrome/Profile 1/Code Cache/js")
+    (local.parents[1] / "SingletonLock").symlink_to("device-123")
+    preview = client.get(API + "/preview").json()
+    assert [(n["label"], n["reason"], n["occupied_bytes"]) for n in preview["exclusions"]] == [
+        ("Chrome", "locked", allocated(local, remote))
+    ]
+    result = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert result["deleted_count"] == 3 and not sibling.exists()
+    assert local.exists() and remote.exists()
+
+
+CLAUDE_HTTP = "Application Support/Claude/Cache/Cache_Data"
+
+
+def retired_http(root: Path, key: bytes, *, complete: bool) -> Path:
+    # Chromium invalidates a GET during a POST. The old key no longer belongs
+    # to the live index, whether the body arrived before or after invalidation.
+    digest = hashlib.sha1(key).digest()[:8][::-1].hex()
+    file = root / f"todelete_{digest}_0_1"
+    data = struct.pack("<QII8x", MAGIC, 5, len(key)) + key
+    if complete:
+        eof = 0xF4FA6F45970D41D8
+        body, meta = b"response", b"headers"
+        data += body + struct.pack("<QIIII", eof, 1, zlib.crc32(body), 0, 0)
+        data += meta + hashlib.sha256(key).digest()
+        data += struct.pack("<QIIII", eof, 3, zlib.crc32(meta), len(meta), 0)
+    file.write_bytes(data)
+    return file
+
+
+def test_claude_accepts_only_verified_retired_http_entries(client: TestClient) -> None:
+    target = simple(CLAUDE_HTTP, b"1/0/https://example.test/")
+    retired_http(target, b"1/0/https://example.test/first", complete=False)
+    retired_http(target, b"1/0/https://example.test/second", complete=True)
+    opaque = graphics("Application Support/Claude/GraphiteDawnCache")
+    (opaque / "f_000015").write_bytes(b"unknown")
+    preview = client.get(API + "/preview").json()
+    assert preview["token"] and preview["groups"][0]["count"] == 5
+    assert [(n["label"], n["reason"], n["occupied_bytes"]) for n in preview["exclusions"]] == [
+        ("Claude", "format", allocated(opaque))
+    ]
+    result = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert result["deleted_count"] == 5 and not target.exists() and opaque.exists()
+
+
+def test_unverified_retired_entries_hold_the_whole_claude_store(client: TestClient) -> None:
+    active = b"1/0/https://example.test/"
+    retired = active + b"first"
+    target = simple(CLAUDE_HTTP, active)
+    other = simple(PROFILE + "/Cache/Cache_Data", active)
+    retired_http(other, retired, complete=False)
+    conflict = retired_http(target, active, complete=True)
+    assert client.get(API + "/preview").json()["token"] is None
+    conflict.unlink()
+
+    file = retired_http(target, retired, complete=False)
+    with file.open("ab") as stream:
+        stream.write(b"partial")
+    assert client.get(API + "/preview").json()["token"] is None
+
+    retired_http(target, retired, complete=True)
+    token = client.get(API + "/preview").json()["token"]
+    assert token
+    file.write_bytes(file.read_bytes().replace(b"response", b"corrupt!"))
+    assert client.get(API + "/preview").json()["token"] is None
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert result["deleted_count"] == 0 and result["skipped_count"] == 4
+    assert (target / "index").exists() and (other / "index").exists()

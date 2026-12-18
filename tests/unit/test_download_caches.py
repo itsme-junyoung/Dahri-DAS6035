@@ -312,3 +312,17 @@ def test_last_copy_disappears_during_final_probe(client, monkeypatch):
     monkeypatch.setattr(client.app.state.dahri.handle_guard, "probe", probe)
     result = client.post(API + "/run", json={"token": token}).json()
     assert result["skipped_count"] == 1 and target.exists()
+
+
+def test_recent_and_unverified_downloads_explain_zero_without_disclosing_names(client):
+    import os
+
+    dump = zsh()
+    os.utime(dump)
+    old(".pyenv/cache/Python-3.12.2.tar.xz", b"not-installed")
+    response = client.get(API + "/preview")
+    data = response.json()
+    assert not data["groups"] and data["token"] is None
+    reasons = {(r["label"], r["reason"]) for r in data["exclusions"]}
+    assert ("zsh", "recent") in reasons and ("pyenv", "unverified") in reasons
+    assert "Python-3.12.2" not in response.text

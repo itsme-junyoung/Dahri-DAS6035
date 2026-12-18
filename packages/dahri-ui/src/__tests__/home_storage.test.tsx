@@ -220,3 +220,53 @@ it("distinguishes a failed restore from skipping an untouched cache", async () =
   expect(await screen.findByText(/원래 이름으로 복구하지 못한 파일 1개/)).toBeVisible();
   expect(screen.queryByText(/모두 건너뛰었습니다/)).toBeNull();
 });
+
+it("separates occupied bytes from the action and rechecks when a running app exits", async () => {
+  const { data, writes } = home({ [preview]: {
+    groups: [], token: null, partial: false,
+    exclusions: [
+      { label: "Chrome", reason: "busy", action: "recheck", occupied_bytes: 4 * 1024 ** 3 },
+      { label: "Ollama", reason: "update", action: "keep", occupied_bytes: 238000000 },
+      { label: "Claude", reason: "format", action: "keep", occupied_bytes: null },
+    ],
+  } });
+  const card = within(await screen.findByRole("region", { name: "캐시 정리" }));
+  expect(await card.findByText(/Chrome.*4.0 GiB/)).toBeVisible();
+  expect(card.queryByRole("button", { name: "지금 정리" })).toBeNull();
+  fireEvent.click(card.getByText(/제외 이유/));
+  expect(card.getByText(/Ollama.*업데이트/)).toBeVisible();
+  expect(card.getByText(/Claude.*형식/)).not.toHaveTextContent("0 B");
+  data[preview] = { groups, token: "fresh", partial: false,
+    exclusions: [{ label: "Clang", reason: "busy", action: "recheck", occupied_bytes: 1024 ** 3 }] };
+  fireEvent.click(card.getByRole("button", { name: "다시 점검" }));
+  expect(await card.findByText("1.5 GiB")).toBeVisible();
+  expect(card.getByText(/Clang.*1.0 GiB/)).toBeVisible();
+  expect(card.queryByText(/Chrome/)).toBeNull();
+  expect(writes).toEqual([]);
+});
+
+it("explains an incomplete open-file check and offers only recheck", async () => {
+  home({[preview]: new Response(JSON.stringify({code: "E_VALIDATION_ERROR", message:"failed",
+    details: {subcode:"E_CACHE_OPEN_FILES_INCOMPLETE"}}), {status:400, headers:{"content-type":"application/json"}})});
+  expect(await screen.findByText(/열린 파일을 확인하지 못했습니다/)).toBeVisible();
+  expect(screen.queryByRole("button", {name:"지금 정리"})).toBeNull();
+  expect(screen.getByRole("button", {name:"다시 점검"})).toBeEnabled();
+});
+
+it("shows tool-specific reasons even when no command can run", async () => {
+  const { writes } = home({
+    [preview]: { groups: [], token: null, partial: false },
+    "maintenance/clean-now/tools": { items: [], partial: true, exclusions: [
+      { label: "pnpm v10", reason: "unsupported", action: "keep", occupied_bytes: 1024 ** 3 },
+      { label: "uv", reason: "protected", action: "keep", occupied_bytes: null },
+      { label: "npm", reason: "busy", action: "recheck", occupied_bytes: 1024 },
+    ] },
+  });
+  fireEvent.click(await screen.findByRole("button", {name: "개발 도구 캐시"}));
+  expect(await screen.findByText(/npm.*1.0 KiB/)).toBeVisible();
+  fireEvent.click(screen.getByText(/제외 이유/));
+  expect(screen.getByText(/pnpm v10.*지원하지 않는 버전/)).toBeVisible();
+  expect(screen.getByText(/uv.*보호 대상/)).not.toHaveTextContent("0 B");
+  expect(screen.getByRole("button", {name: "도구 다시 점검"})).toBeEnabled();
+  expect(writes).toEqual([]);
+});

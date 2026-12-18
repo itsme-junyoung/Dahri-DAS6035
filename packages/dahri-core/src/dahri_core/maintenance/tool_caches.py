@@ -11,9 +11,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from dahri_core.errors import PolicyDeniedError
+from dahri_core.maintenance.cache_notes import Exclusion, Notes, Reason, occupied
 from dahri_core.maintenance.clean_now import CleanNowRun, _folder, _free, _protected
 from dahri_core.maintenance.plans import publish_maintenance_ledger_committed
 from dahri_core.policy.seatbelt import SANDBOX_EXEC, run_subprocess_killpg
@@ -47,11 +48,13 @@ class ToolStore(BaseModel):
     tool: Tool
     token: str
     bytes: int
+    occupied_bytes: int | None = None
 
 
 class ToolPreview(BaseModel):
     items: list[ToolStore]
     partial: bool
+    exclusions: list[Exclusion] = Field(default_factory=list)
 
 
 class ToolResult(BaseModel):
@@ -173,16 +176,21 @@ def _raise(error: OSError) -> None:
     raise error
 
 
+class _Unavailable(ValueError):
+    def __init__(self, reason: Reason):
+        self.reason = reason
+
+
 def _snapshot(
     state: DahriAppState, tool: Tool, root: Path, *, executing: bool = False
-) -> tuple[str, int, tuple[Path, ...]]:
+) -> tuple[str, int, int, tuple[Path, ...]]:
     markers = state.config.sacred_fences.workspace_marker_files
     if (
         overlaps_agent_data(root)
         or _protected(state, root)
         or state.config.data_dir.is_relative_to(root)
     ):
-        raise ValueError
+        raise _Unavailable("protected")
     digest = hashlib.sha256()
     binaries = _binaries(tool)
 
@@ -216,9 +224,10 @@ def _snapshot(
         add(str(binary), info)
     version = _command(tool, binaries, root, check=True)
     if not re.match(VERSIONS[tool], version):
-        raise ValueError
+        raise _Unavailable("unsupported")
     digest.update(version.encode())
-    total = count = 0
+    total = count = allocated = 0
+    seen: set[tuple[int, int]] = set()
     deadline = time.monotonic() + 5
     with _folder(root, markers) as fd:
         device = os.fstat(fd).st_dev
@@ -228,6 +237,12 @@ def _snapshot(
             dirs.sort()
             if rel == ".":
                 names = set(dirs + files)
+                if tool == "npm" and any(
+                    re.fullmatch(r"(?:content|index)-v[0-9]+", n)
+                    and n not in ("content-v2", "index-v5")
+                    for n in names
+                ):
+                    raise _Unavailable("unsupported")
                 if tool == "npm" and (
                     "content-v2" not in dirs
                     or names - {"content-v2", "index-v5", "tmp", "_lastverified"}
@@ -275,7 +290,7 @@ def _snapshot(
                     segments = tuple(s for s in fences.blocked_path_segments if s != ".git")
                     fences = fences.model_copy(update={"blocked_path_segments": segments})
                 if _protected(state, path, fences=fences) or name in markers:
-                    raise ValueError
+                    raise _Unavailable("protected")
                 if stat.S_ISREG(info.st_mode):
                     if (
                         tool == "go"
@@ -289,7 +304,11 @@ def _snapshot(
                         and not re.fullmatch("[0-9a-f]{60,124}", name)
                     ):
                         raise ValueError
-                    total += info.st_size
+                    identity_key = (info.st_dev, info.st_ino)
+                    if identity_key not in seen:
+                        seen.add(identity_key)
+                        allocated += info.st_blocks * 512
+                        total += info.st_size
                 elif (
                     tool == "uv"
                     and stat.S_ISLNK(info.st_mode)
@@ -315,30 +334,74 @@ def _snapshot(
                 name = record[0]
                 if time.monotonic() >= deadline or identity(name, os.lstat(name)) != record:
                     raise ValueError
-    return digest.hexdigest(), total, binaries
+    return digest.hexdigest(), total, allocated, binaries
 
 
 def preview(state: DahriAppState) -> ToolPreview:
     items = []
     partial = False
     probe = state.handle_guard.probe(force=True)
+    notes = Notes()
+    markers = state.config.sacred_fences.workspace_marker_files
+
+    def excluded(label: str, root: Path, reason: Reason, *, measure: bool = False) -> None:
+        nonlocal partial
+        partial = True
+        if reason in ("protected", "incomplete") and not measure:
+            notes.add(label, reason)
+            return
+        amount = occupied([root], time.monotonic() + 4, limit=250000)
+        if amount != 0:
+            notes.add(label, reason, amount)
+            if amount is None:
+                notes.add(label, "incomplete")
+
+    legacy = Path.home() / "Library/pnpm/store/v10"
+    try:
+        with _folder(legacy, markers):
+            pass
+        excluded("pnpm v10", legacy, "protected" if _protected(state, legacy) else "unsupported")
+    except FileNotFoundError:
+        pass
+    except (ValueError, OSError):
+        excluded("pnpm v10", legacy, "incomplete")
+
     for tool, folder in ROOTS.items():
         root = Path.home() / folder
+        label = "pnpm v11" if tool == "pnpm" else tool
         try:
-            with _folder(root, state.config.sacred_fences.workspace_marker_files):
+            with _folder(root, markers):
                 pass
         except FileNotFoundError:
             continue
         except (OSError, ValueError):
-            partial = True
+            excluded(label, root, "incomplete")
+            continue
+        if (
+            _protected(state, root)
+            or overlaps_agent_data(root)
+            or state.config.data_dir.is_relative_to(root)
+        ):
+            excluded(label, root, "protected")
             continue
         if not _idle(probe, tool, root):
-            partial = True
+            excluded(
+                label, root, "busy" if probe.complete and probe.state == "direct" else "incomplete"
+            )
             continue
         try:
-            fingerprint, size, _ = _snapshot(state, tool, root)
-        except (OSError, ValueError, PolicyDeniedError):
-            partial = True
+            fingerprint, size, allocated, _ = _snapshot(state, tool, root)
+        except _Unavailable as exc:
+            excluded(label, root, exc.reason, measure=True)
+            continue
+        except PolicyDeniedError:
+            excluded(label, root, "protected")
+            continue
+        except ValueError:
+            excluded(label, root, "unverified")
+            continue
+        except OSError:
+            excluded(label, root, "incomplete")
             continue
         if size:
             plan, grant = state.maintenance_plans.create_plan(
@@ -348,8 +411,12 @@ def preview(state: DahriAppState) -> ToolPreview:
                 payload={"tool_v1": tool, "fingerprint": fingerprint},
                 total_bytes=size,
             )
-            items.append(ToolStore(tool=tool, token=f"{plan}.{grant.token}", bytes=size))
-    return ToolPreview(items=items, partial=partial)
+            items.append(
+                ToolStore(
+                    tool=tool, token=f"{plan}.{grant.token}", bytes=size, occupied_bytes=allocated
+                )
+            )
+    return ToolPreview(items=items, partial=partial, exclusions=notes.rows)
 
 
 def run(state: DahriAppState, request: CleanNowRun) -> ToolResult:
@@ -363,7 +430,7 @@ def run(state: DahriAppState, request: CleanNowRun) -> ToolResult:
     root = Path.home() / ROOTS[tool]
     result = ToolResult(tool=tool, outcome="skipped")
     try:
-        fingerprint, _, binaries = _snapshot(state, tool, root, executing=True)
+        fingerprint, _, _, binaries = _snapshot(state, tool, root, executing=True)
         if fingerprint == payload["fingerprint"]:
             before = _free()
             result.outcome = "unknown"

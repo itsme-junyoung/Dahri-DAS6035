@@ -2495,6 +2495,8 @@ export interface components {
             groups: components["schemas"]["CleanNowGroup"][];
             /** Partial */
             partial: boolean;
+            /** Exclusions */
+            exclusions?: components["schemas"]["Exclusion"][];
         };
         /** CleanNowResult */
         CleanNowResult: {
@@ -3013,6 +3015,25 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** Exclusion */
+        Exclusion: {
+            /** Label */
+            label: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "busy" | "locked" | "protected" | "format" | "incomplete" | "unsupported" | "unverified" | "recent" | "update" | "settings";
+            /** Occupied Bytes */
+            occupied_bytes?: number | null;
+            /** Measured At */
+            measured_at?: string | null;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "recheck" | "wait" | "keep" | "retry";
         };
         /**
          * ExplanationTuple
@@ -5737,6 +5758,8 @@ export interface components {
             items: components["schemas"]["ToolStore"][];
             /** Partial */
             partial: boolean;
+            /** Exclusions */
+            exclusions?: components["schemas"]["Exclusion"][];
         };
         /** ToolResult */
         ToolResult: {
@@ -5764,6 +5787,8 @@ export interface components {
             token: string;
             /** Bytes */
             bytes: number;
+            /** Occupied Bytes */
+            occupied_bytes?: number | null;
         };
         /** UninstallExecuteRequest */
         UninstallExecuteRequest: {

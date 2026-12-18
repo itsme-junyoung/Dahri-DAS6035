@@ -20,7 +20,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
+from dahri_core.maintenance.cache_notes import Notes
 from dahri_core.maintenance.clean_now import (
+    AGE_SECONDS,
     Entry,
     File,
     _complete_archive,
@@ -372,7 +374,12 @@ class _Scan:
 
 
 def scan_downloads(
-    state: DahriAppState, probe: HandleProbeResult, deadline: float, remaining: int, slots: int
+    state: DahriAppState,
+    probe: HandleProbeResult,
+    deadline: float,
+    remaining: int,
+    slots: int,
+    notes: Notes,
 ) -> tuple[list[Entry], bool]:
     s = _Scan(state, probe, deadline, remaining)
     entries: list[Entry] = []
@@ -384,13 +391,23 @@ def scan_downloads(
         validate: Callable[[Path, BinaryIO], bool],
         paths: Iterator[Path],
     ) -> None:
-        if probe.running_commands.intersection(commands):
-            return
         for path in paths:
             if len(entries) >= slots:
                 raise _LimitReached
             try:
                 s.proofs.clear()
+                if _protected(state, path) or overlaps_agent_data(path, s.agents):
+                    notes.add(label, "protected")
+                    continue
+                with _folder(path.parent, s.markers) as fd:
+                    item = File.read(fd, path.name, recent=True)
+                    blocks = os.stat(path.name, dir_fd=fd, follow_symlinks=False).st_blocks * 512
+                if str(path) in probe.open_paths or probe.running_commands.intersection(commands):
+                    notes.add(label, "busy", blocks)
+                    continue
+                if item.modified > (time.time() - AGE_SECONDS) * 1e9:
+                    notes.add(label, "recent", blocks)
+                    continue
                 with s.opened(path) as (item, stream):
                     valid = validate(path, stream)
                 s.tick()
@@ -398,10 +415,14 @@ def scan_downloads(
                     entries.append(
                         Entry(label, commands, path.parent, (item,), proofs=tuple(s.proofs[1:]))
                     )
+                else:
+                    notes.add(label, "unverified", blocks)
             except TimeoutError as exc:
                 raise _LimitReached from exc
+            except FileNotFoundError:
+                if s.proofs:
+                    notes.add(label, "unverified")
             except (
-                FileNotFoundError,
                 ValueError,
                 KeyError,
                 IndexError,
@@ -415,8 +436,9 @@ def scan_downloads(
                 zipfile.BadZipFile,
                 NotImplementedError,
             ):
-                continue
+                notes.add(label, "unverified")
             except OSError:
+                notes.add(label, "incomplete")
                 s.partial = True
 
     try:
@@ -470,5 +492,7 @@ def scan_downloads(
             s.paths(home / ".opam/download-cache/sha256", r"[a-f0-9]{2}", r"[a-f0-9]{64}"),
         )
     except _LimitReached:
-        return entries, True
+        s.partial = True
+    if s.partial:
+        notes.add("패키지 다운로드", "incomplete")
     return entries, s.partial

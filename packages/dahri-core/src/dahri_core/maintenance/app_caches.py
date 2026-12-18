@@ -10,12 +10,13 @@ import struct
 import time
 import zlib
 from collections.abc import Iterator
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dahri_core.maintenance import clean_now as clean
+from dahri_core.maintenance.cache_notes import Notes, Reason, occupied
 from dahri_core.maintenance.handle_guard import HandleProbeResult
 from dahri_core.steward.agent_paths import overlaps_agent_data
 
@@ -156,9 +157,17 @@ def _scope(state: DahriAppState) -> SacredFences:
     return fences.model_copy(update={"blocked_prefixes": prefixes})
 
 
+class Protected(ValueError):
+    """An explicit fence takes precedence over app state and storage format."""
+
+
 def _validate_path(state: DahriAppState, fences: SacredFences, path: Path) -> None:
-    if clean._protected(state, path, fences=fences):
-        raise ValueError
+    if (
+        clean._protected(state, path, fences=fences)
+        or overlaps_agent_data(path)
+        or state.config.data_dir.is_relative_to(path)
+    ):
+        raise Protected
 
 
 # Chromium net/disk_cache/simple: fake index v9, real index v9, dense entries v5.
@@ -180,16 +189,48 @@ def _read(fd: int, file: clean.File, length: int, offset: int = 0) -> bytes:
         os.close(handle)
 
 
-def _entry(fd: int, file: clean.File, http: bool) -> None:
+def _entry_key(fd: int, file: clean.File, http: bool, digest: str) -> bytes:
     magic, version, size = struct.unpack("<QII", _read(fd, file, 16))
-    if (magic, version) != (SIMPLE_MAGIC, 5) or not 0 < size <= 65536 or file.size < 48 + size:
+    if (magic, version) != (SIMPLE_MAGIC, 5) or not 0 < size <= 65536 or file.size < 24 + size:
         raise ValueError
     key = _read(fd, file, size, 24)
-    if hashlib.sha1(key).digest()[:8][::-1].hex() != file.name[:16]:
+    if hashlib.sha1(key).digest()[:8][::-1].hex() != digest:
         raise ValueError
     if http and not re.fullmatch(rb"[0-9]+/[0-9]+/(?:_dk_[^\r\n]* )?https?://\S+", key):
         raise ValueError
+    return key
+
+
+def _entry(fd: int, file: clean.File, http: bool) -> None:
+    key = _entry_key(fd, file, http, file.name[:16])
+    if file.size < 48 + len(key):
+        raise ValueError
     if _read(fd, file, 8, file.size - 24) != struct.pack("<Q", 0xF4FA6F45970D41D8):
+        raise ValueError
+
+
+def _retired_http(fd: int, file: clean.File, hashes: set[str]) -> None:
+    # A POST during an outstanding GET can retire a simple-cache entry before
+    # its body arrives. Accept only the two reproduced states, never a fragment.
+    match = re.fullmatch(r"todelete_([a-f0-9]{16})_0_1", file.name)
+    if not match or match[1] in hashes or file.size > 1024**2:
+        raise ValueError
+    key = _entry_key(fd, file, True, match[1])
+    offset = 24 + len(key)
+    if file.size == offset:
+        return
+    # Body, stream 1 footer, metadata, key SHA-256, stream 0 footer.
+    if file.size < offset + 80:
+        raise ValueError
+    data = _read(fd, file, file.size - offset, offset)
+    eof = 0xF4FA6F45970D41D8
+    magic, flags, crc, size, pad = struct.unpack_from("<QIIII", data, -24)
+    if (magic, flags, pad) != (eof, 3, 0) or not 0 < size <= len(data) - 80:
+        raise ValueError
+    if data[-56:-24] != hashlib.sha256(key).digest() or zlib.crc32(data[-56 - size : -56]) != crc:
+        raise ValueError
+    body_crc = zlib.crc32(data[: -80 - size])
+    if struct.unpack_from("<QIIII", data, -80 - size) != (eof, 1, body_crc, 0, 0):
         raise ValueError
 
 
@@ -232,8 +273,6 @@ def _snapshot(
     markers = fences.workspace_marker_files + LOCKS
     if time.monotonic() >= budget.deadline:
         raise TimeoutError
-    if overlaps_agent_data(path) or state.config.data_dir.is_relative_to(path):
-        raise ValueError
     _validate_path(state, fences, path)
     root = claimed or path
     files = []
@@ -264,6 +303,8 @@ def _snapshot(
                     raise ValueError
             elif re.fullmatch(r"[a-f0-9]{16}_[01]", name) and name[:16] in hashes:
                 _entry(fd, file, path.name == "Cache_Data")
+            elif path == Path.home() / "Library/Application Support/Claude" / HTTP:
+                _retired_http(fd, file, hashes)
             else:
                 raise ValueError
             files.append(file)
@@ -283,51 +324,111 @@ def _snapshot(
     return Store(label, commands, path, tuple(files), category, identity, nested)
 
 
-def scan(state: DahriAppState) -> tuple[list[Store], bool]:
+def _profile_status(profile: Path, workspace: tuple[str, ...]) -> Reason | None:
+    # Caches and Application Support share a lock even for non-default profiles.
+    library = Path.home() / "Library"
+    locations = [profile]
+    if profile.is_relative_to(library / "Caches"):
+        locations.append(library / "Application Support" / profile.relative_to(library / "Caches"))
+    for path in locations:
+        try:
+            with clean._folder(path, workspace + LOCKS):
+                pass
+        except FileNotFoundError:
+            continue
+        except ValueError:
+            # Distinguish a lock from a workspace marker or unsafe owner.
+            try:
+                with clean._folder(path, workspace):
+                    return "locked"
+            except FileNotFoundError:
+                # An ancestor lock can precede a missing mirrored profile.
+                return "locked"
+            except ValueError:
+                return "protected"
+    return None
+
+
+def scan(state: DahriAppState, notes: Notes | None = None) -> tuple[list[Store], bool]:
     stores: list[Store] = []
     budget = Budget(time.monotonic() + 3)
     partial = False
+    excluded: dict[tuple[str, Reason], list[Path]] = {}
     probe = None
-    markers = state.config.sacred_fences.workspace_marker_files + LOCKS
+    fences = _scope(state)
+    workspace = fences.workspace_marker_files
     for app, commands, root, category, paths in _roots(Path.home() / "Library"):
         try:
-            with clean._folder(root, markers):
+            with clean._folder(root, workspace):
                 pass
             if probe is None:
                 probe = state.handle_guard.probe()
-            if _owner_busy(probe, commands, root, markers):
+            owner: Reason | None = None
+            if not probe.complete or probe.state != "direct":
+                owner = "incomplete"
+                partial = True
+            elif _owner_busy(probe, commands, root, workspace):
+                owner = "busy"
+            if owner and notes is None:
                 continue
-            for profile in _profiles(root, app, category, markers, budget):
+            for profile in _profiles(root, app, category, workspace, budget):
+                reason = owner or _profile_status(profile, workspace)
                 candidates: tuple[str, ...]
                 if category == "browser" and profile == root:
                     candidates = SHADERS if "ShaderCache" in paths else ()
                 else:
                     candidates = paths
                 for relative in candidates:
+                    path = profile / relative
                     kind = "코드" if relative in CODE else "HTTP" if relative == HTTP else "그래픽"
                     try:
+                        if reason:
+                            _validate_path(state, fences, path)
+                            excluded.setdefault((app, reason), []).append(path)
+                            continue
                         stores.append(
                             _snapshot(
                                 state,
-                                profile / relative,
+                                path,
                                 f"{app} · {kind}",
                                 category if relative == HTTP else "graphics",
                                 commands,
                                 budget,
                             )
                         )
-                    except (ValueError, FileNotFoundError):
+                    except FileNotFoundError:
                         continue
+                    except Protected:
+                        excluded.setdefault((app, "protected"), []).append(path)
+                    except ValueError:
+                        excluded.setdefault((app, "format"), []).append(path)
                     except TimeoutError:
                         raise
                     except OSError:
                         partial = True
-        except TimeoutError:
-            return stores, True
-        except (ValueError, FileNotFoundError):
+                        if notes is not None:
+                            notes.add(app, "incomplete")
+        except FileNotFoundError:
             continue
-        except OSError:
+        except ValueError:
+            if notes is not None:
+                notes.add(app, "protected")
+        except OSError as exc:
             partial = True
+            if notes is not None:
+                notes.add(app, "incomplete")
+            if isinstance(exc, TimeoutError):
+                break
+    if notes is not None:
+        # Keep optional size measurement outside the budget for verifying idle stores.
+        deadline = time.monotonic() + 6
+        for (app, reason), roots in sorted(excluded.items(), key=lambda pair: len(pair[1])):
+            size = occupied(roots, deadline, limit=175000)
+            if size is None:
+                partial = True
+                notes.add(app, "incomplete")
+            if size != 0:
+                notes.add(app, reason, size)
     return stores, partial
 
 
@@ -354,11 +455,27 @@ def _remove_empty(parent: int, name: str, identity: tuple[int, int, int]) -> Non
     os.rmdir(name, dir_fd=parent)
 
 
+@contextmanager
+def claim_store(parent: int, path: Path, result: Removal) -> Iterator[Path]:
+    """Temporarily isolate an approved store. Never overwrite a new store on rollback."""
+    hidden = path.with_name(".dahri-clean-" + secrets.token_hex(16))
+    clean._rename_exclusive(parent, path.name, hidden.name)
+    try:
+        yield hidden
+    except BaseException as exc:
+        result.interrupted = result.count > 0
+        result.unrestored = isinstance(exc, clean.RestoreFailed)
+        try:
+            clean._rename_exclusive(parent, hidden.name, path.name)
+        except OSError:
+            result.unrestored = True
+        raise
+
+
 def remove(state: DahriAppState, store: Store, probe: HandleProbeResult) -> Removal:
     result = Removal()
     path = store.directory
     markers = state.config.sacred_fences.workspace_marker_files + LOCKS
-    hidden = path.with_name(".dahri-clean-" + secrets.token_hex(16))
     try:
         if _owner_busy(probe, store.commands, path, markers):
             return result
@@ -366,8 +483,7 @@ def remove(state: DahriAppState, store: Store, probe: HandleProbeResult) -> Remo
             with clean._folder(path, markers) as original:
                 if _identity(original) != store.identity:
                     return result
-            clean._rename_exclusive(parent, path.name, hidden.name)
-            try:
+            with claim_store(parent, path, result) as hidden:
                 probe = state.handle_guard.probe(force=True)
                 if _owner_busy(probe, store.commands, path, markers) or _busy(
                     probe, store.commands, hidden
@@ -402,14 +518,7 @@ def remove(state: DahriAppState, store: Store, probe: HandleProbeResult) -> Remo
                     if store.nested:
                         _remove_empty(fd, "index-dir", store.nested)
                 _remove_empty(parent, hidden.name, store.identity)
-            except (OSError, ValueError) as exc:
-                result.interrupted = result.count > 0
-                result.unrestored = isinstance(exc, clean.RestoreFailed)
-                # A newly opened app may already own the original name.
-                try:
-                    clean._rename_exclusive(parent, hidden.name, path.name)
-                except OSError:
-                    result.unrestored = True
+
     except (OSError, ValueError):
         pass
     return result
