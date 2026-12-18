@@ -6,7 +6,7 @@ public final class LoopbackDaemonClient: DahriDaemonClient, Sendable {
     public enum TimeoutProfile: Sendable {
         case read
         case mutation
-        case conversation
+        case conversation, cache
     }
 
     public let dataDir: URL
@@ -101,7 +101,7 @@ public final class LoopbackDaemonClient: DahriDaemonClient, Sendable {
         switch profile {
         case .read: return readSession
         case .mutation: return mutationSession
-        case .conversation: return conversationSession
+        case .conversation, .cache: return conversationSession
         }
     }
 
@@ -262,6 +262,21 @@ public final class LoopbackDaemonClient: DahriDaemonClient, Sendable {
             method: "POST",
             path: "/api/v1/ledger/\(batchId)/undo",
             as: BatchUndoResultDTO.self
+        )
+    }
+
+    // Cache scans can exceed the short status timeout. Never replay a destructive request.
+    public func previewCache() async throws -> CachePreviewDTO {
+        try await send(profile: .cache, method: "GET", path: "/api/v1/maintenance/clean-now/preview",
+                       as: CachePreviewDTO.self)
+    }
+
+    public func cleanCache(token: String) async throws -> CacheReceiptDTO {
+        guard let endpoint = resolveSession() else { throw LoopbackError.unreachable("session.json") }
+        return try await sendOnce(
+            profile: .cache, endpoint: endpoint, method: "POST",
+            path: "/api/v1/maintenance/clean-now/run",
+            bodyData: JSONEncoder().encode(["token": token]), as: CacheReceiptDTO.self
         )
     }
 

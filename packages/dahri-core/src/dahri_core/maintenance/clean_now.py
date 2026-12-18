@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict, Field
 
 from dahri_core.errors import PolicyDeniedError, ValidationDahriError
+from dahri_core.maintenance.cache_notes import Exclusion, Notes
 from dahri_core.maintenance.plans import publish_maintenance_ledger_committed
 from dahri_core.ports.platform import SF_DATALESS
 from dahri_core.steward.agent_paths import overlaps_agent_data
@@ -37,17 +38,21 @@ if TYPE_CHECKING:
     from dahri_core.schemas import SacredFences
 
 
-class CleanNowGroup(BaseModel):
-    category: str = "package"
+class CacheSummary(BaseModel):
     label: str
     count: int
     bytes: int
+
+
+class CleanNowGroup(CacheSummary):
+    category: str = "package"
 
 
 class CleanNowPreview(BaseModel):
     token: str | None
     groups: list[CleanNowGroup]
     partial: bool
+    exclusions: list[Exclusion] = Field(default_factory=list)
 
 
 class CleanNowRun(BaseModel):
@@ -56,6 +61,7 @@ class CleanNowRun(BaseModel):
 
 
 class CleanNowResult(BaseModel):
+    deleted_groups: list[CacheSummary] = Field(default_factory=list)
     deleted_count: int
     deleted_bytes: int
     skipped_count: int
@@ -230,13 +236,22 @@ def _protected(state: DahriAppState, path: Path, *, fences: SacredFences | None 
     )
 
 
-def _scan(state: DahriAppState) -> tuple[list[Entry], bool]:
+def _scan(state: DahriAppState, notes: Notes) -> tuple[list[Entry], bool]:
+    from dahri_core.maintenance import clang_cache, python_cache, system_caches
+
     entries: list[Entry] = []
     partial = False
     inspected = 0
     probe = state.handle_guard.probe(force=True)
     if probe.state != "direct" or not probe.complete:
-        raise ValidationDahriError("열린 파일을 확인하지 못했어요. 잠시 후 다시 점검해 주세요.")
+        raise ValidationDahriError(
+            "열린 파일을 확인하지 못했어요. 잠시 후 다시 점검해 주세요.",
+            details={"subcode": "E_CACHE_OPEN_FILES_INCOMPLETE"},
+            retryable=True,
+        )
+    entries.extend(clang_cache.scan(state, probe, notes))
+    entries.extend(python_cache.scan(state, probe, notes))
+    entries.extend(system_caches.scan(state, probe, notes))
     deadline = time.monotonic() + 6
 
     def visit(source: Source, folder: Path, prefix: str = "") -> None:
@@ -264,51 +279,68 @@ def _scan(state: DahriAppState) -> tuple[list[Entry], bool]:
                     if not name.startswith(prefix) or not re.fullmatch(source.pattern, name):
                         continue
                     names = (name, name + ".body") if source.pip_pair else (name,)
-                    if any(
-                        str(folder / n) in probe.open_paths or _protected(state, folder / n)
-                        for n in names
+                    if any(_protected(state, folder / n) for n in names):
+                        notes.add(source.label, "protected")
+                        continue
+                    if probe.running_commands.intersection(source.commands) or any(
+                        str(folder / n) in probe.open_paths for n in names
                     ):
+                        notes.add(source.label, "busy")
                         continue
                     try:
-                        files = tuple(File.read(fd, n) for n in names)
+                        files = tuple(File.read(fd, n, recent=True) for n in names)
+                        if any(f.modified > (time.time() - AGE_SECONDS) * 1e9 for f in files):
+                            notes.add(
+                                source.label,
+                                "recent",
+                                sum(
+                                    os.stat(n, dir_fd=fd, follow_symlinks=False).st_blocks * 512
+                                    for n in names
+                                ),
+                            )
+                            continue
                         if _matches(fd, files[0], source, deadline):
                             entries.append(Entry(source.label, source.commands, folder, files))
+                        else:
+                            notes.add(source.label, "format")
                     except (ValueError, FileNotFoundError):
-                        continue
+                        notes.add(source.label, "unverified")
                     except OSError:
+                        notes.add(source.label, "incomplete")
                         partial = True
         except FileNotFoundError:
             return
         except (ValueError, OSError):
+            notes.add(source.label, "incomplete")
             partial = True
 
     for source in SOURCES:
         root = Path.home() / source.folder
-        if (
-            overlaps_agent_data(root)
-            or _protected(state, root)
-            or probe.running_commands.intersection(source.commands)
-        ):
+        if overlaps_agent_data(root) or _protected(state, root):
+            notes.add(source.label, "protected")
             continue
         try:
             visit(source, root)
         except OverflowError:
+            notes.add(source.label, "incomplete")
             return entries, True
     from dahri_core.maintenance.download_caches import scan_downloads
 
     downloads, incomplete = scan_downloads(
-        state, probe, deadline, MAX_ENTRIES - inspected, MAX_FILES - len(entries)
+        state, probe, deadline, MAX_ENTRIES - inspected, MAX_FILES - len(entries), notes
     )
     return entries + downloads, partial or incomplete
 
 
 def preview(state: DahriAppState) -> CleanNowPreview:
-    from dahri_core.maintenance import app_caches
+    from dahri_core.maintenance import app_caches, clang_cache, python_cache
 
-    entries, partial = _scan(state)
-    stores, incomplete = app_caches.scan(state)
-    partial |= incomplete
+    notes = Notes()
+    entries, partial = _scan(state, notes)
+    stores, incomplete = app_caches.scan(state, notes)
+    partial |= incomplete or notes.partial
     categories = {
+        "macOS 도움말 색인": "system",
         "Quick Look": "system",
         "zsh": "system",
         "pyenv": "developer",
@@ -322,6 +354,8 @@ def preview(state: DahriAppState) -> CleanNowPreview:
     sizes: Counter[str] = Counter()
     entries.extend(stores)
     for entry in entries:
+        if isinstance(entry, (clang_cache.Context, python_cache.Bytecode)):
+            categories[entry.label] = "compiler"
         counts[entry.label] += len(entry.files)
         sizes[entry.label] += sum(f.size for f in entry.files)
     groups = [
@@ -342,7 +376,7 @@ def preview(state: DahriAppState) -> CleanNowPreview:
             total_bytes=sizes.total(),
         )
         token = f"{plan}.{grant.token}"
-    return CleanNowPreview(token=token, groups=groups, partial=partial)
+    return CleanNowPreview(token=token, groups=groups, partial=partial, exclusions=notes.rows)
 
 
 def _free() -> int | None:
@@ -398,9 +432,19 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
     if "instant_v1" not in payload:
         raise PolicyDeniedError("홈에서 정리할 캐시를 다시 확인해 주세요.")
     allowed = set(payload["instant_v1"])
-    entries, _ = _scan(state)
+    from dahri_core.maintenance import clang_cache, python_cache
+
+    entries, _ = _scan(state, Notes())
     stores, _ = app_caches.scan(state)
-    count = size = unrestored_files = 0
+    counts: Counter[str] = Counter()
+    sizes: Counter[str] = Counter()
+
+    def record_deletion(label: str, count: int, size: int) -> None:
+        counts[label] += count
+        sizes[label] += size
+
+    unrestored_files = 0
+    interrupted = unrestored = 0
     # The scan can take seconds. Never rely on the pre-scan open-file list here.
     probe = state.handle_guard.probe(force=True)
     before = _free()
@@ -411,6 +455,16 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
             probe = state.handle_guard.probe(force=True)
         if probe.state != "direct" or not probe.complete:
             break
+        if isinstance(entry, (clang_cache.Context, python_cache.Bytecode)):
+            provider = clang_cache if isinstance(entry, clang_cache.Context) else python_cache
+            removal = provider.remove(state, entry, probe)
+            record_deletion(entry.label, removal.count, removal.size)
+            if isinstance(entry, clang_cache.Context):
+                interrupted += removal.interrupted
+                unrestored += removal.unrestored
+            else:
+                unrestored_files += int(removal.unrestored)
+            continue
         if probe.running_commands.intersection(entry.commands) or any(
             str(entry.directory / f.name) in probe.open_paths
             or _protected(state, entry.directory / f.name)
@@ -431,28 +485,31 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
                     continue
                 for file in entry.files:
                     _delete_verified(fd, file)
-                    count += 1
-                    size += file.size
+                    record_deletion(entry.label, 1, file.size)
         except RestoreFailed:
             unrestored_files += 1
         except (OSError, ValueError):
             continue
-    interrupted = unrestored = 0
     for store in stores:
         if store.key in allowed:
             if time.monotonic() - probe.captured_at_monotonic > 1:
                 probe = state.handle_guard.probe(force=True)
             removal = app_caches.remove(state, store, probe)
-            count += removal.count
-            size += removal.size
+            record_deletion(store.label, removal.count, removal.size)
             interrupted += removal.interrupted
             unrestored += removal.unrestored
     after = _free()
+    count = counts.total()
     result = CleanNowResult(
+        deleted_groups=[
+            CacheSummary(label=label, count=n, bytes=sizes[label])
+            for label, n in counts.items()
+            if n
+        ],
         deleted_count=count,
         interrupted_stores=interrupted,
         unrestored_stores=unrestored,
-        deleted_bytes=size,
+        deleted_bytes=sizes.total(),
         unrestored_files=unrestored_files,
         skipped_count=payload["count"] - count - unrestored_files,
         free_delta_bytes=after - before if before is not None and after is not None else None,
@@ -461,7 +518,7 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
         plan_id=plan,
         domain="clean",
         action_id="clean_now",
-        target_path="지금 정리",
+        target_path="캐시 정리",
         outcome="attention"
         if interrupted or unrestored or unrestored_files
         else "applied"

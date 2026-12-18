@@ -30,6 +30,10 @@ final class FakeDaemonClient: DahriDaemonClient, @unchecked Sendable {
         var undoneBatchIds: [String] = []
         var fetchHealthCalls = 0
         var askCalls = 0
+        var cacheTokens: [String] = []
+        var cachePreviewError: LoopbackError?
+        var cacheError: LoopbackError?
+        var cachePreview = #"{"token":"demo.once","groups":[{"label":"Demo","count":2,"bytes":2048}],"partial":false}"#
     }
 
     private let state: Mutex<State>
@@ -97,6 +101,20 @@ final class FakeDaemonClient: DahriDaemonClient, @unchecked Sendable {
             return st.undoResult
         }
         return try res.get()
+    }
+
+    func previewCache() async throws -> CachePreviewDTO {
+        let state = snapshot()
+        if let error = state.cachePreviewError { throw error }
+        return try JSONDecoder().decode(CachePreviewDTO.self, from: Data(state.cachePreview.utf8))
+    }
+
+    func cleanCache(token: String) async throws -> CacheReceiptDTO {
+        update { $0.cacheTokens.append(token) }
+        try await Task.sleep(for: .milliseconds(20))
+        if let error = snapshot().cacheError { throw error }
+        let json = #"{"deleted_count":1,"deleted_bytes":1024,"free_delta_bytes":-512,"skipped_count":1,"deleted_groups":[{"label":"Demo","count":1,"bytes":1024}]}"#
+        return try JSONDecoder().decode(CacheReceiptDTO.self, from: Data(json.utf8))
     }
 
     func triggerScan() async throws -> ScanResponseDTO {

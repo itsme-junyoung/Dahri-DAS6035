@@ -4,6 +4,7 @@ import { DahriApiError, getStorageProposals, previewCleanNow, previewTools, revi
 import { formatBytesSummaryKo } from "../lib/format";
 import type { CleanNowPreview, CleanNowResult, StorageProposals, ToolPreview, ToolResult, WorktreeSummary } from "../lib/types";
 import type { PersonalHomeProps } from "./PersonalHome";
+import { CacheExclusions } from "./CacheExclusions";
 import "./HomeStorage.css";
 
 type Props = Pick<PersonalHomeProps, "refreshSeq" | "onOpenStorageTab" | "onHistory"> & {
@@ -14,7 +15,7 @@ type Props = Pick<PersonalHomeProps, "refreshSeq" | "onOpenStorageTab" | "onHist
 
 type State =
   | { phase: "checking" | "running" }
-  | { phase: "failed"; message: string }
+  | { phase: "failed"; message: string; unknownResult?: boolean }
   | { phase: "ready"; preview: CleanNowPreview }
   | { phase: "done"; result: CleanNowResult };
 
@@ -35,6 +36,10 @@ function CleanResult({ result }: { result: CleanNowResult }) {
       {skipped_count > 0 && <span> · {skipped_count}개 건너뜀</span>}
     </>}
     <p>여유 공간 변화 {spaceChange(delta)}</p>
+    {!!result.deleted_groups?.length && <details className="cache-groups">
+      <summary>삭제한 캐시 보기</summary>
+      {result.deleted_groups.map(row => <span key={row.label}>{row.label} · {row.count}개 · {size(row.bytes)}</span>)}
+    </details>}
     {!!result.interrupted_stores && <p className="cache-note">정리 도중 중단된 캐시 저장소 {result.interrupted_stores}개</p>}
     {!!result.unrestored_files && <p className="cache-note">원래 이름으로 복구하지 못한 파일 {result.unrestored_files}개</p>}
     {!!result.unrestored_stores && <p className="cache-note">원래 위치로 복구하지 못한 저장소 {result.unrestored_stores}개</p>}
@@ -49,8 +54,31 @@ function validPreview(preview: CleanNowPreview) {
     Number.isSafeInteger(group.bytes) && group.bytes > 0);
 }
 
+function cleanupFailure(error: unknown, stage: "preview" | "run"): State {
+  if (error instanceof DahriApiError) {
+    if (error.status === 409) {
+      return { phase: "failed", message: "다른 정리 작업이 끝나면 다시 점검하세요." };
+    }
+    if (stage === "run" && error.status === 403) {
+      return { phase: "failed", message: "정리 요청이 만료되었거나 유효하지 않습니다. 다시 점검해 주세요." };
+    }
+    if (stage === "preview" && error.apiError.details?.subcode === "E_CACHE_OPEN_FILES_INCOMPLETE") {
+      return { phase: "failed", message: "열린 파일을 확인하지 못했습니다. 잠시 후 다시 점검하세요." };
+    }
+  }
+  return stage === "run"
+    ? { phase: "failed", message: "정리 결과를 확인하지 못했습니다.", unknownResult: true }
+    : { phase: "failed", message: "캐시를 점검하지 못했습니다." };
+}
+
 function useCacheCleanup(setBusy: Props["setBusy"]) {
   const [state, setState] = useState<State>({ phase: "checking" });
+  useEffect(() => {
+    // A menu-bar cleanup invalidates an open Home preview. Keep our own receipt.
+    const invalidate = () => setState(current => current.phase === "ready" ? { phase: "checking" } : current);
+    window.addEventListener("dahri:cache-changed", invalidate);
+    return () => window.removeEventListener("dahri:cache-changed", invalidate);
+  }, []);
   useEffect(() => {
     if (state.phase !== "checking") return;
     const controller = new AbortController();
@@ -58,8 +86,9 @@ function useCacheCleanup(setBusy: Props["setBusy"]) {
       if (controller.signal.aborted) return;
       if (!validPreview(preview)) throw new Error("Invalid cache preview");
       setState({ phase: "ready", preview });
-    }).catch(() => {
-      if (!controller.signal.aborted) setState({ phase: "failed", message: "캐시를 점검하지 못했습니다." });
+    }).catch(error => {
+      if (controller.signal.aborted) return;
+      setState(cleanupFailure(error, "preview"));
     });
     return () => controller.abort();
   }, [state.phase]);
@@ -74,9 +103,7 @@ function useCacheCleanup(setBusy: Props["setBusy"]) {
       }
       setState({ phase: "done", result });
     } catch (error) {
-      setState({ phase: "failed", message: error instanceof DahriApiError && error.status === 403
-        ? "정리 요청이 만료되었거나 유효하지 않습니다. 다시 점검해 주세요."
-        : "정리 결과를 확인하지 못했습니다." });
+      setState(cleanupFailure(error, "run"));
     } finally {
       setBusy(false);
     }
@@ -90,10 +117,10 @@ function useCacheCleanup(setBusy: Props["setBusy"]) {
 
 const categories: Record<string, string> = {
   browser: "브라우저", desktop: "데스크톱 앱", graphics: "그래픽 및 코드",
-  package: "패키지 다운로드", developer: "개발 도구", system: "시스템 사용자 캐시",
+  package: "패키지 다운로드", compiler: "컴파일 캐시", developer: "개발 도구", system: "시스템 사용자 캐시",
 };
 
-function CacheGroups({ groups, disabled, check }: Pick<CleanNowPreview, "groups"> & { disabled: boolean; check: () => void }) {
+function CacheGroups({ groups }: Pick<CleanNowPreview, "groups">) {
   const rows = new Map<string, typeof groups>();
   for (const group of groups) {
     const key = group.category ?? "package";
@@ -106,32 +133,38 @@ function CacheGroups({ groups, disabled, check }: Pick<CleanNowPreview, "groups"
       <b>{categories[key] ?? key} · {size(items.reduce((n, item) => n + item.bytes, 0))}</b>
       {items.map(group => <span key={group.label}>{group.label} {group.count}개 · {size(group.bytes)}</span>)}
     </div>)}
-    <p>앱을 종료한 뒤 다시 점검하면 해당 앱의 캐시도 확인합니다.</p>
-    <button disabled={disabled} onClick={check}>다시 점검</button>
+    {groups.some(g => g.category === "compiler") &&
+      <p>다음 빌드나 실행 때 캐시를 다시 만들면서 시간이 더 걸릴 수 있습니다.</p>}
   </details>;
 }
 
-function CacheCleanup({ cache, disabled }: { cache: ReturnType<typeof useCacheCleanup>; disabled: boolean }) {
+function CacheCleanup({ cache, disabled, onHistory }: { onHistory: Props["onHistory"]; cache: ReturnType<typeof useCacheCleanup>; disabled: boolean }) {
   const { state, token, preview, amount, run, check } = cache;
   return <section aria-label="캐시 정리" aria-live="polite">
     <HardDrive size={20} aria-hidden="true" />
     <div>
-      <h2>지금 정리</h2>
+      <h2>{state.phase === "done" ? "캐시 정리 결과" : token ? "정리 가능한 캐시" : "캐시 정리"}</h2>
       {state.phase === "checking" && <p>캐시를 점검합니다.</p>}
       {state.phase === "running" && <p>캐시를 정리합니다.</p>}
       {state.phase === "failed" && <p>{state.message}</p>}
+      {state.phase === "failed" && state.unknownResult &&
+        <button onClick={() => onHistory()} disabled={disabled}>정리 내역 보기</button>}
       {state.phase === "done" && <CleanResult result={state.result} />}
       {preview && (token ? <>
-        <strong className="cache-amount">{amount}</strong> 캐시 정리 가능
-        <CacheGroups groups={preview.groups} disabled={disabled} check={check} />
+        <strong id="clean-now-amount" className="cache-amount">{amount}</strong>
+        <CacheGroups groups={preview.groups} />
         <p id="clean-now-warning">다시 만들 수 있는 캐시만 삭제합니다. 되돌릴 수 없습니다.</p>
       </> : <p>{preview.partial ? "확인한 범위에 정리할 캐시가 없습니다." : "지금 정리할 캐시가 없습니다."}</p>)}
       {preview?.partial && <p className="cache-note">일부 캐시만 점검했습니다.</p>}
     </div>
-    {token ? <button className="talk-primary" aria-describedby="clean-now-warning" disabled={disabled}
-      onClick={() => void run(token)}>지금 정리</button> :
+    {token ? <button className="talk-primary" aria-describedby="clean-now-amount clean-now-warning" disabled={disabled}
+      onClick={() => void run(token)}>캐시 정리하기</button> :
       state.phase !== "checking" && state.phase !== "running" &&
       <button disabled={disabled} onClick={check}>다시 점검</button>}
+    {preview && (token || !!preview.exclusions?.length) && <div className="cache-review">
+      <CacheExclusions rows={preview.exclusions} />
+      {token && <button disabled={disabled} onClick={check}>다시 점검</button>}
+    </div>}
   </section>;
 }
 
@@ -221,15 +254,18 @@ function ToolCleanup({ disabled, setBusy, onChecking }: Pick<Props, "disabled" |
         : result?.outcome === "skipped" ? "사용 중이거나 점검한 범위가 달라 건너뛰었습니다." : "도구 실행 결과를 확인하지 못했습니다."
       : preview === undefined ? "도구 캐시를 점검합니다." : !preview ? "점검하지 못했습니다."
         : preview.partial ? "사용 중이거나 범위를 확인하지 못한 도구는 제외했습니다." : "정리할 도구 캐시가 없습니다."}</p>
+    {result === undefined && <CacheExclusions rows={preview?.exclusions} />}
     {preview !== undefined && <button disabled={disabled} onClick={retry}>도구 다시 점검</button>}
   </div>;
   return <>
     <p>각 도구가 직접 정리합니다. 사용량 중 일부만 줄어들 수 있으며 되돌릴 수 없습니다.</p>
     {preview.items.map(item => <div key={item.tool} className="tool-row">
-      <div><b>{item.tool} · {size(item.bytes)} 사용 중</b><p id={"scope-" + item.tool}>{toolScope[item.tool]}</p></div>
+      <div><b>{item.tool} · {size(item.occupied_bytes ?? item.bytes)} 사용 중</b><p id={"scope-" + item.tool}>{toolScope[item.tool]}</p></div>
       <button disabled={disabled} aria-describedby={"scope-" + item.tool} onClick={() => void run(item)}>{item.tool} 정리</button>
     </div>)}
-    {preview.partial && <p>사용 중이거나 범위를 확인하지 못한 도구는 제외했습니다.</p>}
+    <CacheExclusions rows={preview.exclusions} />
+    {preview.partial && !preview.exclusions?.length && <p>사용 중이거나 범위를 확인하지 못한 도구는 제외했습니다.</p>}
+    <button disabled={disabled} onClick={retry}>도구 다시 점검</button>
   </>;
 }
 
@@ -295,7 +331,7 @@ export function HomeStorage(props: Props) {
       <ChevronDown size={16} aria-hidden="true" />
     </button>}
     {open && <>
-      <CacheCleanup cache={cache} disabled={disabled || checkingTools} />
+      <CacheCleanup cache={cache} onHistory={onHistory} disabled={disabled || checkingTools} />
       <div className="storage-tools">
         <button disabled={disabled || cache.state.phase === "checking"} aria-expanded={tools} onClick={() => setTools(!tools)}>
           개발 도구 캐시<ChevronDown size={14} aria-hidden="true" />

@@ -2248,6 +2248,15 @@ export interface components {
             /** Paused */
             paused: boolean;
         };
+        /** CacheSummary */
+        CacheSummary: {
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+            /** Bytes */
+            bytes: number;
+        };
         /** CareBoard */
         CareBoard: {
             /**
@@ -2475,17 +2484,17 @@ export interface components {
         };
         /** CleanNowGroup */
         CleanNowGroup: {
-            /**
-             * Category
-             * @default package
-             */
-            category: string;
             /** Label */
             label: string;
             /** Count */
             count: number;
             /** Bytes */
             bytes: number;
+            /**
+             * Category
+             * @default package
+             */
+            category: string;
         };
         /** CleanNowPreview */
         CleanNowPreview: {
@@ -2495,9 +2504,13 @@ export interface components {
             groups: components["schemas"]["CleanNowGroup"][];
             /** Partial */
             partial: boolean;
+            /** Exclusions */
+            exclusions?: components["schemas"]["Exclusion"][];
         };
         /** CleanNowResult */
         CleanNowResult: {
+            /** Deleted Groups */
+            deleted_groups?: components["schemas"]["CacheSummary"][];
             /** Deleted Count */
             deleted_count: number;
             /** Deleted Bytes */
@@ -3013,6 +3026,25 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** Exclusion */
+        Exclusion: {
+            /** Label */
+            label: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "busy" | "locked" | "protected" | "format" | "incomplete" | "unsupported" | "unverified" | "recent" | "update" | "settings";
+            /** Occupied Bytes */
+            occupied_bytes?: number | null;
+            /** Measured At */
+            measured_at?: string | null;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "recheck" | "wait" | "keep" | "retry";
         };
         /**
          * ExplanationTuple
@@ -5737,6 +5769,8 @@ export interface components {
             items: components["schemas"]["ToolStore"][];
             /** Partial */
             partial: boolean;
+            /** Exclusions */
+            exclusions?: components["schemas"]["Exclusion"][];
         };
         /** ToolResult */
         ToolResult: {
@@ -5764,6 +5798,8 @@ export interface components {
             token: string;
             /** Bytes */
             bytes: number;
+            /** Occupied Bytes */
+            occupied_bytes?: number | null;
         };
         /** UninstallExecuteRequest */
         UninstallExecuteRequest: {

@@ -92,3 +92,17 @@
   .talk-landing .home-links { justify-content: start; margin-left: -10px; }
   .talk-landing .home-links:has(.talk-primary) { margin-left: 0; }
 }
+
+.home-storage .cache-review { grid-column: 2 / -1; }
+@container dahri-home (max-width: 580px) {
+  .home-storage .cache-review { grid-column: 1; }
+}
+.home-storage .cache-conditional {
+  margin-bottom: 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.home-storage .cache-conditional p:not(:last-child) { color: var(--ink-primary); }
+.home-storage .cache-conditional p:last-child { margin-top: 3px; }
+.home-storage .cache-groups p + p { margin-top: 3px; }

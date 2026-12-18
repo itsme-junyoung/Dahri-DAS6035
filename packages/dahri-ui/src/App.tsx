@@ -582,6 +582,9 @@ function AppShell({
         refreshSteward();
         return;
       }
+      if (ev.event_type === "ledger_committed" && ev.data?.domain === "clean") {
+        window.dispatchEvent(new Event("dahri:cache-changed"));
+      }
       if (
         ev.event_type === "batch_committed" ||
         ev.event_type === "ledger_committed" ||

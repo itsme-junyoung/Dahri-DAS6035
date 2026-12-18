@@ -44,10 +44,18 @@ public struct MenuActivity: Sendable {
 @MainActor
 @Observable
 public final class MenuBarPopoverStore {
-    public var isPopoverVisible: Bool = false
+    public var isPopoverVisible: Bool = false {
+        didSet { if !isPopoverVisible { discardCachePreview() } }
+    }
+    public private(set) var cachePhase = CachePhase.idle {
+        didSet { notifyMascotIfChanged() }
+    }
+    private var cacheToken: String?
+    private var cacheGeneration = 0
     public var daemonReachable: Bool = false {
         didSet {
             if !daemonReachable {
+                discardCachePreview()
                 statusGeneration += 1
                 stewardStatus = nil
             }
@@ -56,8 +64,13 @@ public final class MenuBarPopoverStore {
     public var isRefreshing: Bool = false
     public var isReconnecting: Bool = false
     public var isScanning: Bool = false { didSet { notifyMascotIfChanged() } }
-    public var windowOrganizing = false { didSet { notifyMascotIfChanged() } }
-    public var isOrganizing: Bool { windowOrganizing || approvingPlanId != nil }
+    public var windowOrganizing = false {
+        didSet {
+            if windowOrganizing { discardCachePreview() }
+            notifyMascotIfChanged()
+        }
+    }
+    public var isOrganizing: Bool { windowOrganizing || approvingPlanId != nil || cachePhase.running }
     public var approvingPlanId: String? = nil { didSet { notifyMascotIfChanged() } }
     public var confirmingUndoBatchId: String? = nil
     public var isUndoing: Bool = false { didSet { notifyMascotIfChanged() } }
@@ -397,7 +410,7 @@ public final class MenuBarPopoverStore {
     }
 
     public func approveInboxItem(_ item: InboxItemDTO) async {
-        guard item.canOneClickApprove, approvingPlanId == nil, !isUndoing, !isRefreshing,
+        guard !cachePhase.running, item.canOneClickApprove, approvingPlanId == nil, !isUndoing, !isRefreshing,
               ConversationSnapshot.validIdentifier(item.batch_id),
               ConversationSnapshot.validIdentifier(item.plan_id) else { return }
         guard client.resolveSession() != nil else {
@@ -432,7 +445,7 @@ public final class MenuBarPopoverStore {
     }
 
     public func confirmUndo(_ batch: LedgerBatchDTO) async {
-        guard !isUndoing, !isRefreshing, approvingPlanId == nil, confirmingUndoBatchId == batch.batch_id,
+        guard !cachePhase.running, !isUndoing, !isRefreshing, approvingPlanId == nil, confirmingUndoBatchId == batch.batch_id,
               latestVerifiedBatch?.batch_id == batch.batch_id else { return }
         guard client.resolveSession() != nil else {
             daemonReachable = false
@@ -484,6 +497,81 @@ public final class MenuBarPopoverStore {
             return .failure(err)
         } catch {
             return .failure(.unreachable(error.localizedDescription))
+        }
+    }
+}
+
+// The store outlives the transient popover. Closing it invalidates a preview,
+// while an in-flight run and its receipt survive until an explicit recheck.
+extension MenuBarPopoverStore {
+    private func discardCachePreview() {
+        cacheGeneration += 1
+        cacheToken = nil
+        switch cachePhase {
+        case .running, .done, .failed(_, true): break
+        default: cachePhase = .idle
+        }
+    }
+
+    public func previewCache(recheck: Bool = false) async {
+        guard isPopoverVisible, daemonReachable, !isOrganizing, !isUndoing else { return }
+        switch cachePhase {
+        case .checking, .running: return
+        case .idle: break
+        default: guard recheck else { return }
+        }
+        cacheGeneration += 1
+        let generation = cacheGeneration
+        cacheToken = nil
+        cachePhase = .checking
+        do {
+            let data = try await client.previewCache()
+            guard generation == cacheGeneration else { return }
+            if data.groups.isEmpty && data.token == nil {
+                cachePhase = .empty(partial: data.partial)
+                return
+            }
+            guard let token = data.token, !token.isEmpty, !data.groups.isEmpty else {
+                throw LoopbackError.decodeFailed
+            }
+            var bytes: Int64 = 0
+            var count = 0
+            for group in data.groups {
+                guard group.count > 0, group.bytes > 0, group.count <= Int.max - count,
+                      group.bytes <= Int64.max - bytes else { throw LoopbackError.decodeFailed }
+                count += group.count
+                bytes += group.bytes
+            }
+            cacheToken = token
+            cachePhase = .ready(bytes: bytes, count: count, partial: data.partial)
+        } catch LoopbackError.httpStatus(409), LoopbackError.api(409, _) {
+            guard generation == cacheGeneration else { return }
+            cachePhase = .failed("다른 정리 작업이 끝나면 다시 점검하세요.", unknown: false)
+        } catch {
+            guard generation == cacheGeneration else { return }
+            cachePhase = .failed("캐시를 점검하지 못했습니다. 잠시 후 다시 점검하세요.", unknown: false)
+        }
+    }
+
+    public func cleanCache() async {
+        guard isPopoverVisible, daemonReachable, !isOrganizing, !isUndoing, !isScanning,
+              case let .ready(bytes, count, _) = cachePhase, let token = cacheToken else { return }
+        cacheToken = nil
+        cachePhase = .running
+        do {
+            let receipt = try await client.cleanCache(token: token)
+            guard (0...count).contains(receipt.deleted_count),
+                  (0...bytes).contains(receipt.deleted_bytes),
+                  (0...(count - receipt.deleted_count)).contains(receipt.skipped_count)
+            else { throw LoopbackError.decodeFailed }
+            cachePhase = .done(receipt)
+            if receipt.deleted_count > 0 { onActionCompleted?() }
+        } catch LoopbackError.httpStatus(403), LoopbackError.api(403, _) {
+            cachePhase = .failed("점검 결과가 만료됐습니다. 다시 점검하세요.", unknown: false)
+        } catch LoopbackError.httpStatus(409), LoopbackError.api(409, _) {
+            cachePhase = .failed("다른 정리 작업이 끝나면 다시 점검하세요.", unknown: false)
+        } catch {
+            cachePhase = .failed("정리 결과를 확인하지 못했습니다.", unknown: true)
         }
     }
 }
