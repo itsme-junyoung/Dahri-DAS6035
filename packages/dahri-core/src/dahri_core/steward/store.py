@@ -376,7 +376,8 @@ class SqliteStewardStore:
                         sample.bytes,
                         sample.status,
                         sample.method,
-                        capped_detail.model_dump_json(),
+                        json.dumps({**capped_detail.model_dump(mode="json"), "_growth_scope": sample.growth_scope})
+                        if sample.growth_scope else capped_detail.model_dump_json(),
                     ),
                 )
         return len(samples)
@@ -489,6 +490,36 @@ class SqliteStewardStore:
                 (subject_id, since_iso),
             ).fetchall()
         return [_row_to_raw_sample(r) for r in rows]
+
+    def growth_series(
+        self, subject_id: str, scope: str, since: datetime, now: datetime
+    ) -> list[tuple[str, int]]:
+        """Read aggregate evidence only. A failed latest observation invalidates the pair."""
+        with self._db.read_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT measured_at, method,
+                       CASE WHEN json_valid(detail_json)
+                            THEN json_extract(detail_json, '$._growth_scope') END AS scope,
+                       CASE WHEN status = 'complete' AND bytes >= 0
+                                 AND json_valid(detail_json)
+                                 AND coalesce(json_extract(detail_json, '$.skipped_permission_dirs'), 0) = 0
+                            THEN bytes END AS size
+                FROM storage_samples
+                WHERE subject_id = ? AND method != 'synthetic' AND measured_at BETWEEN ? AND ?
+                ORDER BY measured_at, rowid
+                """,
+                (subject_id, to_utc_iso(since), to_utc_iso(now)),
+            ).fetchall()
+        if not rows or rows[-1]["size"] is None:
+            return []
+        points = []
+        for row in reversed(rows):
+            if row["scope"] != scope or row["method"] != rows[-1]["method"]:
+                break
+            if row["size"] is not None:
+                points.append((row["measured_at"], row["size"]))
+        return points[::-1]
 
     def query_series(
         self,

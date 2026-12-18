@@ -64,10 +64,13 @@ from dahri_core.steward.probes import (
 )
 from dahri_core.steward.subjects import (
     VOLUME_ROOT_ID,
+    WORKTREE_PREFIX,
     build_walk_exclusions,
     build_watch_subjects,
+    growth_scope,
     is_forbidden_subject_root,
     sacred_blocked_roots,
+    worktree_subject_id,
 )
 from dahri_core.steward.xcode_labels import resolve_xcode_entry_label
 from dahri_core.storage.exclusions import SF_DATALESS, is_sacred_protected
@@ -106,6 +109,8 @@ class PathWalkResult:
 class _AgentWalkProgress:
     """In-memory only. Every slice closes its directory descriptors before returning."""
 
+    worktree_id: str | None = None
+    home: Path | None = None
     signature: tuple[object, ...] = ()
     stack: list[tuple[str, str | None, int, int, int | None]] = field(default_factory=list)
     seen_links: set[tuple[int, int]] = field(default_factory=set)
@@ -146,7 +151,13 @@ def walk_path_size(
     blocked_suffixes: tuple[str, ...] = ()
     secret_names: re.Pattern[str] | None = None
     if fences is not None:
-        if is_sacred_protected(Path(root_real), fences) is not None:
+        if aggregate_only and progress is not None and progress.worktree_id is not None:
+            # Check the same inode the directory walk will open, preserving all nested fences.
+            if progress.worktree_id != worktree_subject_id(
+                Path(root_real), fences, progress.home, observed=root_st
+            ):
+                return PathWalkResult(bytes=None, status="unavailable")
+        elif is_sacred_protected(Path(root_real), fences) is not None:
             return PathWalkResult(bytes=None, status="unavailable")
         excluded.update(sacred_blocked_roots(fences))
         # Every directory is filtered before descent. Component suffixes therefore cover
@@ -380,6 +391,7 @@ class SubjectSampler:
         self._agent_lock = threading.Lock()
         self._agent_measure_lock = threading.Lock()
         self._agent_progress: dict[str, _AgentWalkProgress] = {}
+        self._worktrees: dict[str, Path] = {}
 
     def discard_agent_progress(self) -> None:
         """Release transient walk bookmarks when observation stops or the allowed scope changes."""
@@ -390,12 +402,19 @@ class SubjectSampler:
 
     def list_subjects(self, config: DahriConfig) -> list[WatchSubjectDef]:
         self._fences = config.sacred_fences
-        return build_watch_subjects(
+        subjects = build_watch_subjects(
             config,
             docker_present=docker_present(self._binary_resolver),
             vm_disks_present=vm_sparse_disks_present(home=self._home),
             home=self._home,
         )
+
+        self._worktrees = {
+            s.subject_id: s.path
+            for s in subjects
+            if s.subject_id.startswith(WORKTREE_PREFIX) and s.path is not None
+        }
+        return subjects
 
     def is_low_power_mode(self) -> bool:
         try:
@@ -446,15 +465,21 @@ class SubjectSampler:
                 "docker_df",
                 outcome.detail,
             )
-        if subject.path is None or is_forbidden_subject_root(
-            str(subject.path), fences=self._fences, home=self._home
-        ):
+        worktrees = self._worktrees
+        worktree = worktrees.get(subject.subject_id)
+        if subject.subject_id.startswith(WORKTREE_PREFIX):
+            allowed = subject.path == worktree
+        else:
+            allowed = subject.path is not None and not is_forbidden_subject_root(
+                str(subject.path), fences=self._fences, home=self._home
+            )
+        if subject.path is None or not allowed:
             return self._make_sample(
                 subject, None, "unavailable", "path_walk", SampleDetailPayload()
             )
         private_roots = agent_data_roots(self._home)
         aggregate_only = subject.subject_id.startswith("path:agent_")
-        if (aggregate_only and subject.path not in private_roots) or (
+        if (aggregate_only and worktree is None and subject.path not in private_roots) or (
             not aggregate_only and in_agent_data(subject.path, private_roots)
         ):
             return self._make_sample(
@@ -465,7 +490,9 @@ class SubjectSampler:
         )
         # Ordinary roots may contain a dedicated agent directory. Its own subject samples the total.
         exclusions.extend(
-            str(root) for root in private_roots if not subject.path.is_relative_to(root)
+            str(root)
+            for root in (*private_roots, *worktrees.values())
+            if not subject.path.is_relative_to(root)
         )
         effective_low_power = _SAMPLE_DUE_LOW_POWER.get()
         if (
@@ -498,7 +525,10 @@ class SubjectSampler:
             with self._agent_measure_lock:
                 with self._agent_lock:
                     progress = self._agent_progress.setdefault(
-                        subject.subject_id, _AgentWalkProgress()
+                        subject.subject_id,
+                        _AgentWalkProgress(
+                            worktree_id=subject.subject_id if worktree else None, home=self._home
+                        ),
                     )
                 result = measure(progress)
                 with self._agent_lock:
@@ -524,6 +554,11 @@ class SubjectSampler:
     ) -> RawSample:
         if size is None:
             status = "unavailable"
+        scope = subject.growth_scope
+        if scope and subject.kind == "path" and status == "complete":
+            excluded = (*agent_data_roots(self._home), *self._worktrees.values())
+            if growth_scope(subject, self._fences, excluded) != scope:
+                scope = None
         return RawSample(
             id=new_sample_id(),
             subject_id=subject.subject_id,
@@ -532,6 +567,7 @@ class SubjectSampler:
             status=status,
             method=method,
             detail=detail,
+            growth_scope=scope,
         )
 
     def _safe_sample(

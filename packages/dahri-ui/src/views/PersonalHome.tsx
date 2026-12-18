@@ -10,6 +10,7 @@ import { ask, isScreenshots, newThread, type Conversation, type Hit, type Messag
 import { formatApiErrorKo } from "../lib/errorEmpathy";
 import { CANONICAL_DEST_META, type CanonicalDestId, type CleanupSubTab, type InboxBatchSummary, type ManagedRootStatus,
   type NotifyFn, type PersonalReviewResponse, type StewardInsightItem, type StewardStatusResponse, type StorageTab } from "../lib/types";
+import { HomeStorage } from "./HomeStorage";
 import { HomeGlance, HomeRequests, isCache, requestFor } from "./HomeRequests";
 import { MacCare, requestedOrder, useMacCare, type Care } from "./MacCare";
 import { ConversationLog, useCareHistory } from "./ConversationLog";
@@ -531,6 +532,9 @@ function ConversationBody(props: BodyProps) {
       onOpenStorageTab={props.onOpenStorageTab} />;
   return <main id="dahri-main" tabIndex={-1} aria-label="따리 홈" className="talk-main">
     <section className={landing ? "talk-column talk-landing" : "talk-column"} aria-label="대화">
+      {!id && !direct && !start && state !== "loading" &&
+        <HomeStorage compact={!landing} disabled={lock || scanning || !!waiting} setBusy={setCommitting}
+          refreshSeq={refreshSeq} onOpenStorageTab={props.onOpenStorageTab} />}
       <div className="talk-scroll" ref={viewport} onScroll={history.onScroll}>
         <div className={id || (home && !showCare) ? "talk-flow" : "talk-flow messenger"} role="log">
           {(history.before || history.failed) && <button className="older-talk"

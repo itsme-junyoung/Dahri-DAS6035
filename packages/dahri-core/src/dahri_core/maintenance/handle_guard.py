@@ -25,6 +25,7 @@ class HandleProbeResult:
     open_paths: frozenset[str]
     running_commands: frozenset[str]
     captured_at_monotonic: float
+    complete: bool = True
 
 
 class ActiveHandleGuard:
@@ -75,6 +76,9 @@ class ActiveHandleGuard:
         code = int(getattr(res, "returncode", getattr(res, "exit_code", 1)))
         timed_out = bool(getattr(res, "timed_out", False))
         stdout = str(getattr(res, "stdout", ""))
+        # The runner caps stdout. A clipped listing cannot prove absence of an open file.
+        if len(stdout.encode("utf-8")) >= max_output_bytes - 3 or bool(getattr(res, "stderr", "")):
+            return -1, "", timed_out
         return code, stdout, timed_out
 
     def probe(self, *, force: bool = False) -> HandleProbeResult:
@@ -91,13 +95,14 @@ class ActiveHandleGuard:
             ):
                 return self._cache[1]
 
+        code = -1
         open_paths: set[str] = set()
         state: ProbeState = "direct"
         try:
             code, stdout, timed_out = self._invoke_runner(
                 ["/usr/sbin/lsof", "-nP", "-a", "-u", str(uid), "-F", "pn"],
                 timeout_s=5.0,
-                max_output_bytes=4 * 1024 * 1024,
+                max_output_bytes=16 * 1024 * 1024,
             )
             if timed_out or code not in (0, 1):  # lsof exits 1 when no files matched
                 state = "unknown"
@@ -110,6 +115,7 @@ class ActiveHandleGuard:
         except Exception:
             state = "unknown"
 
+        complete = state == "direct" and code == 0 and bool(open_paths)
         running_cmds: set[str] = set()
         try:
             ps_code, ps_stdout, ps_timed_out = self._invoke_runner(
@@ -132,6 +138,7 @@ class ActiveHandleGuard:
             open_paths=frozenset(open_paths),
             running_commands=frozenset(running_cmds),
             captured_at_monotonic=time.monotonic(),
+            complete=complete and bool(running_cmds) and state == "direct",
         )
         with self._lock:
             self._cache = ((uid, self._epoch), result)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -17,6 +17,7 @@ from dahri_core.errors import (
     BatchAlreadyCommittingError,
     PolicyDeniedError,
 )
+from dahri_core.maintenance import clean_now
 from dahri_core.maintenance.ai_weights import (
     execute_ai_cow_dedup,
     plan_ai_cow_dedup,
@@ -111,6 +112,24 @@ async def get_maintenance_status(
         if snap is not None:
             return snap
     return await _run_exclusive(state, "status", lambda: collect_system_status(state))
+
+
+@router.get("/clean-now/preview")
+async def preview_clean_now(state: StateDep) -> clean_now.CleanNowPreview:
+    return await _run_exclusive(state, "clean", lambda: clean_now.preview(state))
+
+
+@router.post("/clean-now/run")
+async def run_clean_now(req: clean_now.CleanNowRun, state: StateDep) -> clean_now.CleanNowResult:
+    def execute() -> clean_now.CleanNowResult:
+        with ExitStack() as locks:
+            for domain in sorted(state.maintenance_locks):
+                if domain != "status":
+                    locks.enter_context(_single_flight_domain_lock(state, domain))
+            with state.ledger.cleanup_slot(instant=True):
+                return clean_now.run(state, req)
+
+    return await asyncio.to_thread(execute)
 
 
 @router.post("/clean/plan", response_model=CleanPlanResponse)

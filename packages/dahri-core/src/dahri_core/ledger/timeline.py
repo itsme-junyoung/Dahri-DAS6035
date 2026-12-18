@@ -28,7 +28,7 @@ from dahri_core.schemas import (
 )
 from dahri_core.steward.agent_paths import agent_data_roots, in_agent_data, overlaps_agent_data
 from dahri_core.steward.contracts import parse_utc_iso, to_utc_iso
-from dahri_core.steward.copy_ko import RECIPE_LABELS_KO
+from dahri_core.steward.copy_ko import RECIPE_LABELS_KO, format_bytes_ko
 from dahri_core.steward.probes import (
     DOCKER_RECLAIM_RECEIPT,
     SIMCTL_RECLAIM_RECEIPT,
@@ -487,6 +487,8 @@ def query_ledger_timeline(
                 GROUP_CONCAT(DISTINCT m.outcome) AS outcomes_joined,
                 GROUP_CONCAT(DISTINCT m.action_id) AS action_ids_joined,
                 MAX(m.executed_at) AS executed_at,
+                MAX(CASE WHEN m.action_id = 'clean_now' AND json_valid(m.detail_json)
+                    THEN m.detail_json END) AS clean_now_result,
                 COUNT(*) AS item_count,
                 CASE WHEN b.batch_id IS NOT NULL THEN 1 ELSE 0 END AS has_action_batch
             FROM maintenance_audit_log m
@@ -552,12 +554,26 @@ def query_ledger_timeline(
                 "finder_trash" if outcome in ("trashed", "swapped") else "none"
             )
             exec_iso = _safe_iso(str(ar["executed_at"]))
+            title = _build_audit_title(domain, target_paths, action_ids, outcome)
+            item_count = int(ar["item_count"] or 0)
+            if ar["clean_now_result"]:
+                result = json.loads(ar["clean_now_result"])
+                item_count = int(result["deleted_count"])
+                title = f"지금 정리 · {item_count}개 삭제"
+                if result["skipped_count"]:
+                    title += f" · {result['skipped_count']}개 건너뜀"
+                delta = result["free_delta_bytes"]
+                change = format_bytes_ko(delta, iec=True)
+                if delta is not None and delta > 0:
+                    change = "+" + change
+                title += f" · 삭제량 {format_bytes_ko(result['deleted_bytes'], iec=True)} · 여유 공간 변화 {change}"
+                target_paths = []
             timeline_items.append(
                 LedgerTimelineItem(
                     id=f"maint:{ar['group_key']}",
                     source="maintenance_audit_log",
                     category=cat,
-                    title_ko=_build_audit_title(domain, target_paths, action_ids, outcome),
+                    title_ko=title,
                     status=outcome,
                     domain=domain,
                     batch_id=batch_id,
@@ -567,7 +583,7 @@ def query_ledger_timeline(
                     can_undo=False,
                     bytes_moved=moved_b,
                     bytes_reclaimed=reclaimed_b,
-                    item_count=int(ar["item_count"] or 0),
+                    item_count=item_count,
                     target_paths=target_paths,
                     trash_paths=trash_paths,
                     created_at=exec_iso,

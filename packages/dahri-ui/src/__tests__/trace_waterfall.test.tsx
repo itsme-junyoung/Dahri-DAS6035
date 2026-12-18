@@ -450,13 +450,13 @@ describe("Wave 2 16d — TraceContextView Waterfall, 3-Tab Inspector & Dark WCAG
     // 2. Switch to AI가 본 내용
     await user.click(screen.getByTestId("inspector-tab-budget"));
     expect(screen.getByTestId("inspector-panel-budget")).toBeInTheDocument();
-    expect(screen.getByTestId("budget-row-instr")).toHaveTextContent("840 / 900");
-    expect(screen.getByTestId("budget-row-tools")).toHaveTextContent("720 / 800");
-    expect(screen.getByTestId("budget-row-retrieve")).toHaveTextContent("680 / 1,200");
-    expect(screen.getByTestId("budget-row-memory")).toHaveTextContent("240 / 600");
-    expect(screen.getByTestId("budget-row-history")).toHaveTextContent("410 / 1,500");
-    expect(screen.getByTestId("budget-row-state")).toHaveTextContent("310 / 800");
-    expect(screen.getByTestId("budget-row-reserve")).toHaveTextContent("2,392");
+    expect(screen.getByTestId("budget-row-instr")).toHaveTextContent("840 / 450");
+    expect(screen.getByTestId("budget-row-tools")).toHaveTextContent("720 / 400");
+    expect(screen.getByTestId("budget-row-retrieve")).toHaveTextContent("680 / 600");
+    expect(screen.getByTestId("budget-row-memory")).toHaveTextContent("240 / 300");
+    expect(screen.getByTestId("budget-row-history")).toHaveTextContent("410 / 750");
+    expect(screen.getByTestId("budget-row-state")).toHaveTextContent("310 / 400");
+    expect(screen.getByTestId("budget-row-reserve")).toHaveTextContent("1,196");
     expect(screen.getByTestId("budget-cached-tokens")).toHaveTextContent(
       "재사용 캐시: 1,428 토큰 (91.5%)",
     );
@@ -516,13 +516,13 @@ describe("Wave 2 16d — TraceContextView Waterfall, 3-Tab Inspector & Dark WCAG
     // 7-item color-coded Korean legend grid with token counts and percentages
     const legend = screen.getByTestId("context-budget-legend");
     const expectedLegend = [
-      ["instr", "시스템 지침", "840", "10.3%"],
-      ["tools", "도구 정의", "720", "8.8%"],
-      ["retrieve", "검색 자료", "680", "8.3%"],
-      ["memory", "장기 기억", "240", "2.9%"],
-      ["history", "대화 기록", "410", "5.0%"],
-      ["state", "현재 상태", "310", "3.8%"],
-      ["reserve", "응답 여유", "2,392", "29.2%"],
+      ["instr", "시스템 지침", "840", "20.5%"],
+      ["tools", "도구 정의", "720", "17.6%"],
+      ["retrieve", "검색 자료", "680", "16.6%"],
+      ["memory", "장기 기억", "240", "5.9%"],
+      ["history", "대화 기록", "410", "10.0%"],
+      ["state", "현재 상태", "310", "7.6%"],
+      ["reserve", "응답 여유", "1,196", "29.2%"],
     ] as const;
     for (const [key, label, tokens, pct] of expectedLegend) {
       const item = screen.getByTestId(`budget-legend-${key}`);
@@ -535,7 +535,7 @@ describe("Wave 2 16d — TraceContextView Waterfall, 3-Tab Inspector & Dark WCAG
     // Clicking a legend item shows its detail callout
     await user.click(screen.getByTestId("budget-legend-instr"));
     expect(screen.getByTestId("context-budget-inspected")).toHaveTextContent("시스템 지침");
-    expect(screen.getByTestId("context-budget-inspected")).toHaveTextContent("840 / 900 토큰");
+    expect(screen.getByTestId("context-budget-inspected")).toHaveTextContent("840 / 450 토큰");
 
     // Filter: 주의 · 복구
     await user.click(screen.getByTestId("trace-filter-warning"));

@@ -11,7 +11,7 @@ import stat
 import threading
 import unicodedata
 import uuid
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -428,6 +428,29 @@ class TransactionalLedger:
         self.config = config
         self._after_tx1_hook = after_tx1_hook
         self._quarantine_lock = threading.RLock()
+        self._cleanup_gate = threading.Lock()
+        self._recipes = 0
+        self._instant = False
+
+    @contextlib.contextmanager
+    def cleanup_slot(self, *, instant: bool = False) -> Iterator[None]:
+        """Keep instant deletion disjoint from concurrent recipes and reversible moves."""
+        with self._cleanup_gate:
+            if self._instant or (instant and (self._recipes or not self._quarantine_lock.acquire(False))):
+                raise BatchAlreadyCommittingError("다른 정리가 진행 중입니다. 잠시 후 다시 시도하세요.")
+            if instant:
+                self._instant = True
+            else:
+                self._recipes += 1
+        try:
+            yield
+        finally:
+            with self._cleanup_gate:
+                if instant:
+                    self._instant = False
+                    self._quarantine_lock.release()
+                else:
+                    self._recipes -= 1
 
     def _safe_stat(self, path: Path | str) -> FileAnchorStat | None:
         try:
