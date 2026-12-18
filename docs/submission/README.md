@@ -4,7 +4,15 @@
 
 [보고서 PDF](Dahri-DAS6035.pdf) | [코드 링크가 있는 원문](../DAS6035_FINAL_EVAL_AND_SUBMISSION_REPORT.md) | [사용 안내](../USER_GUIDE.md) | [실행 순서](../../README.md#실행방법)
 
-## 평가자가 먼저 볼 세 가지
+## 지금 정리와 증가 제안
+
+[화면 전](../assets/clean-now/home.png) · [화면 후](../assets/clean-now/result.png) · [검증 기록](../reports/CLEAN_NOW_CHECKS.md) · [구현 기준](../plan/CLEAN_NOW.md)
+
+개편한 홈은 정리할 캐시를 먼저 표시하고 사용자가 한 번 누르면 선별한 파일을 영구 삭제한다. 증가 제안은 읽기 전용이며 프로젝트 이동과 복원은 별도의 선택을 받는다. [Mole 항목별 조사](../reports/MOLE_CLEAN.md)는 제품 판단 기준이다. 조사표의 모든 작업을 구현한 것으로 해석하지 않는다.
+
+## 기존 제출본의 평가 항목
+
+[기존 PDF](Dahri-DAS6035-original.pdf)와 [개편 직전 소스](https://github.com/itsme-junyoung/Dahri-DAS6035/tree/75369552e944313f8f4465db7d44db4a6827a216)를 보존했다. 아래부터는 당시 프로젝트 캐시 이동과 복원, 대화 및 모델 평가 자료다.
 
 | 질문 | 확인할 자료 |
 |---|---|

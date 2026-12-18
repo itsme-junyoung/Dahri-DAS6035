@@ -4,7 +4,7 @@ Dahri (`packages/dahri-core`, `packages/dahri-mac-helper`, `packages/dahri-ui`) 
 
 ## Inspirations & Acknowledgements (Zero Runtime Dependency)
 
-- **Mole (`mo`, GPL-3.0):** Dahri's storage inspection UX and safe cache-cleanup concepts were inspired by Mole. As of ADR-0014, Dahri executes **zero** external `Mole` binaries at runtime and does not vendor, embed, statically link, or copy any Mole source code into this repository; all APFS accounting, bounded directory walking, ML/browser/Apple cache protection, and reversible cleanup run natively in Dahri's own Python + Swift `APFSProbe` engine.
+- **Mole (`mo`, GPL-3.0):** Dahri's storage inspection UX and safe cache-cleanup concepts were inspired by Mole. The [Mole 1.77.0 review](docs/reports/MOLE_CLEAN.md) and its source index reference upstream behavior and function locations. Dahri does not bundle or execute Mole. Its own Python and Swift code handles observation, scoped cache deletion and reversible project cleanup.
 - **DaisyDisk:** Dahri's interactive drill-down storage composition donut (`공간 구성`) was inspired by DaisyDisk's visual disk-breakdown UX.
 
 ## Python & Runtime Libraries

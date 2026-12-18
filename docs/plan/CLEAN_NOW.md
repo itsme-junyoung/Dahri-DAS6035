@@ -26,3 +26,7 @@
 - GET /api/v1/maintenance/clean-now/preview → {token: string | null, groups: {label: string, count: number, bytes: number}[], partial: boolean}. token은 서버가 발급한 단기 일회용 식별자다.
 - POST /api/v1/maintenance/clean-now/run {token} → {deleted_count: number, deleted_bytes: number, skipped_count: number, free_delta_bytes: number | null}. 결과를 확인할 수 없으면 0으로 대체하지 않는다.
 - GET /api/v1/steward/growth → {items: {id: string, label: string, previous_at: string, measured_at: string, current_bytes: number, delta_bytes: number, kind: "worktrees" | "storage", advice: string}[]}. 홈에서 보류한 동일 증가 건은 이 기기에서 숨긴다. 기존 저장 공간 분석으로 연결한다.
+
+## 구현 후 검토
+
+[검증과 수정 기록](../reports/CLEAN_NOW_CHECKS.md)에서 보호 조건, 실측값과 남은 한계를 확인할 수 있다. 미리보기는 GET으로 분리했다. 실행 계획은 15분간 한 번 유효하며 홈을 열거나 예약 측정만 해서는 영구 삭제하지 않는다. 증가 기준은 이전 최저점과 최신 완료 표본의 차이다. 같은 최저점이 여럿이면 최근 시점을 선택한다. 상하위 폴더의 측정 시작과 끝이 각각 1분 이내에 일치할 때만 중복을 고려한다.
