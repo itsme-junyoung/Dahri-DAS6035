@@ -1,0 +1,105 @@
+"""Only private HOME fixtures. Never invoke a host tool from the unit suite."""
+
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from test_clean_now import API, BREW, old
+
+from dahri_core.maintenance import tool_caches as tools
+from dahri_core.maintenance.handle_guard import HandleProbeResult
+
+pytest_plugins = ("test_clean_now",)
+
+URL = API + "/tools"
+GO = "Library/Caches/go-build/ab/ab" + "2" * 62 + "-d"
+
+
+@pytest.fixture
+def commands(client, monkeypatch):
+    binary = old("bin/go")
+    calls = []
+    monkeypatch.setattr(tools, "_binaries", lambda tool: (binary,))
+
+    def execute(argv, **kwargs):
+        if argv[-1] == "version":
+            return 0, "go version go1.25.2 darwin/arm64", "", False
+        calls.append((argv, kwargs))
+        return 0, "", "", False
+
+    monkeypatch.setattr(tools, "run_subprocess_killpg", execute)
+    return calls
+
+
+def token(client: TestClient):
+    response = client.get(URL)
+    assert response.status_code == 200
+    assert str(Path.home()) not in response.text
+    (item,) = response.json()["items"]
+    assert item["tool"] == "go" and item["bytes"] == 4
+    return {"token": item["token"]}
+
+
+def test_explicit_scope_and_replay(client, commands):
+    old(GO, b"data")
+    old(BREW)
+    file_token = client.get(API + "/preview").json()["token"]
+    assert client.post(URL + "/run", json={"token": file_token}).status_code == 403
+    assert client.post(API + "/run", json=token(client)).status_code == 403
+    grant = token(client)
+    assert not commands
+    assert client.post(URL + "/run", json={**grant, "path": "/tmp"}).status_code == 400
+    with client.app.state.dahri.ledger.cleanup_slot(instant=True):
+        assert client.post(URL + "/run", json=grant).status_code == 409
+    result = client.post(URL + "/run", json=grant).json()
+    assert result["outcome"] == "completed" and "free_delta_bytes" in result
+    entry = client.get("/api/v1/ledger/timeline?limit=10").json()["items"][0]
+    assert "go 캐시 정리 · 명령 완료" in entry["title_ko"]
+    assert not entry["can_undo"]
+    ((argv, opts),) = commands
+    assert argv[-2:] == ["clean", "-cache"]
+    assert opts["env"]["GOCACHE"] == str(Path.home() / "Library/Caches/go-build")
+    assert opts["env"]["HOME"] != str(Path.home()) and opts["timeout_s"] == 120
+    assert client.post(URL + "/run", json=grant).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "change", ["new", "changed", "link", "opened", "running", "binary", "missing"]
+)
+def test_changed_scope_skips_tool(client, commands, monkeypatch, change):
+    path = old(GO, b"data")
+    grant = token(client)
+    if change == "new":
+        old(GO.replace("2", "3"))
+    elif change == "link":
+        (path.parent / "other").symlink_to(path)
+    elif change == "changed":
+        path.write_bytes(b"test")
+    elif change == "missing":
+        path.unlink()
+    elif change == "binary":
+        old("bin/go", b"another")
+    else:
+        probe = HandleProbeResult(
+            "direct",
+            frozenset([str(path)] if change == "opened" else []),
+            frozenset(["go"] if change == "running" else []),
+            time.monotonic(),
+        )
+        monkeypatch.setattr(client.app.state.dahri.handle_guard, "probe", lambda **_: probe)
+    assert client.post(URL + "/run", json=grant).json()["outcome"] == "skipped"
+    assert not commands
+
+
+def test_timeout_unconfirmed(client, commands, monkeypatch):
+    old(GO, b"data")
+    grant = token(client)
+    run = tools.run_subprocess_killpg
+    monkeypatch.setattr(
+        tools,
+        "run_subprocess_killpg",
+        lambda argv, **kw: run(argv, **kw) if argv[-1] == "version" else (-9, "", "", True),
+    )
+    result = client.post(URL + "/run", json=grant).json()
+    assert result["outcome"] == "unknown" and result["free_delta_bytes"] is None

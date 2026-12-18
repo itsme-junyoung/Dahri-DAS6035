@@ -17,7 +17,7 @@ from dahri_core.errors import (
     BatchAlreadyCommittingError,
     PolicyDeniedError,
 )
-from dahri_core.maintenance import clean_now
+from dahri_core.maintenance import clean_now, tool_caches
 from dahri_core.maintenance.ai_weights import (
     execute_ai_cow_dedup,
     plan_ai_cow_dedup,
@@ -121,13 +121,27 @@ async def preview_clean_now(state: StateDep) -> clean_now.CleanNowPreview:
 
 @router.post("/clean-now/run")
 async def run_clean_now(req: clean_now.CleanNowRun, state: StateDep) -> clean_now.CleanNowResult:
-    def execute() -> clean_now.CleanNowResult:
+    return await _run_instant(state, lambda: clean_now.run(state, req))
+
+
+@router.get("/clean-now/tools")
+async def preview_tool_caches(state: StateDep) -> tool_caches.ToolPreview:
+    return await _run_exclusive(state, "clean", lambda: tool_caches.preview(state))
+
+
+@router.post("/clean-now/tools/run")
+async def run_tool_cache(req: clean_now.CleanNowRun, state: StateDep) -> tool_caches.ToolResult:
+    return await _run_instant(state, lambda: tool_caches.run(state, req))
+
+
+async def _run_instant[T](state: DahriAppState, fn: Callable[[], T]) -> T:
+    def execute() -> T:
         with ExitStack() as locks:
             for domain in sorted(state.maintenance_locks):
                 if domain != "status":
                     locks.enter_context(_single_flight_domain_lock(state, domain))
             with state.ledger.cleanup_slot(instant=True):
-                return clean_now.run(state, req)
+                return fn()
 
     return await asyncio.to_thread(execute)
 
