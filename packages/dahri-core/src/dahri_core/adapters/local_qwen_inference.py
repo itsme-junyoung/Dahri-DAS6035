@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from dahri_core.config import DahriConfig, ModelProfileRegistry, validate_loopback_url
 from dahri_core.errors import LocalInferenceUnavailableError, ValidationDahriError
+from dahri_core.models.optional_chat import OptionalChat
 from dahri_core.observability.debug_log import DebugActivityLogger
 from dahri_core.policy.seatbelt import build_inference_env, build_inference_sandbox_cmd
 from dahri_core.schemas import (
@@ -62,6 +63,7 @@ class LocalQwenInferenceAdapter:
         *,
         config: DahriConfig,
         registry: ModelProfileRegistry | None = None,
+        pack: OptionalChat | None = None,
         spec: ModelProfileSpec | None = None,
         probe_host: Callable[[], HostThermalMemoryState] | None = None,
         request_timeout_s: float = 60.0,
@@ -69,10 +71,11 @@ class LocalQwenInferenceAdapter:
     ) -> None:
         self._config = config
         self._config.ensure_data_dirs()
-        self._registry = registry or config.profile_registry()
+        self._pack = pack
+        self._registry = ModelProfileRegistry() if pack else registry or config.profile_registry()
         self._probe_host = probe_host
         self._host_state: HostThermalMemoryState | None = None
-        self._active_profile = spec or self._registry.resolve_profile(
+        self._active_profile = pack.profile() if pack else spec or self._registry.resolve_profile(
             config_profile=config.model_profile
         )
         self._request_timeout_s = request_timeout_s
@@ -94,11 +97,32 @@ class LocalQwenInferenceAdapter:
     def reconfigure(self, config: DahriConfig) -> ModelProfileSpec:
         """Hot-reload model profile and per-profile overrides without restarting daemon."""
         self._config = config
+        if self._pack:
+            return self._active_profile
         self._registry = config.profile_registry()
         self._active_profile = self._registry.resolve_profile(
             config_profile=config.model_profile,
         )
         return self._active_profile
+
+    async def _invoke_worker(
+        self, payload: dict[str, Any], *, jpeg_bytes: bytes | None = None
+    ) -> dict[str, Any]:
+        if self._pack:
+            config = self._config
+            if config.conversation_provider != "local" or not self._pack.installed:
+                raise LocalInferenceUnavailableError("설정 → AI 모델에서 Qwen3.5 4B를 준비해 주세요.")
+            if not self._pack.running and self._probe_host:
+                host = await asyncio.to_thread(self._probe_host)
+                if not host.memory_measured or host.memory_pressure != "normal" or host.defer_inference:
+                    raise LocalInferenceUnavailableError(
+                        "Mac이 바쁩니다.", details={"subcode": "E_HOST_BUSY"}
+                    )
+            profile = await self._pack.spec()
+            if self._config is not config:
+                raise LocalInferenceUnavailableError("모델 설정이 바뀌었습니다.")
+            self._active_profile = profile
+        return await asyncio.to_thread(self._invoke_worker_sync, payload, jpeg_bytes=jpeg_bytes)
 
     def _invoke_worker_sync(
         self,
@@ -117,6 +141,8 @@ class LocalQwenInferenceAdapter:
                 raise LocalInferenceUnavailableError(
                     "지금 Mac이 바빠서 AI 분석을 잠시 미뤄 둘게요.", details={"subcode": "E_HOST_BUSY"}
                 )
+            if self._pack and (self._config.conversation_provider != "local" or not self._pack.running):
+                raise LocalInferenceUnavailableError("모델을 사용할 수 없습니다.")
             if profile != self._active_profile:
                 raise LocalInferenceUnavailableError("모델 설정이 바뀌었어요. 다시 시도해 주세요.")
             return self._run_worker(payload, profile, jpeg_bytes)
@@ -290,10 +316,7 @@ class LocalQwenInferenceAdapter:
         if proposal_context:
             payload["proposal_context"] = proposal_context[:600]
         try:
-            response = await asyncio.to_thread(
-                self._invoke_worker_sync,
-                payload,
-            )
+            response = await self._invoke_worker(payload)
         except Exception as exc:
             if isinstance(exc, LocalInferenceUnavailableError) and exc.details.get("subcode") == "E_HOST_BUSY":
                 raise
@@ -307,8 +330,7 @@ class LocalQwenInferenceAdapter:
     async def extract_untrusted(
         self, wrapped_xml: str, *, keep_alive: str
     ) -> ExtractedFacts:
-        resp = await asyncio.to_thread(
-            self._invoke_worker_sync,
+        resp = await self._invoke_worker(
             {
                 "op": "extract_untrusted",
                 "wrapped_xml": wrapped_xml,
@@ -328,8 +350,7 @@ class LocalQwenInferenceAdapter:
     ) -> str:
         if self._active_profile.vlm_model is None:
             return ""
-        resp = await asyncio.to_thread(
-            self._invoke_worker_sync,
+        resp = await self._invoke_worker(
             {
                 "op": "describe_image_1280px",
                 "keep_alive": keep_alive,
@@ -341,8 +362,7 @@ class LocalQwenInferenceAdapter:
     async def _request_plan(
         self, assembled_prompt: AssembledContext, keep_alive: str
     ) -> dict[str, Any]:
-        return await asyncio.to_thread(
-            self._invoke_worker_sync,
+        return await self._invoke_worker(
             {
                 "op": "plan_batch",
                 "static_prefix": assembled_prompt.static_prefix,
@@ -374,8 +394,7 @@ class LocalQwenInferenceAdapter:
     ) -> list[list[float]]:
         if not texts or self._active_profile.embed_model is None:
             return []
-        resp = await asyncio.to_thread(
-            self._invoke_worker_sync,
+        resp = await self._invoke_worker(
             {
                 "op": "embed",
                 "texts": texts,

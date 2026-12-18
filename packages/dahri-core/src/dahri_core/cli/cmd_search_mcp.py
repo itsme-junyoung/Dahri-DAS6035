@@ -7,11 +7,8 @@ from typing import Annotated
 
 import typer
 
-from dahri_core.adapters.local_qwen_inference import LocalQwenInferenceAdapter
-from dahri_core.adapters.macos_platform import MacOSPlatformAdapter
 from dahri_core.config import load_config
 from dahri_core.db.connection import Database
-from dahri_core.errors import InternalDahriError
 from dahri_core.index.hybrid_index import HybridKnowledgeIndex
 from dahri_core.mcp.server import create_mcp_server
 
@@ -27,19 +24,9 @@ def _execute_search(
     cfg.ensure_data_dirs()
     db = Database(cfg.db_path)
     db.apply_migrations()
-    try:
-        platform = None if lexical_only else MacOSPlatformAdapter(config=cfg)
-    except InternalDahriError:
-        platform = None  # Keep lexical search available without the macOS helper.
-    try:
-        inference = LocalQwenInferenceAdapter(
-            config=cfg, probe_host=platform.probe_host_governor
-        ) if platform else None
-        index = HybridKnowledgeIndex(db=db, inference=inference, config=cfg)
-        hits = index.search(query, limit=limit)
-    finally:
-        if platform:
-            platform.close()
+    # The submission pack has no embedding model. Use the local text index only.
+    index = HybridKnowledgeIndex(db=db, inference=None, config=cfg)
+    hits = index.search(query, limit=limit)
 
     if json_output:
         typer.echo(

@@ -1,4 +1,4 @@
-"""Read-only conversation engine, NLU routing, CaMeL proposal grounding, and provider failover."""
+"""Read-only conversation engine, NLU routing, CaMeL proposal grounding, and local chat."""
 
 from __future__ import annotations
 
@@ -30,11 +30,10 @@ from dahri_core.errors import (
     BatchAlreadyCommittingError,
     DahriError,
     LocalInferenceUnavailableError,
-    ValidationDahriError,
 )
 from dahri_core.index.korean_tokens import normalize_nfc
 from dahri_core.ledger.timeline import query_ledger_timeline
-from dahri_core.models.manager import ModelPullState, ollama_chat_spec
+from dahri_core.models.manager import ModelPullState
 from dahri_core.models.optional_chat import CHAT_MODEL
 from dahri_core.schemas import (
     LedgerTimelineItem,
@@ -92,14 +91,10 @@ class ProviderChoice(BaseModel):
 
 
 class ChatStatus(ProviderChoice):
-    apple: str
     configured: bool
-    pinned: bool
     model: str
-    profile_model: str
     pack_installed: bool
     pack_model: str
-    ollama_url: str
     pull: ModelPullState | None
 
 
@@ -550,7 +545,7 @@ class _NullCare:
 
 
 class ConversationEngine:
-    """Deep domain engine for read-only conversation, NLU routing, CaMeL Q&A, and LLM failover."""
+    """Deep domain engine for read-only conversation, NLU routing, CaMeL Q&A, and local chat."""
 
     def __init__(
         self,
@@ -579,25 +574,15 @@ class ConversationEngine:
 
     async def status(self) -> ChatStatus:
         """Check system availability without loading weights or reading the user's files."""
-        saved = self.state.config.chat_ollama
-        active = self.state.config.conversation_provider
+        config = self.state.config
+        installed = self.state.model_manager.optional_chat(config).installed
         return ChatStatus(
-            apple=await self.state.apple_chat.status(),
-            provider=active,
-            configured=bool(self.state.config.chat_provider or self.state.config.model_profile),
-            pinned=self.state.config.selection_source == "environment",
-            profile_model=self.state.inference.active_profile.chat_model,
-            model=(
-                saved.chat_model
-                if active == "ollama" and saved and saved.chat_model
-                else self.state.inference.active_profile.chat_model
-            ),
-            pack_installed=self.state.model_manager.optional_chat(self.state.config).installed,
+            provider=config.conversation_provider if installed else "off",
+            configured=config.chat_provider == "off" or (installed and config.chat_provider == "local"),
+            model=CHAT_MODEL,
+            pack_installed=installed,
             pack_model=CHAT_MODEL,
             pull=self.state.model_manager.chat_pull,
-            ollama_url=(
-                saved.base_url if saved and saved.base_url else self.state.config.ollama_base_url
-            ),
         )
 
     async def _can_prepare(self) -> bool:
@@ -622,55 +607,18 @@ class ConversationEngine:
         return model
 
     async def prepare(self) -> dict[str, bool]:
-        before = self.state.config
-        if (
-            before.conversation_provider == "apple"
-            and await self._can_prepare()
-            and self.state.config is before
-        ):
-            try:
-                await self.state.apple_chat.prepare()
-                return {"requested": True}
-            except (DahriError, OSError):
-                pass  # Optional. Sending the actual message still works without prewarming.
+        # Older clients may still request prewarming when the composer gains focus.
         return {"requested": False}
 
     async def select_provider(self, body: ProviderChoice) -> ProviderChoice:
         before = self.state.config
-        if before.selection_source == "environment":
-            raise ValidationDahriError("환경변수로 모델이 고정되어 있어요.")
-        if (
-            before.conversation_provider == "local"
-            and body.provider == "apple"
-            and not (self.state.model_manager.chat_pull and self.state.model_manager.chat_pull.active)
-        ):
-            pack = self.state.model_manager.optional_chat(before)
-            was_running = pack.running is True
-            await pack.close()
-            if was_running:
-                for _ in range(4):
-                    if await self._can_prepare():
-                        break
-                    await asyncio.sleep(0.15)
-        if body.provider in ("apple", "local") and not await self._can_prepare():
-            raise LocalInferenceUnavailableError(
-                "Mac의 메모리와 열 상태를 확인한 뒤 다시 시도해 주세요."
-            )
-        if body.provider == "apple":
-            try:
-                answer = await self.state.apple_chat.converse(
-                    "Mac에서 파일을 보관하는 곳은 디스크와 메모리 중 어디인가요? 한 단어로 답해 주세요.",
-                    history=[],
-                )
-            except (OSError, TimeoutError, ValueError, LocalInferenceUnavailableError):
-                answer = ""
-            if answer.strip(" .!\n‘’“”") not in ("디스크", "디스크예요", "디스크입니다"):
+        if body.provider == "local":
+            if not self.state.model_manager.optional_chat(before).installed:
+                raise LocalInferenceUnavailableError("먼저 Qwen3.5 4B를 다운로드해 주세요.")
+            if not await self._can_prepare():
                 raise LocalInferenceUnavailableError(
-                    "Apple 모델의 짧은 한국어 답변을 확인하지 못했어요."
+                    "Mac의 메모리와 열 상태를 확인한 뒤 다시 시도해 주세요."
                 )
-        elif body.provider == "ollama":
-            raise ValidationDahriError("Ollama에서 모델 목록과 응답을 다시 확인해 주세요.")
-        elif body.provider == "local":
             try:
                 model = await self._optional_model()
                 reply = await model.converse("‘확인’ 두 글자만 답해 주세요.", history=[])
@@ -678,18 +626,8 @@ class ConversationEngine:
                     raise ValueError
             except (OSError, ValueError, TimeoutError, DahriError):
                 raise LocalInferenceUnavailableError(
-                    "추가 모델의 응답을 확인하지 못했어요. 기존 설정을 유지해요."
+                    "Qwen3.5 4B의 응답을 확인하지 못했습니다. 기존 설정을 유지합니다."
                 ) from None
-        elif body.provider == "profile":
-            checked = await self.state.model_manager.verify_connection(
-                before,
-                make_probe=self._probe_factory(self.state),
-                active_spec=self.state.inference.active_profile,
-            )
-            if not checked.verified:
-                raise LocalInferenceUnavailableError(
-                    "선택한 로컬 모델에서 응답을 확인하지 못했어요."
-                )
         if self.state.config is not before:
             raise BatchAlreadyCommittingError("확인 도중 설정이 바뀌었어요. 다시 시도해 주세요.")
         self.state.apply_config(update_chat_provider(before, body.provider))
@@ -1337,25 +1275,14 @@ class ConversationEngine:
         return None
 
     async def _chat_model(self) -> object:
-        provider = self.state.config.conversation_provider
-        if provider == "apple":
-            return self.state.apple_chat
-        if provider == "local":
-            pack = self.state.model_manager.optional_chat(self.state.config)
-            if pack.running is not True and not await self._can_prepare():
-                raise LocalInferenceUnavailableError(
-                    "지금은 모델 준비를 잠시 미룰게요.", details={"subcode": "E_HOST_BUSY"}
-                )
-            return await self._optional_model()
-        if provider == "ollama":
-            saved = self.state.config.chat_ollama
-            factory = self._probe_factory(self.state)
-            if not factory or not saved or not saved.base_url or not saved.chat_model:
-                raise ValueError
-            return factory(ollama_chat_spec(saved.base_url, saved.chat_model))
-        if provider == "profile":
-            return self.state.inference
-        return None
+        if self.state.config.conversation_provider != "local":
+            return None
+        pack = self.state.model_manager.optional_chat(self.state.config)
+        if not pack.running and not await self._can_prepare():
+            raise LocalInferenceUnavailableError(
+                "지금은 모델 준비를 잠시 미룰게요.", details={"subcode": "E_HOST_BUSY"}
+            )
+        return self.state.inference
 
     async def _explain(self, reading: DeviceReading, command: str) -> ConversationResponse:
         before = self.state.config
@@ -1391,9 +1318,7 @@ class ConversationEngine:
             f"{options[0]}\n{options[1]}"
         )
         try:
-            if (
-                before.conversation_provider != "local" and not await self._can_prepare()
-            ) or self.state.config is not before:
+            if self.state.config is not before:
                 return response
             model = await self._chat_model()
             if isinstance(model, ConversationModel):
@@ -1491,77 +1416,10 @@ class ConversationEngine:
     def finalize_model_answer(self, answer: str, *, before: object) -> ConversationResponse:
         return finalize_model_answer(answer, config_changed=(self.state.config is not before))
 
-    async def _run_unpinned_fallback(
+    async def _run_local_model(
         self,
         body: ConversationRequest,
         *,
-        history: list[dict[str, str]],
-        proposal_context: str | None,
-        care_item: CareItem | None,
-    ) -> str | ConversationResponse:
-        if not await self._can_prepare():
-            return _busy_unavailable()
-        apple_fallback_allowed = False
-        try:
-            answer = await self._invoke_converse(
-                self.state.apple_chat,
-                body.message,
-                history=history,
-                proposal_context=proposal_context,
-            )
-            if isinstance(answer, str) and answer.strip():
-                return answer
-            apple_fallback_allowed = True
-        except LocalInferenceUnavailableError as exc:
-            subcode = exc.details.get("subcode")
-            if subcode == "E_CHAT_LENGTH":
-                return _length_unavailable()
-            if subcode == "E_HOST_BUSY":
-                return _busy_unavailable()
-            apple_state = exc.details.get("apple_state")
-            apple_fallback_allowed = apple_state in (
-                None,
-                "unsupported",
-                "disabled",
-                "language",
-                "preparing",
-                "error",
-            )
-        except Exception:
-            apple_fallback_allowed = True
-
-        if apple_fallback_allowed and isinstance(self.state.inference, ConversationModel):
-            if not await self._can_prepare():
-                return _busy_unavailable()
-            try:
-                answer = await self._invoke_converse(
-                    self.state.inference,
-                    body.message,
-                    history=history,
-                    proposal_context=proposal_context,
-                )
-                if isinstance(answer, str) and answer.strip():
-                    return answer
-            except LocalInferenceUnavailableError as exc:
-                if exc.details.get("subcode") == "E_CHAT_LENGTH":
-                    return _length_unavailable()
-                if exc.details.get("subcode") == "E_HOST_BUSY":
-                    return _busy_unavailable()
-            except Exception:
-                pass
-
-        if care_item is not None:
-            return _reply(deterministic_proposal_fallback(care_item))
-        return ConversationResponse(
-            kind="unavailable",
-            text="로컬 모델에 연결할 수 없어요. 파일 검색과 알림 검토는 계속할 수 있어요.",
-        )
-
-    async def _run_pinned_provider(
-        self,
-        body: ConversationRequest,
-        *,
-        provider: str,
         history: list[dict[str, str]],
         proposal_context: str | None,
         care_item: CareItem | None,
@@ -1575,21 +1433,17 @@ class ConversationEngine:
                 return _reply(deterministic_proposal_fallback(care_item))
             return ConversationResponse(
                 kind="unavailable",
-                text="대화 모델을 열 수 없어요. 설정에서 연결을 확인해 주세요.",
+                text="설정 → AI 모델에서 Qwen3.5 4B를 다운로드하고 응답을 확인해 주세요.",
             )
         except (DahriError, OSError, ValueError, TimeoutError):
             if care_item is not None:
                 return _reply(deterministic_proposal_fallback(care_item))
             return ConversationResponse(
                 kind="unavailable",
-                text="대화 모델을 열 수 없어요. 설정에서 연결을 확인해 주세요.",
+                text="설정 → AI 모델에서 Qwen3.5 4B를 다운로드하고 응답을 확인해 주세요.",
             )
         if isinstance(model, ConversationModel):
             try:
-                if provider == "apple" and not await self._can_prepare():
-                    raise LocalInferenceUnavailableError(
-                        "Mac 사용 중", details={"subcode": "E_HOST_BUSY"}
-                    )
                 answer = await self._invoke_converse(
                     model,
                     body.message,
@@ -1610,11 +1464,7 @@ class ConversationEngine:
             return _reply(deterministic_proposal_fallback(care_item))
         return ConversationResponse(
             kind="unavailable",
-            text=(
-                "Apple Intelligence로 답변을 받지 못했어요. 설정에서 준비 상태를 확인해 주세요."
-                if provider == "apple"
-                else "로컬 모델에 연결할 수 없어요. 파일 검색과 알림 검토는 계속할 수 있어요."
-            ),
+            text="Qwen3.5 4B의 응답을 받지 못했습니다. 설정 → AI 모델에서 설치 상태를 확인해 주세요.",
         )
 
     async def converse(
@@ -1677,7 +1527,7 @@ class ConversationEngine:
             return ConversationResponse(
                 kind="reply",
                 follow_up="device",
-                text="자유 대화는 꺼져 있어요. 아래 항목을 고르거나 AI 모델 설정에서 켜 주세요.",
+                text="자유 대화가 꺼져 있습니다. 설정 → AI 모델에서 Qwen3.5 4B를 다운로드하고 응답을 확인해 주세요.",
             )
 
         proposal_context = build_proposal_context(care_item, experience) if care_item else None
@@ -1689,15 +1539,9 @@ class ConversationEngine:
             body = ConversationRequest(message=prompt)
         history = [turn.model_dump() for turn in (body.history or [])[-8:]]
 
-        if before.chat_provider is None and before.selection_source != "environment":
-            answer = await self._run_unpinned_fallback(
-                body, history=history, proposal_context=proposal_context, care_item=care_item
-            )
-        else:
-            answer = await self._run_pinned_provider(
-                body, provider=provider, history=history,
-                proposal_context=proposal_context, care_item=care_item,
-            )
+        answer = await self._run_local_model(
+            body, history=history, proposal_context=proposal_context, care_item=care_item,
+        )
         if evidence:
             if self.state.config is not before:
                 return _config_changed()

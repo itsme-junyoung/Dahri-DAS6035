@@ -16,8 +16,10 @@ from dahri_core.config import DahriConfig, load_config
 from dahri_core.db.connection import Database
 from dahri_core.index import HybridKnowledgeIndex
 from dahri_core.ledger.wal_ledger import TransactionalLedger
+from dahri_core.models.optional_chat import OptionalChat
 from dahri_core.orchestrator.loop import (
     IndexedOnlyResult,
+    StagedRunResult,
     W1StewardOrchestrator,
     collect_eligible_scan_paths,
 )
@@ -33,7 +35,7 @@ def _collect_scan_files(target: Path, *, config: DahriConfig | None = None) -> l
     )
 
 
-def _build_runtime(cfg: DahriConfig) -> tuple[W1StewardOrchestrator, MacOSPlatformAdapter]:
+def _build_runtime(cfg: DahriConfig, pack: OptionalChat | None = None) -> tuple[W1StewardOrchestrator, MacOSPlatformAdapter]:
     cfg.ensure_data_dirs()
     db = Database(cfg.db_path)
     db.apply_migrations()
@@ -42,7 +44,9 @@ def _build_runtime(cfg: DahriConfig) -> tuple[W1StewardOrchestrator, MacOSPlatfo
     if os.environ.get("DAHRI_CLI_FAKE_INFERENCE") == "1":
         inference = FakeInferenceAdapter()
     else:
-        inference = LocalQwenInferenceAdapter(config=cfg, probe_host=platform.probe_host_governor)
+        inference = LocalQwenInferenceAdapter(
+            config=cfg, pack=pack or OptionalChat(cfg), probe_host=platform.probe_host_governor
+        )
     policy = PolicyBroker(platform=platform, config=cfg)
     ledger = TransactionalLedger(db=db, platform=platform, policy=policy, config=cfg)
     orch = W1StewardOrchestrator(
@@ -87,9 +91,17 @@ def register(app: typer.Typer) -> None:
                 typer.echo(f"No supported scan files found in {target}")
             return
 
-        orch, platform = _build_runtime(cfg)
+        pack = OptionalChat(cfg)
+        orch, platform = _build_runtime(cfg, pack)
+
+        async def scan() -> StagedRunResult | IndexedOnlyResult | None:
+            try:
+                return await orch.scan_new_files(files)
+            finally:
+                await pack.close()
+
         try:
-            result = asyncio.run(orch.scan_new_files(files))
+            result = asyncio.run(scan())
             if result is not None and not isinstance(result, IndexedOnlyResult):
                 index = HybridKnowledgeIndex(
                     db=orch.db,

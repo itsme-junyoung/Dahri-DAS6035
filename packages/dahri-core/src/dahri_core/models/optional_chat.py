@@ -73,7 +73,7 @@ class OptionalChat:
     async def install_engine(self) -> None:
         # Only called from an explicit, authenticated download request.
         if platform.system() != "Darwin" or platform.machine() != "arm64":
-            raise ValueError("이 추가 모델은 Apple Silicon Mac에서만 사용할 수 있어요.")
+            raise ValueError("Qwen3.5 4B는 Apple Silicon Mac에서만 사용할 수 있어요.")
         self.root.mkdir(mode=0o700, exist_ok=True)
         if shutil.disk_usage(self.root).free < 4_500_000_000:
             raise ValueError("여유 공간이 4.5GB 이상 필요해요.")
@@ -101,7 +101,7 @@ class OptionalChat:
                 return self._url
             binary = self.engine / "ollama"
             if not binary.is_file():
-                raise LocalInferenceUnavailableError("대화 모델을 먼저 받아 주세요.")
+                raise LocalInferenceUnavailableError("먼저 Qwen3.5 4B를 다운로드해 주세요.")
             with socket.socket() as reservation:
                 reservation.bind(("127.0.0.1", 0))
                 host = f"127.0.0.1:{reservation.getsockname()[1]}"
@@ -141,20 +141,25 @@ class OptionalChat:
                 await self.close()
                 raise
 
-    async def spec(self) -> ModelProfileSpec:
-        if not self.installed:
-            raise LocalInferenceUnavailableError("대화 모델을 먼저 받아 주세요.")
+    def profile(self) -> ModelProfileSpec:
+        """Describe the pack without probing other servers or starting the runner."""
         preset = ModelProfileRegistry().get("compact-qwen-4b-q4")
         return preset.model_copy(
             update={
-                "base_url": await self.endpoint(),
+                "base_url": self._url if self.running else "",
                 "chat_model": CHAT_MODEL,
-                "vlm_model": None,
+                "vlm_model": CHAT_MODEL,
                 "embed_model": None,
                 "embed_backend": None,
                 "embed_base_url": None,
+                "keep_alive": "60s",
             }
         )
+
+    async def spec(self) -> ModelProfileSpec:
+        if not self.installed:
+            raise LocalInferenceUnavailableError("먼저 Qwen3.5 4B를 다운로드해 주세요.")
+        return self.profile().model_copy(update={"base_url": await self.endpoint()})
 
     async def close(self) -> None:
         proc, self._proc = self._proc, None

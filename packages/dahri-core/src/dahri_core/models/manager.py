@@ -503,6 +503,38 @@ class LocalModelManager:
             can_auto_pull=can_auto_pull and spec.profile_id != "ollama-custom",
         )
 
+    def pack_status(self, config: DahriConfig) -> ModelOnboardingStatus:
+        """Read the private installation only. Never probe a user-configured server."""
+        pack = self.optional_chat(config)
+        spec = pack.profile()
+        installed = pack.installed
+        enabled = installed and config.conversation_provider == "local"
+        models = [CHAT_MODEL] if installed else []
+        item = self._evaluate_profile(
+            spec, omlx_models=[], ollama_models=models, is_active=True,
+            is_recommended=True, reachable=pack.running,
+        ).model_copy(update={
+            "description_ko": "Qwen3.5 4B · 따리 전용",
+            "chat_model_ready": enabled,
+            "embed_model_ready": False,
+            "overall_ready": enabled,
+        })
+        return ModelOnboardingStatus(
+            configured_profile=spec.profile_id if enabled else "auto",
+            active_profile=spec.profile_id,
+            selection_source="saved" if enabled else "auto",
+            active_model=CHAT_MODEL,
+            recommended_profile=spec.profile_id,
+            recommended_model=CHAT_MODEL,
+            recommendation_reason="자유 대화와 파일 분석에 Qwen3.5 4B를 사용합니다.",
+            host_ram_gib=round(self._ram_bytes_fn() / GIB, 1),
+            omlx_base_url="", ollama_base_url=spec.base_url,
+            omlx_reachable=False, ollama_reachable=pack.running,
+            ollama_models=models, active_chat_model_ready=enabled,
+            active_embed_model_ready=False, active_overall_ready=enabled,
+            active_missing_models=item.missing_models, profiles=[item], active_pull=self.chat_pull,
+        )
+
     async def inspect_status(
         self,
         config: DahriConfig,
@@ -784,7 +816,9 @@ class LocalModelManager:
         additional_models: list[str] | None = None,
         conversation_pack: bool = False,
     ) -> ModelPullState:
-        endpoint = validate_loopback_url(config.ollama_base_url, exclude_port=self._exclude_port)
+        endpoint = "" if conversation_pack else validate_loopback_url(
+            config.ollama_base_url, exclude_port=self._exclude_port
+        )
         primary = validate_model_tag(model)
         extras: list[str] = []
         for raw_extra in additional_models or []:
@@ -792,7 +826,7 @@ class LocalModelManager:
             if tag != primary and tag not in extras:
                 extras.append(tag)
         queue = [primary, *extras]
-        if conversation_pack and (queue != [CHAT_MODEL] or config.selection_source == "environment"):
+        if conversation_pack and queue != [CHAT_MODEL]:
             raise ValidationDahriError("지금 설정에서는 추가 대화 모델을 받을 수 없어요.")
 
         async with self._pull_lock:
