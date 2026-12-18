@@ -291,7 +291,12 @@ def _scan(state: DahriAppState) -> tuple[list[Entry], bool]:
             visit(source, root)
         except OverflowError:
             return entries, True
-    return entries, partial
+    from dahri_core.maintenance.download_caches import scan_downloads
+
+    downloads, incomplete = scan_downloads(
+        state, probe, deadline, MAX_ENTRIES - inspected, MAX_FILES - len(entries)
+    )
+    return entries + downloads, partial or incomplete
 
 
 def preview(state: DahriAppState) -> CleanNowPreview:
