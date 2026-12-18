@@ -13,4 +13,4 @@ EGM stage 9 · 2026-12-18 · original plan lines 16–92 · baseline 46e1a0d. Th
 | style | Major, T1, T6. Distinguish old behavior from planned allowances and settle responsibility for docs. | Mark the age change explicitly, separate new and existing paths, assign T6 to the integrator. |
 | style | Nit, T4–5. Clarify the subject and deferral. | Name the worktree and scope deferral to the event. |
 
-The first pass found blockers. The author revised the contracts below in the plan before ticket creation. Runtime verification remains attached to the individual tickets. No independent second-pass approval is implied.
+The first pass found blockers. The author revised the contracts below in the plan before ticket creation. Runtime verification remains attached to the individual tickets. The readiness and codebase reviewers independently rechecked the revised plan before ticket creation and found the T1, T3 and T4 blockers resolved. See [integration checks](RESULTS.md) for the implementation review and its fixes.

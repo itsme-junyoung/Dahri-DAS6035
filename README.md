@@ -6,19 +6,20 @@ Mac에서 다시 받을 수 있는 캐시는 **지금 정리** 한 번으로 비
 
 [사용 안내](docs/USER_GUIDE.md) · [보고서 PDF](docs/submission/Dahri-DAS6035.pdf) · [보고서와 코드](docs/DAS6035_FINAL_EVAL_AND_SUBMISSION_REPORT.md) · [검증 기록](docs/submission/README.md) · [Mole 조사](docs/reports/MOLE_CLEAN.md)
 
-![임시 홈에서 Homebrew 캐시와 Codex 작업 폴더 증가를 따로 표시한 화면](docs/assets/clean-now/home.png)
+![임시 홈에서 Homebrew 캐시와 Codex 작업 폴더 증가를 따로 표시한 화면](docs/assets/storage-flow/home.png)
 
-화면은 임시 홈에서 만든 예시입니다. 실제 시험용 캐시와 두 시점의 합성 측정값을 사용했습니다. [버튼을 누른 뒤의 결과](docs/assets/clean-now/result.png)에서도 작업 폴더는 남아 있습니다.
+화면은 임시 홈에서 만든 예시입니다. 실제 시험용 캐시와 두 시점의 합성 측정값을 사용했습니다. [버튼을 누른 뒤의 결과](docs/assets/storage-flow/result.png)에서도 작업 폴더는 남아 있습니다.
 
 ## 따리가 언제 물어보나요?
 
 | 홈에서 보이는 항목 | 따리가 확인하는 내용 | 사용자가 할 일 |
 | --- | --- | --- |
-| **지금 정리** | Homebrew·Cargo 압축본, pip HTTP 캐시 쌍, Quick Look 썸네일 중 수정한 지 7일 이상 된 파일의 위치·형식·사용 여부 | 종류와 용량을 보고 한 번 누릅니다. **영구 삭제되며 복원할 수 없습니다.** |
-| **저장 공간 분석** | 최근 7일 안에 같은 범위에서 512 MiB 이상이면서 25% 이상 늘어난 앱과 폴더 | 측정 기간과 이유를 보고 살펴보거나 이번 제안을 보류합니다. Codex·Claude 작업 폴더는 용량만 관찰합니다. |
-| **옮길 항목 고르기** | 연결한 프로젝트의 빌드 근거·Git 상태·최근 변경과 지난번 정리 효과 | 고른 항목만 복원 대기함에 옮깁니다. 정리 내역에서 되돌릴 수 있습니다. |
+| **지금 정리** | 종료한 앱의 HTTP·코드·그래픽 캐시와 7일 이상 지난 다운로드 사본·사용자 캐시 | 항목과 용량을 보고 한 번 누릅니다. **영구 삭제되며 복원할 수 없습니다.** |
+| **개발 도구 캐시** | 지원하는 npm·uv·pnpm·Go의 기본 저장소와 사용 여부 | 다시 받거나 빌드할 비용을 보고 도구별로 실행합니다. 사용량과 실제 여유 공간 변화는 다를 수 있습니다. |
+| **따리의 제안** | 최근 증가, 오래된 프로젝트, 작업 폴더, 연결이 끊긴 개발 환경, 대형 모델·설치본, 다시 쌓인 캐시 | **검토하기**로 근거를 확인합니다. **나중에**는 이번 제안만 숨깁니다. |
+| **저장 공간 분석** | 진단한 파일과 폴더의 크기, 최근 변화, 앱별 사용량과 정리 내역 | 확인할 화면으로 이동합니다. 승인해 옮긴 프로젝트 캐시는 복원 대기함에 남아 있을 때 되돌릴 수 있습니다. |
 
-예를 들어 Codex 작업 폴더가 2 GiB 늘어도 그만큼 비울 수 있다는 뜻은 아닙니다. 따리는 이 수치를 정리 가능량에서 제외합니다. 지난달 두 번 이상 정리한 뒤 일주일 안에 원래 크기의 90% 이상으로 돌아온 프로젝트 캐시는 기본 선택에서 뺍니다.
+예를 들어 Codex 작업 폴더가 2 GiB 늘어도 그만큼 비울 수 있다는 뜻은 아닙니다. 따리는 증가량을 정리 가능량에서 제외합니다. 작업 폴더를 검토할 때만 연결한 저장소의 Git 상태를 집계합니다. 병합 기록만으로 작업이 끝났다고 판단하지 않습니다. 최근 30일 동안 두 번 이상 정리한 뒤 일주일 안에 원래 크기의 90% 이상으로 돌아온 프로젝트 캐시는 기본 선택에서 뺍니다.
 
 ## 실행방법
 
@@ -37,7 +38,7 @@ open dist/Dahri.app
 ## 개인 파일을 건드리지 않고 확인하기
 
 ```bash
-.venv/bin/python -m pytest tests/unit/test_clean_now.py tests/unit/test_steward_growth.py
+.venv/bin/python -m pytest tests/unit/test_{clean_now,app_caches,download_caches,tool_caches,storage_proposals,cache_followup,developer_activity,steward_growth}.py
 pnpm --dir packages/dahri-ui exec vitest run src/__tests__/home_storage.test.tsx
 ```
 
@@ -50,4 +51,4 @@ swift build --package-path packages/dahri-mac-helper -c release --product DahriH
 DAHRI_HELPER_BIN="$PWD/packages/dahri-mac-helper/.build/release/DahriHelperCLI" .venv/bin/python -m evals.cache_walkthrough
 ```
 
-[설계와 판단 기준](docs/plan/CLEAN_NOW.md) · [정리 범위 비교표](docs/reports/MOLE_CLEAN.md) · [용어](GLOSSARY.md) · [라이선스](THIRD_PARTY_NOTICES.md)
+[종합 계획](docs/plan/STORAGE_FLOW.md) · [정리 범위 비교표](docs/reports/MOLE_CLEAN_REVIEW.md) · [다운로드별 지원 조건](docs/reports/DOWNLOAD_CACHE_COVERAGE.md) · [통합 검증](docs/reports/storage-review/RESULTS.md) · [용어](GLOSSARY.md) · [라이선스](THIRD_PARTY_NOTICES.md)
