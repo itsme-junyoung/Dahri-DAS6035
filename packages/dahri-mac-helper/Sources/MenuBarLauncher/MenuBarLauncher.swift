@@ -542,9 +542,11 @@ private struct MenuBarPopoverView: View {
                         if panel == .insights {
                             insightsSection
                         } else {
-                            profileActions
-                            profileSelectionNote
-                            if store.isChatModelMissing { missingModelBanner }
+                            quickActions
+                            if store.health?.inference_deferred == true {
+                                Text("Mac이 바빠 AI 분석을 미룹니다. 검색과 검토는 계속할 수 있습니다.")
+                                    .font(.caption)
+                            }
                             inboxSection
                             latestVerifiedBatchSection
                         }
@@ -619,9 +621,16 @@ private struct MenuBarPopoverView: View {
         .padding(.bottom, 4)
     }
 
-    private var profileActions: some View {
+    private var quickActions: some View {
         HStack(spacing: 8) {
-            profilePickerControl
+            Button {
+                store.openModelSetup()
+            } label: {
+                Label(store.modelSetupLabel, systemImage: "cpu")
+                    .font(.system(size: 11.5, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .help("AI 모델 설정 열기")
             Spacer(minLength: 4)
             Button {
                 Task { await store.triggerScan() }
@@ -740,164 +749,6 @@ private struct MenuBarPopoverView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(DahriTheme.inkPrimary)
-    }
-
-    @ViewBuilder private var profileSelectionNote: some View {
-        if store.health?.inference_deferred == true {
-            Text("지금 Mac이 바빠서 AI 분석을 잠시 미뤄 둘게요. 검색과 검토는 계속할 수 있어요.")
-                .font(.caption)
-        }
-        if store.health?.selection_source == "environment" {
-            Text("환경변수 DAHRI_MODEL_PROFILE로 모델을 고정했어요.")
-                .font(.caption)
-        } else if let target = store.pendingProfileId {
-            let name = target == "auto" ? "자동 선택" : store.profiles.first { $0.id == target }?.chat_model ?? target
-            VStack(alignment: .leading, spacing: 6) {
-                Text("\(name) · 모델을 바꾸면 대화와 작성 중인 내용이 지워져요.")
-                    .font(.caption)
-                HStack {
-                    Button("취소") { store.pendingProfileId = nil }
-                    Button("변경 적용") { Task { await store.selectProfile(target) } }
-                }
-            }
-        }
-    }
-    private var profilePickerControl: some View {
-        Menu {
-            if store.profiles.isEmpty {
-                Text("연결되면 AI 모드를 불러와요")
-            } else {
-                ForEach(store.profiles) { profile in
-                    Button {
-                        store.pendingProfileId = profile.profile_id
-                    } label: {
-                        let installed = profile.backend_ready == true ? "설치 확인" : "설치 미확인"
-                        Text("\(profile.chat_model) · \(installed)")
-                        if profile.profile_id == store.health?.configured_profile {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                    .disabled(profile.profile_id == store.health?.configured_profile)
-                }
-                Divider()
-                Button {
-                    store.pendingProfileId = "auto"
-                } label: {
-                    Text("자동 선택 · \(store.health?.recommended_model ?? "추천 모델")")
-                    if store.health?.selection_source == "auto" { Image(systemName: "checkmark") }
-                }
-                .disabled(store.health?.selection_source == "auto" && store.activeModelName == store.health?.recommended_model)
-                if let reason = store.health?.recommendation_reason { Text(reason) }
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "cpu")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(DahriTheme.inkSecondary)
-                Text(currentProfileDisplayText)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(DahriTheme.inkPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if store.isSwitchingProfile {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .scaleEffect(0.7)
-                } else {
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(DahriTheme.inkMuted)
-                }
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 28)
-            .frame(maxWidth: 218, alignment: .leading)
-            .background(DahriTheme.panel, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(DahriTheme.borderHairline, lineWidth: 1)
-            )
-        }
-        .menuStyle(.borderlessButton)
-        .disabled(!store.daemonReachable || store.profiles.isEmpty || store.isSwitchingProfile
-            || store.health?.selection_source == "environment")
-    }
-
-    private var currentProfileDisplayText: String {
-        if !store.daemonReachable {
-            return "AI 연결 대기"
-        }
-        if store.activeProfileId.isEmpty {
-            return "AI 불러오는 중"
-        }
-        return store.activeModelName.isEmpty ? store.activeProfileId : store.activeModelName
-    }
-
-    // MARK: Missing Model Amber Status Banner
-
-    private var missingModelBanner: some View {
-        let reachable = store.isActiveEngineReachable
-        let title = reachable ? "파일 분석 모델 설치 확인" : "파일 분석 모델 연결 확인"
-        let missingSummary = store.missingModels.isEmpty
-            ? store.activeModelName
-            : store.missingModels.joined(separator: ", ")
-        let detail: String = {
-            if reachable {
-                if !missingSummary.isEmpty {
-                    return "\(missingSummary) 모델을 설치 목록에서 찾지 못했어요."
-                }
-                return "선택한 AI 모델을 설치 목록에서 찾지 못했어요."
-            }
-            return "로컬 AI 엔진의 실행 상태와 주소를 확인해 주세요."
-        }()
-
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .top, spacing: 7) {
-                Image(systemName: reachable ? "arrow.down.circle.fill" : "exclamationmark.triangle.fill")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(DahriTheme.pending)
-                    .padding(.top, 1)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(DahriTheme.inkPrimary)
-                    Text(detail)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(DahriTheme.inkSecondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 0)
-            }
-
-            HStack {
-                Spacer(minLength: 0)
-                Button {
-                    store.onOpenControlCenter?("/?setup=models")
-                } label: {
-                    Text("파일 분석 설정 ↗")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(DahriTheme.pending)
-                        .padding(.horizontal, 9)
-                        .frame(height: 28)
-                        .background(DahriTheme.panel, in: RoundedRectangle(cornerRadius: 5))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .strokeBorder(DahriTheme.pendingBorder, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(DahriTheme.pendingTint, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(DahriTheme.pendingBorder, lineWidth: 1)
-        )
     }
 
     // MARK: Inline Feedback Banner

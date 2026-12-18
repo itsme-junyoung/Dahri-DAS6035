@@ -5,12 +5,7 @@ import Synchronization
 final class FakeDaemonClient: DahriDaemonClient, @unchecked Sendable {
     struct State: Sendable {
         var session: DaemonSession? = DaemonSession(host: "127.0.0.1", port: 47821, token: "fake-token")
-        var healthResult: Result<HealthDTO, LoopbackError> = .success(HealthDTO(status: "ok", active_profile: "default", active_model: "qwen3:8b"))
-        var profilesResult: Result<ProfilesResponseDTO, LoopbackError> = .success(
-            ProfilesResponseDTO(active_profile: "default", profiles: [
-                ProfileItemDTO(profile_id: "default", backend: "ollama_local", chat_model: "qwen3:8b", backend_ready: true, reachable: true),
-            ])
-        )
+        var healthResult: Result<HealthDTO, LoopbackError> = .success(HealthDTO(status: "ok", active_profile: "default", active_model: "qwen3.5:4b"))
         var inboxResult: Result<[InboxItemDTO], LoopbackError> = .success([])
         var timelineResult: Result<MenuTimelineDTO, LoopbackError> = .failure(.decodeFailed)
         var ledgerResult: Result<[LedgerBatchDTO], LoopbackError> = .success([])
@@ -20,12 +15,6 @@ final class FakeDaemonClient: DahriDaemonClient, @unchecked Sendable {
         var insightsResult: Result<[StewardInsightDTO], LoopbackError> = .success([])
         var reviewKeysResult: Result<[String], LoopbackError> = .success([])
         var scanResult: Result<ScanResponseDTO, LoopbackError> = .success(ScanResponseDTO(status: "OK", queued_count: 0))
-        var selectProfileResult: Result<ProfileSelectResponse, LoopbackError> = .success(
-            ProfileSelectResponse(
-                active_profile: "default",
-                active_spec: ProfileItemDTO(profile_id: "default", chat_model: "qwen3:8b")
-            )
-        )
         var approveResult: Result<ApprovalReceiptDTO, LoopbackError>?
         var undoResult: Result<BatchUndoResultDTO, LoopbackError> = .success(
             BatchUndoResultDTO(batch_id: "b1", status: "ROLLED_BACK", restored_count: 1)
@@ -80,14 +69,6 @@ final class FakeDaemonClient: DahriDaemonClient, @unchecked Sendable {
 
     func setDebugLevel(_ level: String) async -> Bool {
         true
-    }
-
-    func fetchProfiles() async throws -> ProfilesResponseDTO {
-        try state.withLock { $0.profilesResult }.get()
-    }
-
-    func selectProfile(_ profileId: String) async throws -> ProfileSelectResponse {
-        try state.withLock { $0.selectProfileResult }.get()
     }
 
     func fetchInbox() async throws -> [InboxItemDTO] {

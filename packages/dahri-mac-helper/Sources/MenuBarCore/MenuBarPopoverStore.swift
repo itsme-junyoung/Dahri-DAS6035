@@ -56,8 +56,6 @@ public final class MenuBarPopoverStore {
     public var isRefreshing: Bool = false
     public var isReconnecting: Bool = false
     public var isScanning: Bool = false { didSet { notifyMascotIfChanged() } }
-    public var isSwitchingProfile: Bool = false
-    public var pendingProfileId: String?
     public var windowOrganizing = false { didSet { notifyMascotIfChanged() } }
     public var isOrganizing: Bool { windowOrganizing || approvingPlanId != nil }
     public var approvingPlanId: String? = nil { didSet { notifyMascotIfChanged() } }
@@ -65,7 +63,6 @@ public final class MenuBarPopoverStore {
     public var isUndoing: Bool = false { didSet { notifyMascotIfChanged() } }
 
     public var health: HealthDTO? = nil
-    public var profiles: [ProfileItemDTO] = []
     public var activeProfileId: String = ""
     public var activeModelName: String = ""
     public var isChatModelMissing: Bool = false
@@ -183,20 +180,13 @@ public final class MenuBarPopoverStore {
         ledgerBatches.first(where: \.isUndoable)
     }
 
-    public var activeProfileItem: ProfileItemDTO? {
-        profiles.first(where: { $0.profile_id == activeProfileId })
+    public var modelSetupLabel: String {
+        if !missingModels.isEmpty { return "Qwen3.5 4B · 다운로드 필요" }
+        return isChatModelMissing ? "Qwen3.5 4B · 사용 안 함" : "Qwen3.5 4B · 사용 중"
     }
 
-    public func isEngineReachable(forBackend backend: String?, profileId: String) -> Bool {
-        let resolvedBackend = backend ?? (profileId == "workstation-qwen38-q4" ? "openai_compat_local" : "ollama_local")
-        if resolvedBackend == "openai_compat_local" {
-            return health?.omlx_ok == true
-        }
-        return health?.ollama_ok == true
-    }
-
-    public var isActiveEngineReachable: Bool {
-        activeProfileItem?.reachable ?? isEngineReachable(forBackend: activeProfileItem?.backend, profileId: activeProfileId)
+    public func openModelSetup() {
+        onOpenControlCenter?("/?setup=models")
     }
 
     public func toggleDebugLogging() {
@@ -209,7 +199,6 @@ public final class MenuBarPopoverStore {
     }
 
     public func resetTransientConfirmations() {
-        pendingProfileId = nil
         confirmingUndoBatchId = nil
     }
 
@@ -250,13 +239,13 @@ public final class MenuBarPopoverStore {
             health = healthResp
             activeProfileId = healthResp.active_profile
             activeModelName = healthResp.active_model ?? ""
-            quick.session.observeProfile("\(activeProfileId)|\(activeModelName)")
             if let chatReady = healthResp.chat_model_ready {
                 isChatModelMissing = !chatReady
             } else {
                 isChatModelMissing = (healthResp.status == "degraded")
             }
             missingModels = healthResp.missing_models ?? []
+            quick.session.observeProfile("\(activeProfileId)|\(activeModelName)|\(!isChatModelMissing)")
             if let serverLevel = healthResp.debug_level {
                 let serverEnabled = serverLevel.uppercased() == "DEBUG"
                 if debugLoggingEnabled != serverEnabled {
@@ -299,9 +288,6 @@ public final class MenuBarPopoverStore {
             return
         }
 
-        async let profilesResult: Result<ProfilesResponseDTO, LoopbackError> = Self.capture {
-            try await client.fetchProfiles()
-        }
         async let inboxResult: Result<[InboxItemDTO], LoopbackError> = Self.capture {
             try await client.fetchInbox()
         }
@@ -314,8 +300,8 @@ public final class MenuBarPopoverStore {
         async let maintenance = try? client.fetchCachedMaintenanceStatus()
         async let quarantine = try? client.fetchQuarantineStatus()
         async let insights: Void = quick.refresh()
-        let (pRes, iRes, lRes, freshTimeline, _, freshMaintenance, freshQuarantine, _) = await (
-            profilesResult, inboxResult, ledgerResult, timeline, status, maintenance, quarantine, insights
+        let (iRes, lRes, freshTimeline, _, freshMaintenance, freshQuarantine, _) = await (
+            inboxResult, ledgerResult, timeline, status, maintenance, quarantine, insights
         )
         guard gen == refreshGeneration else { return }
 
@@ -323,17 +309,6 @@ public final class MenuBarPopoverStore {
         quarantineStatus = freshQuarantine
 
         var firstError: LoopbackError? = nil
-
-        switch pRes {
-        case let .success(prof):
-            profiles = prof.profiles
-            activeProfileId = prof.active_profile
-            if let spec = prof.active_spec {
-                activeModelName = spec.chat_model
-            }
-        case let .failure(err):
-            firstError = firstError ?? err
-        }
 
         switch iRes {
         case let .success(items):
@@ -419,38 +394,6 @@ public final class MenuBarPopoverStore {
         }
 
         isScanning = false
-    }
-
-    public func selectProfile(_ profileId: String) async {
-        guard !isSwitchingProfile, health?.selection_source != "environment" else { return }
-        pendingProfileId = nil
-        guard client.resolveSession() != nil else {
-            daemonReachable = false
-            return
-        }
-        isSwitchingProfile = true
-        feedback = nil
-
-        do {
-            let res = try await client.selectProfile(profileId)
-            activeProfileId = res.active_spec.profile_id
-            activeModelName = res.active_spec.chat_model
-            quick.session.observeProfile("\(activeProfileId)|\(activeModelName)")
-            await refreshAll()
-            feedback = InlineFeedback(
-                tone: .safe,
-                title: "AI 설정을 저장했어요",
-                detail: res.active_spec.chat_model,
-                actionLabel: nil,
-                actionNextPath: nil
-            )
-        } catch let err as LoopbackError {
-            feedback = KoreanErrorEmpathy.format(err)
-        } catch {
-            feedback = KoreanErrorEmpathy.format(.unreachable(error.localizedDescription))
-        }
-
-        isSwitchingProfile = false
     }
 
     public func approveInboxItem(_ item: InboxItemDTO) async {

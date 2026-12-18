@@ -52,13 +52,6 @@ struct MenuBarPopoverStoreTests {
         let client = FakeDaemonClient { st in
             st.healthDelay = .milliseconds(120)
             st.healthResult = .success(HealthDTO(status: "ok", active_profile: "stale-profile", active_model: "stale-model"))
-            st.profilesResult = .success(
-                ProfilesResponseDTO(
-                    active_profile: "stale-profile",
-                    active_spec: ProfileItemDTO(profile_id: "stale-profile", chat_model: "stale-model"),
-                    profiles: [ProfileItemDTO(profile_id: "stale-profile", chat_model: "stale-model")]
-                )
-            )
             st.inboxResult = .success([makeInboxItem(planId: "stale-plan")])
         }
         let store = makeStore(client: client)
@@ -69,13 +62,6 @@ struct MenuBarPopoverStoreTests {
         client.update { st in
             st.healthDelay = nil
             st.healthResult = .success(HealthDTO(status: "ok", active_profile: "fresh-profile", active_model: "fresh-model"))
-            st.profilesResult = .success(
-                ProfilesResponseDTO(
-                    active_profile: "fresh-profile",
-                    active_spec: ProfileItemDTO(profile_id: "fresh-profile", chat_model: "fresh-model"),
-                    profiles: [ProfileItemDTO(profile_id: "fresh-profile", chat_model: "fresh-model")]
-                )
-            )
             st.inboxResult = .success([makeInboxItem(planId: "fresh-plan")])
         }
         let second = Task { await store.refreshAll() }
@@ -169,13 +155,33 @@ struct MenuBarPopoverStoreTests {
         #expect(!store.inboxUnavailable && store.ledgerUnavailable)
     }
 
-    @Test func scanProfileAndMismatchedUndoDoNotSignalCompletion() async {
+    @Test func modelSetupShowsDownloadActivationAndEnabledStates() async {
+        let client = FakeDaemonClient()
+        let store = makeStore(client: client)
+        var path: String?
+        store.onOpenControlCenter = { path = $0 }
+        client.update { $0.healthResult = .success(HealthDTO(
+            status: "degraded", chat_model_ready: false, missing_models: ["qwen3.5:4b"]
+        )) }
+        await store.refreshAll()
+        #expect(store.modelSetupLabel == "Qwen3.5 4B · 다운로드 필요")
+        store.openModelSetup()
+        #expect(path == "/?setup=models")
+        client.update { $0.healthResult = .success(HealthDTO(status: "degraded", chat_model_ready: false)) }
+        await store.refreshAll()
+        #expect(store.modelSetupLabel == "Qwen3.5 4B · 사용 안 함")
+        client.update { $0.healthResult = .success(HealthDTO(chat_model_ready: true)) }
+        await store.refreshAll()
+        #expect(store.modelSetupLabel == "Qwen3.5 4B · 사용 중")
+    }
+
+    @Test func scanAndMismatchedUndoDoNotSignalCompletion() async {
         let client = FakeDaemonClient()
         let store = makeStore(client: client)
         var completions = 0
         store.onActionCompleted = { completions += 1 }
         await store.triggerScan()
-        await store.selectProfile("default")
+        store.openModelSetup()
         let batch = LedgerBatchDTO(batch_id: "different", status: "VERIFIED", can_undo: true)
         store.ledgerBatches = [batch]
         store.confirmingUndoBatchId = batch.batch_id
