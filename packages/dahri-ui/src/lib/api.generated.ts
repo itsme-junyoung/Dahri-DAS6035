@@ -469,6 +469,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maintenance/clean-now/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Clean Now */
+        get: operations["preview_clean_now_api_v1_maintenance_clean_now_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance/clean-now/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Clean Now */
+        post: operations["run_clean_now_api_v1_maintenance_clean_now_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/maintenance/clean/plan": {
         parameters: {
             query?: never;
@@ -1453,6 +1487,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/steward/growth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Growth */
+        get: operations["get_growth_api_v1_steward_growth_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversation/provider": {
         parameters: {
             query?: never;
@@ -2354,6 +2405,40 @@ export interface components {
             /** Display Label Ko */
             display_label_ko?: string | null;
         };
+        /** CleanNowGroup */
+        CleanNowGroup: {
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+            /** Bytes */
+            bytes: number;
+        };
+        /** CleanNowPreview */
+        CleanNowPreview: {
+            /** Token */
+            token: string | null;
+            /** Groups */
+            groups: components["schemas"]["CleanNowGroup"][];
+            /** Partial */
+            partial: boolean;
+        };
+        /** CleanNowResult */
+        CleanNowResult: {
+            /** Deleted Count */
+            deleted_count: number;
+            /** Deleted Bytes */
+            deleted_bytes: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /** Free Delta Bytes */
+            free_delta_bytes: number | null;
+        };
+        /** CleanNowRun */
+        CleanNowRun: {
+            /** Token */
+            token: string;
+        };
         /** CleanPlanRequest */
         CleanPlanRequest: {
             /** Include Regret Tiers */
@@ -2945,6 +3030,28 @@ export interface components {
             /** Sample Seeded */
             sample_seeded: boolean;
         };
+        /** GrowthItem */
+        GrowthItem: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Previous At */
+            previous_at: string;
+            /** Measured At */
+            measured_at: string;
+            /** Current Bytes */
+            current_bytes: number;
+            /** Delta Bytes */
+            delta_bytes: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "worktrees" | "storage";
+            /** Advice */
+            advice: string;
+        };
         /**
          * GrowthSource
          * @description A folder that grew during the same interval as the volume. No paths or item IDs.
@@ -2954,6 +3061,11 @@ export interface components {
             label_ko: string;
             /** Delta Bytes */
             delta_bytes: number;
+        };
+        /** GrowthSuggestions */
+        GrowthSuggestions: {
+            /** Items */
+            items: components["schemas"]["GrowthItem"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -6581,6 +6693,59 @@ export interface operations {
             };
         };
     };
+    preview_clean_now_api_v1_maintenance_clean_now_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanNowPreview"];
+                };
+            };
+        };
+    };
+    run_clean_now_api_v1_maintenance_clean_now_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanNowRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanNowResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     plan_clean_api_v1_maintenance_clean_plan_post: {
         parameters: {
             query?: never;
@@ -8374,6 +8539,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_growth_api_v1_steward_growth_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthSuggestions"];
                 };
             };
         };

@@ -16,6 +16,8 @@ import type {
   CareItem,
   CareRule,
   ChatStatus,
+  CleanNowPreview,
+  CleanNowResult,
   CleanPlanRequest,
   CleanPlanResponse,
   CleanupRecipeId,
@@ -35,6 +37,7 @@ import type {
   FileRevealResponse,
   GovernancePatchRequest,
   GovernanceResponse,
+  GrowthSuggestions,
   HealthResponse,
   HistoricalOrphanScanResponse,
   IdeWorkspacePlanRequest,
@@ -1224,6 +1227,21 @@ export function getMaintenanceStatus(
     `/api/v1/maintenance/status${qs}`,
     withSignal(opts),
   );
+}
+
+export function getGrowthSuggestions(signal: AbortSignal) {
+  return apiRequest<GrowthSuggestions>("/api/v1/steward/growth", { cache: "no-store", signal });
+}
+
+export function previewCleanNow(signal: AbortSignal) {
+  return apiRequest<CleanNowPreview>("/api/v1/maintenance/clean-now/preview", { cache: "no-store", signal });
+}
+
+export function runCleanNow(token: string) {
+  return cleanupRequest<CleanNowResult>("/api/v1/maintenance/clean-now/run", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
 }
 
 export function planClean(req: Partial<CleanPlanRequest> = {}): Promise<CleanPlanResponse> {

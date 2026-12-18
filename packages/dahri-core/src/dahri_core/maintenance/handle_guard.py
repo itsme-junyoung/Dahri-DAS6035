@@ -100,7 +100,7 @@ class ActiveHandleGuard:
             code, stdout, timed_out = self._invoke_runner(
                 ["/usr/sbin/lsof", "-nP", "-a", "-u", str(uid), "-F", "pn"],
                 timeout_s=5.0,
-                max_output_bytes=4 * 1024 * 1024,
+                max_output_bytes=16 * 1024 * 1024,
             )
             if timed_out or code not in (0, 1):  # lsof exits 1 when no files matched
                 state = "unknown"

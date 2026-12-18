@@ -92,7 +92,7 @@ export function HomeGlance({ state, count, sampleCount, onPrimary, onNews, onCha
   const quiet = state === "quiet" && noPendingRequests && !stewardStatusError;
   return <div className="home-glance">
     <h1>{review ? <><span>{proposals}</span>을 검토해 주세요</> : news ? news + "이 있어요" :
-      quiet ? "검토할 정리 제안이 없어요" : "무엇을 도와드릴까요?"}</h1>
+      quiet ? "검토할 파일이 없습니다" : "무엇을 도와드릴까요?"}</h1>
     <p role="status">{storageCheck(stewardStatus, stewardStatusError)}</p>
     <div className="home-links">
       {review && <button className="talk-primary" onClick={onPrimary}>제안 살펴보기</button>}

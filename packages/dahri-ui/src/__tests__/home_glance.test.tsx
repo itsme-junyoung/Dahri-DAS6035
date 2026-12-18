@@ -57,7 +57,7 @@ it("discards the last attempt and unread count if a subsequent status lookup fai
 
 it("only states there are no proposals after the relevant reads have succeeded", async () => {
   const view = home({});
-  expect(await view.findByRole("heading", { name: "검토할 정리 제안이 없어요" })).toBeVisible();
+  expect(await view.findByRole("heading", { name: "검토할 파일이 없습니다" })).toBeVisible();
   expect(view.getByRole("button", { name: "알림 보기" })).toBeEnabled();
 });
 
