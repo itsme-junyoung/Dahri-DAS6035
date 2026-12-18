@@ -446,7 +446,7 @@ export function GovernanceScopePanel({
                   정리할 폴더
                 </h3>
                 <p className="text-[13px]" style={{ color: "var(--ink-secondary)" }}>
-                  다리가 새 파일을 찾아 정리를 추천하는 폴더예요. 시스템 폴더와 개발
+                  따리가 새 파일을 찾아 정리를 추천하는 폴더예요. 시스템 폴더와 개발
                   프로젝트(.git)는 자동으로 보호해요.
                 </p>
               </div>
@@ -1083,7 +1083,7 @@ export function GovernanceScopePanel({
 
         <div className="p-4 space-y-4">
           <p className="text-[13px]" style={{ color: "var(--ink-secondary)" }}>
-            아래 폴더와 파일은 다리가 읽거나 옮기지 않고 항상 보호해요.
+            아래 폴더와 파일은 따리가 읽거나 옮기지 않고 항상 보호해요.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

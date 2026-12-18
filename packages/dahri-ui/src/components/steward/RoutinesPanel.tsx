@@ -46,7 +46,7 @@ export function RoutinesPanel({ refreshSeq, onOpenRecipePreview, onNotify }: Pro
     <h2 className="font-semibold mb-2">정리 루틴</h2>
     {error && <p role="alert" className="text-[var(--blocked)]">{error}</p>}
     {!error && !routines.length && <p className="steward-secondary text-[13px]">
-      {loaded ? "반복되는 변화가 보이면 다리가 정리 알림을 제안해요." : "정리 루틴을 불러오고 있어요…"}
+      {loaded ? "반복되는 변화가 보이면 따리가 정리 알림을 제안해요." : "정리 루틴을 불러오고 있어요…"}
     </p>}
     <ul>{routines.map((routine) => {
       const recipeId = routine.recipe_id;

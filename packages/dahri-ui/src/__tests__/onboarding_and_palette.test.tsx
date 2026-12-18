@@ -135,7 +135,7 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
 
     const card = screen.getByTestId("first-run-onboarding");
     expect(card).toBeInTheDocument();
-    expect(card).toHaveTextContent("다리 시작하기");
+    expect(card).toHaveTextContent("따리 시작하기");
     expect(card).toHaveTextContent("내 파일은 건드리지 않고 먼저 써볼 수 있어요.");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByTestId("onboarding-step-1")).toBeInTheDocument();
@@ -635,10 +635,10 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
     await user.click(revealBtn);
     await waitFor(() => {
       expect(screen.getByTestId("palette-status-note")).toHaveTextContent(
-        "보호하는 폴더나 파일은 다리가 건드리지 않아요",
+        "보호하는 폴더나 파일은 따리가 건드리지 않아요",
       );
       expect(onNotify).toHaveBeenCalledWith(
-        expect.stringContaining("보호하는 폴더나 파일은 다리가 건드리지 않아요"),
+        expect.stringContaining("보호하는 폴더나 파일은 따리가 건드리지 않아요"),
         "blocked",
       );
     });

@@ -204,10 +204,10 @@ struct DahriHelperTests {
 
         let full = AppleChatPromptBuilder.fullPrompt(
             message: "왜?",
-            history: ["사용자 안녕", "다리 안녕하세요"],
+            history: ["사용자 안녕", "따리 안녕하세요"],
             proposalContext: nil
         )
-        #expect(full == "이전 대화\n사용자 안녕\n다리 안녕하세요\n현재 질문\n왜?")
+        #expect(full == "이전 대화\n사용자 안녕\n따리 안녕하세요\n현재 질문\n왜?")
     }
 
     @Test func apfsProbeSnapshotAgeAndBoundedTraversal() throws {

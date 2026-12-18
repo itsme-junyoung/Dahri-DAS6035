@@ -753,7 +753,7 @@ class RecipeExecutor:
             policy=self._policy,
             extra_allowed_quarantine_roots=STEWARD_QUARANTINE_CACHE_ROOTS,
             preview_anchors=[anchor],
-            reason_note="다리 정리 명령: 복원 대기함으로 옮기기",
+            reason_note="따리 정리 명령: 복원 대기함으로 옮기기",
         )
         if built.verdict.decision == "DENY":
             reason = next(
@@ -1272,7 +1272,7 @@ class RecipeExecutor:
             policy=self._policy,
             extra_allowed_quarantine_roots=STEWARD_QUARANTINE_CACHE_ROOTS,
             preview_anchors=validated.preview_anchors,
-            reason_note="다리 정리 명령: 복원 대기함으로 옮기기",
+            reason_note="따리 정리 명령: 복원 대기함으로 옮기기",
         )
         try:
             batch_id = self._ledger.stage_batch(

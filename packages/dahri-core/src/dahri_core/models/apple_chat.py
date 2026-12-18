@@ -125,7 +125,7 @@ class AppleChat:
             question, answer = history[end - 2 : end]
             if question["role"] != "user" or answer["role"] != "assistant":
                 break
-            pair = ["사용자 " + question["text"], "다리 " + answer["text"]]
+            pair = ["사용자 " + question["text"], "따리 " + answer["text"]]
             if sum(map(len, pair + past)) > 1200:
                 break
             past[:0] = pair

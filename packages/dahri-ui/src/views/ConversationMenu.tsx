@@ -44,7 +44,7 @@ export function ConversationMenu({ session, care, onClose }: Props) {
         >
           <MessageCircle />
           <span>
-            다리와 나눈 이야기
+            따리와 나눈 이야기
             <small>대화와 날짜별 정리 기록</small>
           </span>
         </button>

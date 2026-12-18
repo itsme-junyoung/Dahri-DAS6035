@@ -11,6 +11,6 @@ public struct StatusBarPresentation: Equatable, Sendable {
         let title = count.map { $0 == 0 ? "" : $0 > 99 ? "99+" : String($0) } ?? ""
         let alerts = count.map { "읽지 않은 알림 \($0)건" } ?? "알림 수 확인 불가"
         let proposals = inboxCount > 0 ? " · 정리 제안 \(inboxCount)건" : ""
-        return .init(title: title, toolTip: "다리 · \(alerts)\(proposals)", alertLabel: alerts)
+        return .init(title: title, toolTip: "따리 · \(alerts)\(proposals)", alertLabel: alerts)
     }
 }

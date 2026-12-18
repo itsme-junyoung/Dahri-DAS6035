@@ -187,7 +187,7 @@ function parseApiError(status: number, body: unknown): ApiError {
     message: "잠시 오류가 생겨 요청을 마치지 못했어요.",
     param: null,
     retryable: status >= 500,
-    fix_hint: "다리가 실행 중인지 확인하고 화면을 새로고침해 주세요.",
+    fix_hint: "따리가 실행 중인지 확인하고 화면을 새로고침해 주세요.",
     doc_url: "docs/TROUBLESHOOTING.md",
     details: { http_status: status },
   };

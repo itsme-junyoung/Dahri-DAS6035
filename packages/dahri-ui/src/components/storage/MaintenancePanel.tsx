@@ -724,7 +724,7 @@ export function MaintenancePanel({
               </h3>
             </div>
             <p className="text-[12px]" style={{ color: "var(--ink-secondary)" }}>
-              관리자 비밀번호 없이 다리가 바로 확인하고 정리할 수 있는 항목이에요.
+              관리자 비밀번호 없이 따리가 바로 확인하고 정리할 수 있는 항목이에요.
             </p>
           </div>
 
@@ -874,7 +874,7 @@ export function MaintenancePanel({
               </h3>
             </div>
             <p className="text-[12px]" style={{ color: "var(--ink-secondary)" }}>
-              관리자 권한이 필요해 다리가 대신 실행하지 않아요. 명령어를 복사해 터미널에서 직접 실행해 주세요.
+              관리자 권한이 필요해 따리가 대신 실행하지 않아요. 명령어를 복사해 터미널에서 직접 실행해 주세요.
             </p>
           </div>
         </div>

@@ -1726,7 +1726,7 @@ class StewardService:
         """Manual forced sweep; `409 E_STEWARD_BUSY` while another sweep is running."""
         if self._sweep_lock.locked():
             raise BatchAlreadyCommittingError(
-                "다리가 이미 저장 공간을 점검하고 있어요. 잠시 뒤 다시 시도해 주세요.",
+                "따리가 이미 저장 공간을 점검하고 있어요. 잠시 뒤 다시 시도해 주세요.",
                 details={"subcode": SUBCODE_STEWARD_BUSY},
             )
         async with self._sweep_lock:

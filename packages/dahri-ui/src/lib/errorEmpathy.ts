@@ -83,7 +83,7 @@ const SUBCODE_MAP: Record<string, Omit<FriendlyErrorKo, "code" | "subcode">> = {
     safetyNote: "최근에 바꾼 내용이 사라지지 않도록 그대로 두었어요.",
   },
   E_SACRED_FENCE: {
-    title: "보호하는 폴더나 파일은 다리가 건드리지 않아요",
+    title: "보호하는 폴더나 파일은 따리가 건드리지 않아요",
     cause: "시스템 폴더, 개발 프로젝트(.git), 비밀번호 파일은 자동으로 보호해요.",
     actionHint: "스크린샷이나 문서가 모이는 개인 폴더를 골라 주세요.",
     safetyNote: "보호하는 폴더와 파일은 전혀 건드리지 않았어요.",
@@ -144,7 +144,7 @@ const SUBCODE_MAP: Record<string, Omit<FriendlyErrorKo, "code" | "subcode">> = {
   },
   E_RECIPE_NOT_ALLOWLISTED: {
     title: "허용되지 않은 정리 명령이라 실행을 막았어요",
-    cause: "다리는 사전에 검증된 안전 정리 명령만 실행해요.",
+    cause: "따리는 사전에 검증된 안전 정리 명령만 실행해요.",
     actionHint: "화면을 새로고침한 뒤 제공되는 정리 버튼을 사용해 주세요.",
     safetyNote: DEFAULT_SAFETY_NOTE,
   },
@@ -179,8 +179,8 @@ const SUBCODE_MAP: Record<string, Omit<FriendlyErrorKo, "code" | "subcode">> = {
     safetyNote: "공유 데이터와 남아 있는 앱 설정은 그대로 두었어요.",
   },
   E_SUDO_HANDOFF_ONLY: {
-    title: "관리자 권한이 필요한 작업이라 다리가 대신 실행하지 않아요",
-    cause: "안전을 위해 다리는 비밀번호 입력이나 관리자 권한 요청을 직접 실행하지 않아요.",
+    title: "관리자 권한이 필요한 작업이라 따리가 대신 실행하지 않아요",
+    cause: "안전을 위해 따리는 비밀번호 입력이나 관리자 권한 요청을 직접 실행하지 않아요.",
     actionHint: "안내된 명령어를 복사해 터미널에서 직접 실행해 주세요.",
     safetyNote: DEFAULT_SAFETY_NOTE,
   },
@@ -226,7 +226,7 @@ const CODE_MAP: Record<ApiErrorCode, Omit<FriendlyErrorKo, "code" | "subcode">> 
   E_UNAUTHORIZED: {
     title: "앱 연결이 끊겼어요",
     cause: "보안을 위해 일정 시간이 지나 연결이 자동으로 끊겼어요.",
-    actionHint: "메뉴 막대에서 다리를 다시 열어 주세요.",
+    actionHint: "메뉴 막대에서 따리를 다시 열어 주세요.",
     safetyNote: DEFAULT_SAFETY_NOTE,
   },
   E_CSRF_OR_ORIGIN_FORBIDDEN: {
@@ -268,7 +268,7 @@ const CODE_MAP: Record<ApiErrorCode, Omit<FriendlyErrorKo, "code" | "subcode">> 
   E_MACOS_TCC_DENIED: {
     title: "macOS 폴더 접근 권한이 필요해요",
     cause: "이 폴더를 읽거나 정리하려면 macOS 허용이 필요해요.",
-    actionHint: "시스템 설정 > 개인정보 보호 및 보안에서 다리를 허용해 주세요.",
+    actionHint: "시스템 설정 > 개인정보 보호 및 보안에서 따리를 허용해 주세요.",
     safetyNote: DEFAULT_SAFETY_NOTE,
   },
   E_LOCAL_INFERENCE_UNAVAILABLE: {

@@ -136,7 +136,7 @@ class OptionalChat:
                         except httpx.HTTPError:
                             pass
                         await asyncio.sleep(0.12)
-                raise LocalInferenceUnavailableError("다리의 대화 엔진을 시작하지 못했어요.")
+                raise LocalInferenceUnavailableError("따리의 대화 엔진을 시작하지 못했어요.")
             except BaseException:
                 await self.close()
                 raise

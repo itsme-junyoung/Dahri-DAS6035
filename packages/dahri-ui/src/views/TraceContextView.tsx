@@ -601,7 +601,7 @@ export function TraceContextView({
               작동 기록
             </h1>
             <p className="text-[13px]" style={{ color: "var(--ink-secondary)" }}>
-              다리가 파일을 읽고 정리한 과정을 확인해요.
+              따리가 파일을 읽고 정리한 과정을 확인해요.
             </p>
           </div>
           <div className="text-[12px] font-mono-tabular" style={{ color: "var(--ink-muted)" }}>

@@ -58,7 +58,7 @@ async function homeButton(name: string) {
   return within(await screen.findByTestId("personal-home")).findByRole("button", { name });
 }
 
-describe("다리 홈", () => {
+describe("따리 홈", () => {
   beforeEach(() => {
     window.history.replaceState({}, "", "/");
   });
@@ -74,7 +74,7 @@ describe("다리 홈", () => {
       scan: { plan_id: "direct", queued_count: 1 },
     });
     render(<App enableSse={false} />);
-    const input = await screen.findByRole("textbox", { name: "다리에게 부탁하기" });
+    const input = await screen.findByRole("textbox", { name: "따리에게 부탁하기" });
     await user.type(input, "파일 직접 정리해 줘{Enter}");
     const folder = await screen.findByLabelText("정리할 폴더");
     await user.selectOptions(folder, "/photos");
@@ -259,7 +259,7 @@ describe("다리 홈", () => {
   it("keeps trailing conditions visible instead of sending a truncated request", async () => {
     const { fetchMock } = serve();
     render(<App enableSse={false} />);
-    const input = await screen.findByRole("textbox", { name: "다리에게 부탁하기" });
+    const input = await screen.findByRole("textbox", { name: "따리에게 부탁하기" });
     const request = "가".repeat(2000) + " 파일 이름은 바꾸지 마";
     fireEvent.change(input, { target: { value: request } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -341,7 +341,7 @@ describe("다리 홈", () => {
     render(<App enableSse={false} />);
     const check = await homeButton("대화 응답 확인");
     expect(screen.getByText(/대화 모델이 설치되어 있어요/)).toBeVisible();
-    const input = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const input = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await user.type(input, "수업 자료 찾아 줘");
     const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")
       .map(([url, init]) => [url, JSON.parse(String(init?.body))]);
@@ -473,7 +473,7 @@ describe("다리 홈", () => {
     expect(requests.getByText(/2.0 GB/)).toBeVisible();
     expect(requests.getByText("정리할 스크린샷 보여 줘")).toBeVisible();
     expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" || String(url).includes("?id="))).toBe(false);
-    const draft = () => screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const draft = () => screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await user.type(draft(), "초안");
     await user.click(requests.getAllByRole("button")[0]);
     expect(await screen.findByText(/최신 자료를/)).toBeVisible();
@@ -502,7 +502,7 @@ describe("다리 홈", () => {
     });
     const user = userEvent.setup();
     render(<App enableSse={false} />);
-    await user.type(await screen.findByRole("textbox", { name: "다리에게 부탁하기" }), "쓰던 말");
+    await user.type(await screen.findByRole("textbox", { name: "따리에게 부탁하기" }), "쓰던 말");
     await user.click(screen.getByTestId("nav-insights"));
     await user.click(await screen.findByRole("tab", { name: "보류 중" }));
     await user.click(await screen.findByRole("button", { name: "스크린샷 보기" }));
@@ -511,7 +511,7 @@ describe("다리 홈", () => {
     expect(panel.getByRole("button", { name: "자료.png Finder에서 보기" })).toBeEnabled();
     expect(panel.queryByRole("img")).toBeNull();
     await user.click(panel.getByRole("button", { name: "상세 닫기" }));
-    expect(screen.getByRole("textbox", { name: "다리에게 부탁하기" })).toHaveValue("쓰던 말");
+    expect(screen.getByRole("textbox", { name: "따리에게 부탁하기" })).toHaveValue("쓰던 말");
     expect(fetchMock.mock.calls.some(([url, init]) =>
       init?.method === "POST" && !(String(url).endsWith("/conversation/prepare") && !init?.body))).toBe(false);
   });
@@ -536,7 +536,7 @@ describe("다리 홈", () => {
     await user.click(await homeButton("정리할 스크린샷 보여 줘"));
     await user.click(await homeButton("b.png 선택"));
     await waitFor(() => expect(screen.getByRole("button", { name: "1장 옮기기" })).toBeEnabled());
-    const input = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const input = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     const previews = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/selection/preview"));
     const before = previews().length;
     await user.type(input, "이번엔 공유로{Enter}");
@@ -590,7 +590,7 @@ describe("다리 홈", () => {
     await user.click(await homeButton("정리할 스크린샷 보여 줘"));
     await user.click(await homeButton("z.png 선택"));
     await waitFor(() => expect(screen.getByRole("button", { name: "2장 옮기기" })).toBeEnabled());
-    await user.type(screen.getByRole("textbox", { name: "다리에게 부탁하기" }), "두 번째만{Enter}");
+    await user.type(screen.getByRole("textbox", { name: "따리에게 부탁하기" }), "두 번째만{Enter}");
     await homeButton("답변 중지");
     data[prefix + "/review"] = { items: [items[1], items[0], items[2]] };
     await act(async () => { window.dispatchEvent(new PopStateEvent("popstate")); });
@@ -618,7 +618,7 @@ describe("다리 홈", () => {
     });
     render(<App enableSse />);
     const start = await homeButton("대화 시작");
-    const input = screen.getByLabelText("다리에게 부탁하기");
+    const input = screen.getByLabelText("따리에게 부탁하기");
     await user.type(input, "쓰던 초안");
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
     expect(start).toBeEnabled();
@@ -662,7 +662,7 @@ describe("다리 홈", () => {
     await user.click(await homeButton("자세히 보기"));
     expect(await screen.findByText("합성 프로젝트")).toBeVisible();
     expect(screen.queryByText("응, 비워 줘")).toBeNull();
-    const input = screen.getByLabelText("다리에게 부탁하기");
+    const input = screen.getByLabelText("따리에게 부탁하기");
     data.conversation = { kind: "unavailable", text: "초안을 남겼습니다." };
     await user.type(input, "이 제안 설명해 줘{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("초안을 남겼습니다.");
@@ -697,7 +697,7 @@ describe("다리 홈", () => {
     expect(scans()).toHaveLength(0);
     await user.click(check);
     expect(scans().map(([url]) => url)).toEqual(["/api/v1/storage/xray/refresh?reading_id=d"]);
-    const input = screen.getByLabelText("다리에게 부탁하기");
+    const input = screen.getByLabelText("따리에게 부탁하기");
     await user.type(input, "다음 질문");
     await act(async () => finish({ xray: { scan_status: "complete" }}));
     expect(input).toHaveValue("다음 질문");
@@ -727,7 +727,7 @@ describe("다리 홈", () => {
     render(<App enableSse={false} />);
     const move = await homeButton("1장 옮기기");
     await waitFor(() => expect(move).toBeEnabled());
-    const input = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const input = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await userEvent.click(await homeButton("보내기"));
     fireEvent.keyDown(input, { key: "Enter" });
     expect(await screen.findByTestId("thinking-indicator")).toHaveTextContent("살펴보는 중…");
@@ -765,7 +765,7 @@ describe("다리 홈", () => {
     });
     const { data } = serve({ conversation: { kind: "unavailable", text: "로컬 모델에 연결할 수 없습니다.", hits: [] } });
     render(<App enableSse />);
-    const input = await screen.findByRole("textbox", { name: "다리에게 부탁하기" });
+    const input = await screen.findByRole("textbox", { name: "따리에게 부탁하기" });
     await userEvent.type(input, "이전 요청{Enter}");
     const retry = await homeButton("다시 보내기");
     let finish!: (answer: unknown) => void;
@@ -789,7 +789,7 @@ describe("다리 홈", () => {
     const postMessage = vi.fn(async () => initial);
     vi.stubGlobal("webkit", { messageHandlers: { dahriConversation: { postMessage } } });
     render(<App enableSse={false} />);
-    const input = () => screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const input = () => screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await waitFor(() => expect(input()).toHaveValue(thread.draft));
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
     await userEvent.click(await homeButton("보내기"));
@@ -824,7 +824,7 @@ describe("다리 홈", () => {
     await user.click(screen.getByTestId("nav-insights"));
     await user.click(await screen.findByRole("tab", { name: "보류 중" }));
     await user.click(await screen.findByRole("button", { name: "분류 미리보기" }));
-    await user.type(screen.getByRole("textbox", { name: "다리에게 부탁하기" }), "한 장 선택해 줘{Enter}");
+    await user.type(screen.getByRole("textbox", { name: "따리에게 부탁하기" }), "한 장 선택해 줘{Enter}");
     const tile = await homeButton("강의 013.png 선택");
     fireEvent.error(tile.querySelector("img")!);
     expect(tile).toHaveTextContent(file.label);
@@ -887,7 +887,7 @@ describe("다리 홈", () => {
     await user.click(screen.getByTestId("nav-insights"));
     await user.click(await screen.findByRole("tab", { name: "보류 중" }));
     await user.click(await screen.findByRole("button", { name: "분류 미리보기" }));
-    const input = () => screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const input = () => screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     const order = ["z", "a", "b"];
     const tile = await homeButton("a.png 선택");
     expect(tile).toHaveTextContent("2번");
@@ -958,7 +958,7 @@ describe("다리 홈", () => {
   });
 });
 
-describe("다리가 준비한 저장 공간 소식", () => {
+describe("따리가 준비한 저장 공간 소식", () => {
   beforeEach(() => window.history.replaceState({}, "", "/"));
   afterEach(() => vi.unstubAllGlobals());
 
@@ -1059,7 +1059,7 @@ describe("다리가 준비한 저장 공간 소식", () => {
       text: "아래 내용을 확인한 뒤 버튼을 눌러 진행해 주세요.",
       proposal_id: "proj-nl",
     };
-    const input = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const input = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await user.type(input, "응 해 줘{Enter}");
     expect(await screen.findByRole("heading", { name: "Studio의 빌드 캐시를 비울까요?" })).toBeVisible();
     expect(await homeButton("1개 옮기기")).toBeVisible();
@@ -1133,7 +1133,7 @@ describe("다리가 준비한 저장 공간 소식", () => {
     expect(await screen.findByRole("heading", { name: "MacApp의 빌드 캐시를 비울까요?" })).toBeVisible();
 
     // Model unavailable preserves draft and open detail without executing /decide
-    const input = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const input = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     expect(input).toHaveValue("나중에 물어볼 질문");
     await user.click(await homeButton("보내기"));
     expect(await screen.findByRole("alert")).toHaveTextContent("자유 대화는 꺼져 있습니다.");

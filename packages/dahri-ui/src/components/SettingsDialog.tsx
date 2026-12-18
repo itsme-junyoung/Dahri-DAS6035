@@ -399,7 +399,7 @@ function CareSettingsPanel({
             휴지통 보조 감시 (전체 디스크 접근 필요)
           </div>
           <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-            켜면 휴지통 폴더도 함께 살펴요. macOS 시스템 설정에서 다리에 전체 디스크 접근 권한을 허용해야 동작해요.
+            켜면 휴지통 폴더도 함께 살펴요. macOS 시스템 설정에서 따리에 전체 디스크 접근 권한을 허용해야 동작해요.
           </p>
         </div>
         <button

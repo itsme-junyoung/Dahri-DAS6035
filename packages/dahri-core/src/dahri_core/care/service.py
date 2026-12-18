@@ -168,7 +168,7 @@ class MacCare:
                             (SELECT rule_id FROM mac_care_items WHERE status='running')""")
             conn.execute(
                 """UPDATE mac_care_items SET status='review', updated_at=?,
-                message='정리 중에 다리가 종료됐어요. 작업 기록에서 결과를 확인해 주세요.'
+                message='정리 중에 따리가 종료됐어요. 작업 기록에서 결과를 확인해 주세요.'
                 WHERE status='running'""",
                 (to_utc_iso(self.svc.clock.now()),),
             )

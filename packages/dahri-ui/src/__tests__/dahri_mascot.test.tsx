@@ -148,7 +148,7 @@ describe("Issue #33 (Brand-C) — <DahriMascot /> & Control Center integration",
     const btn = screen.getByTestId("mascot");
     expect(btn.tagName).toBe("BUTTON");
     expect(btn).toHaveAttribute("type", "button");
-    expect(btn).toHaveAttribute("aria-label", "다리 마스코트 (누르면 머리를 긁적여요)");
+    expect(btn).toHaveAttribute("aria-label", "따리 마스코트 (누르면 머리를 긁적여요)");
     expect(btn).toHaveAttribute("data-mascot-state", "idle");
 
     fireEvent.click(btn);
@@ -246,12 +246,12 @@ describe("Issue #33 (Brand-C) — <DahriMascot /> & Control Center integration",
       <DahriMascot
         state="question"
         interactive={false}
-        label="확인이 필요한 다리 마스코트"
+        label="확인이 필요한 따리 마스코트"
         data-testid="mascot"
       />,
     );
     expect(span).toHaveAttribute("role", "img");
-    expect(span).toHaveAttribute("aria-label", "확인이 필요한 다리 마스코트");
+    expect(span).toHaveAttribute("aria-label", "확인이 필요한 따리 마스코트");
     expect(span).not.toHaveAttribute("aria-hidden");
   });
 
@@ -333,7 +333,7 @@ describe("Issue #33 (Brand-C) — <DahriMascot /> & Control Center integration",
 
     const headerButton = await screen.findByTestId("brand-mascot-header");
     expect(headerButton.tagName).toBe("BUTTON");
-    expect(headerButton).toHaveTextContent("다리");
+    expect(headerButton).toHaveTextContent("따리");
 
     // Global top-status-strip and zero-egress marketing badge are removed; scan button lives contextually in Inbox
     expect(screen.queryByTestId("top-status-strip")).not.toBeInTheDocument();
@@ -345,10 +345,10 @@ describe("Issue #33 (Brand-C) — <DahriMascot /> & Control Center integration",
       expect(headerButton.querySelector('[data-mascot-state="idle"]')).not.toBeNull();
     });
 
-    expect(headerButton).toHaveAttribute("title", "다리 홈으로 이동");
+    expect(headerButton).toHaveAttribute("title", "따리 홈으로 이동");
     fireEvent.click(screen.getByTestId("scan-trigger-button"));
-    expect(headerButton).toHaveAttribute("title", "다리가 파일을 점검하고 있어요");
-    await waitFor(() => expect(headerButton).toHaveAttribute("title", "다리 홈으로 이동"));
+    expect(headerButton).toHaveAttribute("title", "따리가 파일을 점검하고 있어요");
+    await waitFor(() => expect(headerButton).toHaveAttribute("title", "따리 홈으로 이동"));
 
     // Click triggers scratch state in header mascot
     fireEvent.click(headerButton);

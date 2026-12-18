@@ -1051,14 +1051,14 @@ function AppShell({
               }}
               className="dahri-mascot-trigger sidebar-nav-item h-[32px] px-1.5 rounded-[6px] inline-flex items-center gap-2 font-semibold text-[14px] tracking-[-0.015em] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50 cursor-pointer min-w-0"
               style={{ color: "var(--ink-primary)" }}
-              aria-label="다리"
+              aria-label="따리"
               title={
-                organizing ? "다리가 정리하고 있어요" :
+                organizing ? "따리가 정리하고 있어요" :
                 scanning
-                  ? "다리가 파일을 점검하고 있어요"
+                  ? "따리가 파일을 점검하고 있어요"
                   : localEngineDegraded
                     ? "파일 분석 모델의 상태를 확인해 주세요"
-                    : "다리 홈으로 이동"
+                    : "따리 홈으로 이동"
               }
               data-testid="brand-mascot-header"
             >
@@ -1077,7 +1077,7 @@ function AppShell({
                 interactive={false}
                 enableIdleEasterEgg={!showOnboarding}
               />
-              <span className="sidebar-label truncate">다리</span>
+              <span className="sidebar-label truncate">따리</span>
             </button>
 
             <button

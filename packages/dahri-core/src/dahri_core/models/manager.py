@@ -812,7 +812,7 @@ class LocalModelManager:
                 model=primary,
                 queue=queue,
                 model_count=len(queue),
-                status="다리 대화 엔진 준비 중" if conversation_pack else "pulling manifest",
+                status="따리 대화 엔진 준비 중" if conversation_pack else "pulling manifest",
                 phase="starting",
                 completed_bytes=0,
                 total_bytes=0,
@@ -1090,7 +1090,7 @@ class LocalModelManager:
                     if chat:
                         verified = await _check_chat(probe)
                     else:
-                        vectors = await probe.embed(["다리 검색 확인"], keep_alive=spec.keep_alive)
+                        vectors = await probe.embed(["따리 검색 확인"], keep_alive=spec.keep_alive)
                         verified = (
                             len(vectors) == 1
                             and len(vectors[0]) == 1024

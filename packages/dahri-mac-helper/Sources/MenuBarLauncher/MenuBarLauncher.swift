@@ -186,14 +186,14 @@ final class MenuBarMascotIconController {
             image.addRepresentation(rep)
         }
         image.isTemplate = true
-        image.accessibilityDescription = "다리"
+        image.accessibilityDescription = "따리"
         return image
     }
 
     private static func fallbackSymbolImage() -> NSImage? {
         guard let img = NSImage(
             systemSymbolName: "tray.and.arrow.down.fill",
-            accessibilityDescription: "다리"
+            accessibilityDescription: "따리"
         ) else {
             return nil
         }
@@ -239,8 +239,8 @@ private struct DahriPopoverMascotView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isOrganizing ? "다리가 정리하고 있어요" : "다리 마스코트")
-        .help("다리 · 누르면 머리를 긁적여요")
+        .accessibilityLabel(isOrganizing ? "따리가 정리하고 있어요" : "따리 마스코트")
+        .help("따리 · 누르면 머리를 긁적여요")
         .onChange(of: isThinking || isOrganizing) { _, thinking in
             if thinking {
                 cancelScratch()
@@ -467,7 +467,7 @@ private struct MenuBarPopoverView: View {
 
             if !store.daemonReachable {
                 if store.isRefreshing {
-                    ProgressView("다리에 연결하고 있어요…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView("따리에 연결하고 있어요…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     daemonDownBody
                 }
@@ -584,7 +584,7 @@ private struct MenuBarPopoverView: View {
                 if continuing { store.quick.continueInWindow() }
                 else { store.quick.openControlCenter("/") }
             } label: {
-                Text(continuing ? "대화창에서 계속" : "다리 열기")
+                Text(continuing ? "대화창에서 계속" : "따리 열기")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(DahriTheme.inkPrimary)
                     .frame(minHeight: 28)
@@ -975,7 +975,7 @@ private struct MenuBarPopoverView: View {
                     .font(.system(size: 26, weight: .regular))
                     .foregroundStyle(DahriTheme.blocked)
 
-                Text("다리에 연결할 수 없어요")
+                Text("따리에 연결할 수 없어요")
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(DahriTheme.inkPrimary)
 
@@ -1449,7 +1449,7 @@ private struct MenuBarPopoverView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "power")
                         .font(.system(size: 10.5, weight: .medium))
-                    Text("다리 종료")
+                    Text("따리 종료")
                         .font(.system(size: 11.5, weight: .medium))
                 }
                 .foregroundStyle(DahriTheme.inkMuted)
@@ -1660,11 +1660,11 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(
-            NSMenuItem(title: "다리 열기", action: #selector(handleOpenControlCenter), keyEquivalent: "o")
+            NSMenuItem(title: "따리 열기", action: #selector(handleOpenControlCenter), keyEquivalent: "o")
         )
         appMenu.addItem(.separator())
         appMenu.addItem(
-            NSMenuItem(title: "다리 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            NSMenuItem(title: "따리 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         )
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
@@ -1710,7 +1710,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let menu = NSMenu()
 
         let openItem = NSMenuItem(
-            title: "다리 열기",
+            title: "따리 열기",
             action: #selector(handleOpenControlCenter),
             keyEquivalent: "o"
         )
@@ -1734,7 +1734,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         menu.addItem(browserItem)
 
         if isRunningInsideAppBundle {
-            let toggle = NSMenuItem(title: "로그인 시 다리 열기", action: #selector(toggleLoginItem), keyEquivalent: "")
+            let toggle = NSMenuItem(title: "로그인 시 따리 열기", action: #selector(toggleLoginItem), keyEquivalent: "")
             toggle.target = self
             menu.addItem(toggle)
             loginItem = toggle
@@ -1773,7 +1773,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
-            title: "다리 종료",
+            title: "따리 종료",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
@@ -1811,7 +1811,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         guard isRunningInsideAppBundle, let loginItem else { return }
         let status = SMAppService.mainApp.status
         loginItem.state = status == .enabled ? .on : (status == .requiresApproval ? .mixed : .off)
-        loginItem.title = status == .requiresApproval ? "로그인 시 다리 열기 · 승인 필요" : "로그인 시 다리 열기"
+        loginItem.title = status == .requiresApproval ? "로그인 시 따리 열기 · 승인 필요" : "로그인 시 따리 열기"
     }
 
     @objc private func toggleLoginItem() {
@@ -1828,7 +1828,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         } catch {
             let alert = NSAlert()
             alert.messageText = "로그인 항목을 바꾸지 못했어요"
-            alert.informativeText = "시스템 설정의 일반 > 로그인 항목에서 다리의 상태를 확인해 주세요."
+            alert.informativeText = "시스템 설정의 일반 > 로그인 항목에서 따리의 상태를 확인해 주세요."
             alert.addButton(withTitle: "확인")
             alert.runModal()
         }
@@ -1904,7 +1904,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 defer: false
             )
             win.minSize = NSSize(width: 960, height: 680)
-            win.title = "다리 (Dahri)"
+            win.title = "따리 (Dahri)"
             win.isReleasedWhenClosed = false
             win.delegate = self
             win.contentView = wv

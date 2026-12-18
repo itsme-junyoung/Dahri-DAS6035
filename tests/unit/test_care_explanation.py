@@ -19,7 +19,7 @@ def move(summary: str, text: str = "", topic: str = "화면캡처") -> Any:
 
 
 def test_visible_clue_and_proposed_use_are_distinct() -> None:
-    m = move("다리 앱의 저장 공간 화면입니다.", "Dahri 저장 공간")
+    m = move("따리 앱의 저장 공간 화면입니다.", "Dahri 저장 공간")
     info = file_context(m, [m])
     assert "Dahri" in info["explanation"] and "프로젝트" in info["explanation"]
     assert info["destination"] == "Documents/Projects"
@@ -38,7 +38,7 @@ def test_unrelated_or_sensitive_evidence_cannot_explain_group() -> None:
 
 
 def test_local_model_hint_is_never_presented_as_observed_text() -> None:
-    m = move("다리 앱의 저장 공간 화면입니다.")
+    m = move("따리 앱의 저장 공간 화면입니다.")
     m.tags = ["MacOS", "Dahri App", "Storage Management", "projects"]
     info = file_context(m, [m])
     assert "저장 공간" in info["explanation"] and "추정" in info["explanation"]

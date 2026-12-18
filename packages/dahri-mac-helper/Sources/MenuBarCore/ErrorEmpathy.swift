@@ -45,14 +45,14 @@ public enum KoreanErrorEmpathy {
             return InlineFeedback(
                 tone: .blocked,
                 title: "연결 주소를 확인해 주세요",
-                detail: "연결 주소가 맞지 않아 요청을 보내지 못했어요. 다리를 다시 열어 시도해 주세요.",
+                detail: "연결 주소가 맞지 않아 요청을 보내지 못했어요. 따리를 다시 열어 시도해 주세요.",
                 actionLabel: nil,
                 actionNextPath: nil
             )
         case .unreachable:
             return InlineFeedback(
                 tone: .blocked,
-                title: "다리 연결이 끊겼어요",
+                title: "따리 연결이 끊겼어요",
                 detail: "백그라운드 서비스가 멈췄거나 응답이 늦어지고 있어요. '다시 연결하기'를 누르거나 로그 폴더를 확인해 주세요.",
                 actionLabel: nil,
                 actionNextPath: nil
@@ -61,8 +61,8 @@ public enum KoreanErrorEmpathy {
             return InlineFeedback(
                 tone: .pending,
                 title: "응답을 읽지 못했어요",
-                detail: "앱과 서비스 형식이 잠시 맞지 않을 수 있어요. 새로고침하거나 다리에서 확인해 주세요.",
-                actionLabel: "다리 열기",
+                detail: "앱과 서비스 형식이 잠시 맞지 않을 수 있어요. 새로고침하거나 따리에서 확인해 주세요.",
+                actionLabel: "따리 열기",
                 actionNextPath: "/"
             )
         case .httpStatus:
@@ -97,8 +97,8 @@ public enum KoreanErrorEmpathy {
             return InlineFeedback(
                 tone: .blocked,
                 title: "보안 확인이 맞지 않아 작업을 멈췄어요",
-                detail: "현재 열린 화면의 보안 확인 정보가 맞지 않아요. 다리를 다시 열어 시도해 주세요.",
-                actionLabel: "다리 열기",
+                detail: "현재 열린 화면의 보안 확인 정보가 맞지 않아요. 따리를 다시 열어 시도해 주세요.",
+                actionLabel: "따리 열기",
                 actionNextPath: "/"
             )
         case "E_VALIDATION_ERROR":
@@ -145,7 +145,7 @@ public enum KoreanErrorEmpathy {
             return InlineFeedback(
                 tone: .blocked,
                 title: "macOS 폴더 접근 권한이 필요해요",
-                detail: "시스템 설정 > 개인정보 보호 및 보안에서 다리의 폴더 접근을 허용한 뒤 다시 시도해 주세요.",
+                detail: "시스템 설정 > 개인정보 보호 및 보안에서 따리의 폴더 접근을 허용한 뒤 다시 시도해 주세요.",
                 actionLabel: "폴더 · 보호 설정",
                 actionNextPath: "/ledger?tab=governance"
             )
@@ -181,7 +181,7 @@ public enum KoreanErrorEmpathy {
         case "E_SACRED_FENCE":
             return InlineFeedback(
                 tone: .blocked,
-                title: "보호하는 폴더나 파일은 다리가 건드리지 않아요",
+                title: "보호하는 폴더나 파일은 따리가 건드리지 않아요",
                 detail: "시스템 폴더, 개발 프로젝트(.git), 비밀번호 파일은 자동으로 보호해요. 원본 파일은 그대로 있어요.",
                 actionLabel: "폴더 · 보호 설정",
                 actionNextPath: "/ledger?tab=governance"

@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
 
-describe("다리 소식", () => {
+describe("따리 소식", () => {
   it("keeps disabled, initial observation, clear and historical buckets distinct", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<InsightsView {...props} status={{ ...status, enabled: false }} />);

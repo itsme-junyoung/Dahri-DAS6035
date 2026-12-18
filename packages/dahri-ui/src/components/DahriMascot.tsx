@@ -31,7 +31,7 @@ const CARD_TRANSFORM: Partial<Record<DahriMascotState, string>> = {
   shield: "translate(-2 0)",
 };
 
-const DEFAULT_INTERACTIVE_LABEL = "다리 마스코트 (누르면 머리를 긁적여요)";
+const DEFAULT_INTERACTIVE_LABEL = "따리 마스코트 (누르면 머리를 긁적여요)";
 const SCRATCH_DURATION_MS = 1400;
 const IDLE_MIN_MS = 45_000;
 const IDLE_SPAN_MS = 30_000;

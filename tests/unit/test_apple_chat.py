@@ -150,9 +150,9 @@ else:
     assert echoed["message"] == "지금 질문"
     assert echoed["history"] == [
         "사용자 둘째 질문",
-        "다리 둘째 답변",
+        "따리 둘째 답변",
         "사용자 셋째 질문",
-        "다리 셋째 답변",
+        "따리 셋째 답변",
     ]
     assert len(echoed["proposal_context"]) == 600
     assert echoed["proposal_context"] == "A" * 600
@@ -166,7 +166,7 @@ else:
     ]
     reply2 = await chat.converse("질문", history=oversized_history)
     echoed2 = json.loads(reply2.removeprefix("답변 "))
-    assert echoed2["history"] == ["사용자 최근 질문", "다리 최근 답변"]
+    assert echoed2["history"] == ["사용자 최근 질문", "따리 최근 답변"]
 
     # too_long -> E_CHAT_LENGTH
     with pytest.raises(LocalInferenceUnavailableError) as exc_info:

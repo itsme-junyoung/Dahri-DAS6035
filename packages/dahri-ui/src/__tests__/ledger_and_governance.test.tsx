@@ -698,7 +698,7 @@ describe("Wave 2 #24 (16e) — Human-First Ledger History, Scoped Memories, When
 
     await waitFor(() => {
       const errBanner = screen.getByTestId("governance-error-banner");
-      expect(errBanner).toHaveTextContent("보호하는 폴더나 파일은 다리가 건드리지 않아요");
+      expect(errBanner).toHaveTextContent("보호하는 폴더나 파일은 따리가 건드리지 않아요");
       expect(errBanner).toHaveTextContent("E_SACRED_FENCE");
     });
 

@@ -163,7 +163,7 @@ export function FirstRunOnboardingCard({
 
   return (
     <section
-      aria-label="다리 시작 가이드"
+      aria-label="따리 시작 가이드"
       data-testid="first-run-onboarding"
       className="w-full max-w-[680px] mx-auto px-6 py-6 text-left"
     >
@@ -191,7 +191,7 @@ export function FirstRunOnboardingCard({
               className="text-[20px] font-semibold leading-[1.3] tracking-[-0.02em]"
               style={{ color: "var(--ink-primary)" }}
             >
-              다리 시작하기
+              따리 시작하기
             </h2>
             <p
               className="text-[14px] leading-[1.55] max-w-[65ch]"

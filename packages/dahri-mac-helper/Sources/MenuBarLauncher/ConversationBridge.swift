@@ -93,7 +93,7 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
                 if op == "organizing", generation == document, revision == activityRevision {
                     onOrganizingChange?(false)
                 }
-                replyHandler(nil, "다리에 다시 연결해 주세요.")
+                replyHandler(nil, "따리에 다시 연결해 주세요.")
                 return
             }
             do {

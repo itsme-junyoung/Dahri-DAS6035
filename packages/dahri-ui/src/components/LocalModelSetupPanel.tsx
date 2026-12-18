@@ -654,7 +654,7 @@ export function LocalModelSetupPanel({
     <div className="space-y-3" data-testid="local-model-setup-panel">
       {!isReady && onSkipWithoutAi && !isPullActive && (
         <p className="text-[14px] leading-relaxed">
-          다리와 자유롭게 대화하려면 이 Mac에서 쓸 AI 모델이 필요해요.
+          따리와 자유롭게 대화하려면 이 Mac에서 쓸 AI 모델이 필요해요.
           지금 연결하거나 나중에 AI 모델 설정에서 추가할 수 있어요.
         </p>
       )}

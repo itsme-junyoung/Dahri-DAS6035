@@ -218,8 +218,8 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     expect(sidebar).toBeInTheDocument();
 
     const brand = within(sidebar).getByTestId("brand-mascot-header");
-    expect(brand).toHaveTextContent("다리");
-    expect(brand).toHaveAttribute("title", "다리 홈으로 이동");
+    expect(brand).toHaveTextContent("따리");
+    expect(brand).toHaveAttribute("title", "따리 홈으로 이동");
 
     // 5 everyday nav items when devMode === false (작동 기록 is hidden)
     const navButtons = Array.from(sidebar.querySelectorAll("nav button"));
@@ -236,7 +236,7 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     expect(within(sidebar).getByTestId("nav-ledger")).toHaveTextContent("정리 내역");
     expect(within(sidebar).getByTestId("nav-storage")).toHaveTextContent("저장 공간");
     expect(within(sidebar).getByTestId("nav-insights")).toHaveTextContent("알림");
-    expect(within(sidebar).queryByText("다리 소식")).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText("따리 소식")).not.toBeInTheDocument();
 
     // Pending count & unread badges + compact collapsed dots on inbox & insights
     await waitFor(() => {
@@ -258,7 +258,7 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     const talkHeader = container.querySelector(".talk-header")!;
     expect(within(talkHeader as HTMLElement).queryByRole("button", { name: "검색 열기" })).not.toBeInTheDocument();
     expect(within(talkHeader as HTMLElement).queryByRole("button", { name: "설정 열기" })).not.toBeInTheDocument();
-    expect(within(talkHeader as HTMLElement).queryByRole("button", { name: /알림|다리 소식/ })).not.toBeInTheDocument();
+    expect(within(talkHeader as HTMLElement).queryByRole("button", { name: /알림|따리 소식/ })).not.toBeInTheDocument();
 
     // Conditional onboarding pill hidden when onboarding_completed=true and sample_seeded=false
     expect(within(sidebar).queryByTestId("sidebar-onboarding-pill")).not.toBeInTheDocument();
@@ -324,7 +324,7 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     });
 
     render(<App enableSse={false} />);
-    const composer = await screen.findByRole("textbox", { name: "다리에게 부탁하기" });
+    const composer = await screen.findByRole("textbox", { name: "따리에게 부탁하기" });
     await user.type(composer, "초안 유지 확인");
 
     // Open SettingsDialog from sidebar footer
@@ -389,7 +389,7 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     // Close SettingsDialog → Home draft is preserved
     await user.click(within(dialog).getByRole("button", { name: "설정 닫기" }));
     expect(screen.queryByTestId("settings-dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "다리에게 부탁하기" })).toHaveValue("초안 유지 확인");
+    expect(screen.getByRole("textbox", { name: "따리에게 부탁하기" })).toHaveValue("초안 유지 확인");
   });
 
   it("opens active care offer from 내 Mac 관리 '제안 확인' while preserving Home draft", async () => {
@@ -402,7 +402,7 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     expect(await screen.findByRole("heading", { name: CARE_OFFER.title })).toBeVisible();
 
     // Type a draft, close the care offer with '뒤로', then navigate to Storage
-    const composer = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const composer = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await user.type(composer, "중요한 초안");
     await user.click(screen.getByRole("button", { name: "뒤로" }));
     expect(screen.queryByRole("heading", { name: CARE_OFFER.title })).not.toBeInTheDocument();
@@ -415,7 +415,7 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
 
     expect(screen.queryByTestId("settings-dialog")).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: CARE_OFFER.title })).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "다리에게 부탁하기" })).toHaveValue("중요한 초안");
+    expect(screen.getByRole("textbox", { name: "따리에게 부탁하기" })).toHaveValue("중요한 초안");
   });
 
   it("updates CommandPalette commands/footer and switches from Palette to Settings via Cmd+,", async () => {
@@ -432,7 +432,7 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     expect(within(palette).getByTestId("palette-cmd-insights")).toHaveTextContent("저장 공간 알림");
     expect(within(palette).queryByTestId("palette-cmd-traces")).not.toBeInTheDocument();
     expect(within(palette).getByTestId("palette-cmd-settings")).toHaveTextContent("설정");
-    expect(within(palette).queryByText(/다리 소식/)).not.toBeInTheDocument();
+    expect(within(palette).queryByText(/따리 소식/)).not.toBeInTheDocument();
     expect(within(palette).queryByText(/이 Mac 안에서만 검색해요/)).not.toBeInTheDocument();
     expect(within(palette).queryByText(/SQLite FTS5/)).not.toBeInTheDocument();
 

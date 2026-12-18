@@ -381,7 +381,7 @@ async def test_same_folder_and_extension_do_not_grant_auto_on_policy_or_action_c
 
 def test_short_timestamped_suggestion_uses_one_phrase_and_no_repeated_keywords():
     source = Path("Screenshot 2026-12-13 at 12.41.13 PM.png")
-    suggested = Path("2026-12-13_프로젝트_다리-저장-공간-관리-및-알림-스크린샷.png")
+    suggested = Path("2026-12-13_프로젝트_따리-저장-공간-관리-및-알림-스크린샷.png")
     assert files._names(source, suggested) == {
         "first": "2026-12-13_12-41-13_저장 공간 관리.png",
         "last": "저장 공간 관리_2026-12-13_12-41-13.png",
@@ -392,15 +392,15 @@ def test_short_timestamped_suggestion_uses_one_phrase_and_no_repeated_keywords()
 
 async def test_revise_screenshot_replaces_preview_and_only_latest_approval_moves(rig):
     shot = rig.desk / "스크린샷 2026-12-13 오후 12.41.13.png"
-    _stage(rig, [shot], suggested="2026-12-13_다리-화면.png")
+    _stage(rig, [shot], suggested="2026-12-13_따리-화면.png")
     service = rig.service
     await service.check()
     [original] = service.board().items
     assert original.naming_order == "first" and original.can_rename
-    assert original.name_example == "2026-12-13_12-41-13_다리 화면.png"
+    assert original.name_example == "2026-12-13_12-41-13_따리 화면.png"
     revised = await service.revise(original.id, order="last", remember=False)
     assert revised.id != original.id and revised.status == "pending" and not revised.can_auto
-    assert revised.details[0].endswith("/다리 화면_2026-12-13_12-41-13.png")
+    assert revised.details[0].endswith("/따리 화면_2026-12-13_12-41-13.png")
     await service.check()
     assert service.board().items == [revised] and shot.is_file()
     with pytest.raises(ToctouAnchorDriftError):
@@ -416,20 +416,20 @@ async def test_revise_screenshot_replaces_preview_and_only_latest_approval_moves
 async def test_remembered_order_is_a_preview_only_and_keep_can_clear_it(rig):
     service = rig.service
     shot = rig.desk / "Screenshot 2026-12-13 at 12.02.03\u202fAM.png"
-    _stage(rig, [shot], suggested="다리.png")
+    _stage(rig, [shot], suggested="따리.png")
     await service.check()
     [first] = service.board().items
     revised = await service.revise(first.id, order="first", remember=True)
-    assert revised.name_example == "2026-12-13_00-02-03_다리 캡처.png"
+    assert revised.name_example == "2026-12-13_00-02-03_따리 캡처.png"
     once = await service.revise(revised.id, order="keep", remember=False)
     assert once.id not in (first.id, revised.id) and once.naming_order == "keep"
     second = rig.desk / "Screenshot 2026-12-13 at 1.00.01 PM.png"
-    _stage(rig, [second], suggested="다리.png", plan_id="next")
+    _stage(rig, [second], suggested="따리.png", plan_id="next")
     await service.check()
     items = service.board().items
     assert once in items
     [later] = [p for p in items if p.id != once.id]
-    assert later.name_example == "2026-12-13_13-00-01_다리 캡처.png"
+    assert later.name_example == "2026-12-13_13-00-01_따리 캡처.png"
     assert later.naming_order == "first" and later.status == "pending" and not later.can_auto
     rig.state.steward_service.clock.advance(timedelta(seconds=1))
     reset = await service.revise(later.id, order="keep", remember=True)
@@ -437,7 +437,7 @@ async def test_remembered_order_is_a_preview_only_and_keep_can_clear_it(rig):
     assert service.board().items == [reset, once]
     await service.decide(reset.id, accept=False)
     third = rig.desk / "스크린샷 2026-12-13 오전 9.09.09.png"
-    _stage(rig, [third], suggested="다리.png", plan_id="final")
+    _stage(rig, [third], suggested="따리.png", plan_id="final")
     await service.check()
     [fresh] = [p for p in service.board().items if p.id != once.id]
     assert fresh.naming_order == "keep" and fresh.can_rename
@@ -503,9 +503,9 @@ async def test_legacy_pending_files_refresh_details_without_replaying_consent(ri
 
 def test_revision_endpoint_requires_auth_and_rejects_paths_and_collisions(rig):
     shot = rig.desk / "스크린샷 2026-12-13 오후 1.00.00.png"
-    _stage(rig, [shot], suggested="다리.png")
+    _stage(rig, [shot], suggested="따리.png")
     client = TestClient(rig.app, headers={"Authorization": "Bearer test"})
-    target = rig.dest / "2026-12-13_13-00-00_다리 캡처.png"
+    target = rig.dest / "2026-12-13_13-00-00_따리 캡처.png"
     target.write_text("occupied")
     [item] = client.post("/api/v1/care/check").json()["items"]
     assert item["naming_order"] == "keep"
@@ -522,7 +522,7 @@ def test_revision_endpoint_requires_auth_and_rejects_paths_and_collisions(rig):
 
 async def test_revised_name_is_independent_of_unused_name_and_old_buttons_never_revive(rig):
     shot = rig.desk / "Screenshot 2026-12-13 at 2.01.01 PM.png"
-    _stage(rig, [shot], suggested="다리.png")
+    _stage(rig, [shot], suggested="따리.png")
     await rig.service.check()
     [first] = rig.service.board().items
     revised = await rig.service.revise(first.id, order="last", remember=False)

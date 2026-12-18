@@ -377,7 +377,7 @@ public final class MenuBarPopoverStore {
             await refreshAll(clearFeedback: true)
             feedback = InlineFeedback(
                 tone: .safe,
-                title: "다리에 다시 연결했어요",
+                title: "따리에 다시 연결했어요",
                 detail: "정리할 파일과 알림을 최신 상태로 불러왔어요.",
                 actionLabel: nil,
                 actionNextPath: nil
@@ -386,7 +386,7 @@ public final class MenuBarPopoverStore {
             daemonReachable = false
             feedback = InlineFeedback(
                 tone: .blocked,
-                title: "다리 서비스를 시작하지 못했어요",
+                title: "따리 서비스를 시작하지 못했어요",
                 detail: "실행 경로를 찾지 못했거나 시작하지 못했어요. 로그 폴더에서 원인을 확인해 주세요.",
                 actionLabel: nil,
                 actionNextPath: nil

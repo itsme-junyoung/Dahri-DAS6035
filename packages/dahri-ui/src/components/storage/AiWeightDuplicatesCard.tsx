@@ -541,7 +541,7 @@ export function AiWeightDuplicatesCard({
             </h3>
           </div>
           <p className="text-[12px]" style={{ color: "var(--ink-secondary)" }}>
-            다른 앱과 공유되지 않는 모델은 다리가 대신 지우지 않고 터미널 명령어만 안내해 드려요.
+            다른 앱과 공유되지 않는 모델은 따리가 대신 지우지 않고 터미널 명령어만 안내해 드려요.
           </p>
           <div className="space-y-2">
             {handoffs.map((h) => (

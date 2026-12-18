@@ -70,7 +70,7 @@ function Assistant({ children, state, summary }: { children: ReactNode; state?: 
   </div>;
   return <div className="talk-turn">
     <DahriMascot size={32} state={state} />
-    <div><strong>다리</strong>{children}</div>
+    <div><strong>따리</strong>{children}</div>
   </div>;
 }
 
@@ -106,7 +106,7 @@ export function PersonalHome(props: PersonalHomeProps) {
   const [committing, setCommitting] = useState(false);
   const [active, setActive] = useState<StewardInsightItem[]>([]);
   const [newsFailed, setNewsFailed] = useState<boolean>();
-  const thread = session.active ?? newThread("chat:home", "다리");
+  const thread = session.active ?? newThread("chat:home", "따리");
   const origin = useRef<{ id: string; title: string; target: string } | null>(null);
   const emptyChat = !thread.insightId && !thread.messages.length;
   const care = useMacCare(props, thread, committing, setCommitting);
@@ -184,8 +184,8 @@ export function PersonalHome(props: PersonalHomeProps) {
           onClick={() => { setChatsOpen(false); session.open("chat:" + crypto.randomUUID()); }}><SquarePen /></button>}
       </div>
       {emptyChat && !showCare ? <span aria-hidden="true" /> : thread.id === "chat:home" ? <strong className="chat-profile">
-        <DahriMascot size={28} interactive={false} />다리
-      </strong> : <strong>{thread.insightId ? "다리" : thread.title}</strong>}
+        <DahriMascot size={28} interactive={false} />따리
+      </strong> : <strong>{thread.insightId ? "따리" : thread.title}</strong>}
       <div>
         {emptyChat && !showCare && !committing && state === "quiet" && !props.scanning &&
           <button className="talk-icon" aria-label="새 파일 찾기" title="새 파일 찾기"
@@ -511,7 +511,7 @@ function ConversationBody(props: BodyProps) {
       }
     } catch {
       if (request.current === controller) {
-        setProblem("다리에 연결할 수 없어요. 잠시 후 다시 보내 주세요.");
+        setProblem("따리에 연결할 수 없어요. 잠시 후 다시 보내 주세요.");
         setRetryDraft(!fileId);
       }
     } finally {
@@ -529,7 +529,7 @@ function ConversationBody(props: BodyProps) {
       message={last} ask={text => void send(text)} onOpenProposal={openProposal}
       settings={() => onOpenSettings("governance")} files={() => setDirect(true)} search={props.onSearch}
       onOpenStorageTab={props.onOpenStorageTab} />;
-  return <main id="dahri-main" tabIndex={-1} aria-label="다리 홈" className="talk-main">
+  return <main id="dahri-main" tabIndex={-1} aria-label="따리 홈" className="talk-main">
     <section className={landing ? "talk-column talk-landing" : "talk-column"} aria-label="대화">
       <div className="talk-scroll" ref={viewport} onScroll={history.onScroll}>
         <div className={id || (home && !showCare) ? "talk-flow" : "talk-flow messenger"} role="log">
@@ -646,9 +646,9 @@ function ConversationBody(props: BodyProps) {
           {!id && <button type="button" className="direct-toggle" title="파일 직접 정리" aria-label="파일 직접 정리"
             aria-expanded={direct} disabled={lock || !!waiting || scanning || replying}
             onClick={() => setDirect(!direct)}><Paperclip size={18} /></button>}
-          <textarea ref={input} rows={1} aria-invalid={tooLong} aria-label="다리에게 부탁하기"
+          <textarea ref={input} rows={1} aria-invalid={tooLong} aria-label="따리에게 부탁하기"
             placeholder={replying ? offer?.can_rename ? "예) 이름 뒤에 시간을 붙여 줘" : "이번 제안에 대해 물어보세요" :
-              "다리에게 부탁하기"} value={waiting ? "" : draft}
+              "따리에게 부탁하기"} value={waiting ? "" : draft}
             readOnly={!!waiting || lock} onChange={event => {
               setProblem("");
               setRetryDraft(false);

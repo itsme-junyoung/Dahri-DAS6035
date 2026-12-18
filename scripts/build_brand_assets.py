@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic brand asset pipeline for Dahri ('다리'/'따리', Issue #31).
+"""Deterministic brand asset pipeline for Dahri ('따리', Issue #31).
 
 Transforms the user's Hangul 'ㄷ' Archivist Risograph Stamp master PNGs and GIF
 into the 10 lean, byte-budgeted assets consumed by macOS Dahri.app, React

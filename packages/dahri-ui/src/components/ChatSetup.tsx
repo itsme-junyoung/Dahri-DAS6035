@@ -85,7 +85,7 @@ export function ChatSetup({ welcome, onModels, settingsOpen, profileReady, busy,
   }
 
   const available = status?.apple === "available";
-  const saved = status?.provider === "local" ? "다리가 받은 대화 모델" :
+  const saved = status?.provider === "local" ? "따리가 받은 대화 모델" :
     status?.provider === "profile" || status?.provider === "ollama" ? status.model :
     status?.provider === "off" ? "기본 기능만 사용" : "Apple Intelligence";
   const pulling = !!pull?.active;
@@ -127,7 +127,7 @@ export function ChatSetup({ welcome, onModels, settingsOpen, profileReady, busy,
       </div>
       {confirm && status && !pulling && !status.pack_installed && <div className="chat-pack">
         <strong>이 Mac에 대화 모델을 받을까요?</strong>
-        <p>다리 전용 폴더에 Ollama와 대화 모델({status.pack_model})을 받아요.
+        <p>따리 전용 폴더에 Ollama와 대화 모델({status.pack_model})을 받아요.
           인터넷에서 약 3.5GB를 받으며 디스크에 4.5GB 이상 여유가 있어야 해요.</p>
         <p>받는 동안 ‘내려받기 취소’를 누르면 중단돼요. 일부 파일이 남을 수 있어요.</p>
         <div className="chat-start-actions">
@@ -141,7 +141,7 @@ export function ChatSetup({ welcome, onModels, settingsOpen, profileReady, busy,
       {pull?.active && <div className="chat-pack">
         <strong>대화를 준비하고 있어요</strong>
         <p>기본 기능을 먼저 써도 다운로드는 계속돼요. 설정에서 진행 상황을 확인하거나 취소할 수 있어요.</p>
-        <span role="status">{pull.status === "다리 대화 엔진 준비 중" ? "대화 엔진을 준비하고 있어요…" :
+        <span role="status">{pull.status === "따리 대화 엔진 준비 중" ? "대화 엔진을 준비하고 있어요…" :
           pull.total_bytes ? "대화 모델을 받고 있어요. 현재 파일 " + Math.round(pull.percent) + "%" :
           pull.phase === "verifying" ? "받은 파일을 확인하고 있어요…" : "모델을 준비하고 있어요…"}</span>
         <progress aria-label="현재 파일 내려받기" max={100} value={pull.total_bytes ? pull.percent : undefined} />

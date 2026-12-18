@@ -1,10 +1,10 @@
-<img align="right" width="88" alt="다리 아이콘" src="packages/dahri-mac-helper/Resources/AppIconSource.png">
+<img align="right" width="88" alt="따리 아이콘" src="packages/dahri-mac-helper/Resources/AppIconSource.png">
 
-# 다리(Dahri)
+# 따리(Dahri)
 
 > macOS 저장공간 관리를 알아서 해주는 AI Agent
 
-다리는 사용자가 연결한 프로젝트에서 정리할 캐시를 찾고, 이전에 옮긴 캐시가 금방 다시 쌓였다면 그 이력을 보여 줍니다.
+따리는 사용자가 연결한 프로젝트에서 정리할 캐시를 찾고, 이전에 옮긴 캐시가 금방 다시 쌓였다면 그 이력을 보여 줍니다.
 
 사용자가 승인한 폴더를 복원 대기함에 옮기고, 작업 기록에서 원래 위치로 되돌릴 수 있습니다.
 
@@ -20,7 +20,7 @@
 
 ## 실제 앱에서 확인한 결과
 
-[M3 Pro 18 GiB](docs/submission/M3-FINAL.md)에서 다리는 두 폴더 중 승인한 첫 번째 폴더만 옮겼습니다. 복원 후 시험 파일 7개의 경로와 내용이 모두 일치했습니다. 승인 직전에 파일을 1바이트 바꾼 경우에는 이동을 막고 다시 점검할 위치를 안내했습니다.
+[M3 Pro 18 GiB](docs/submission/M3-FINAL.md)에서 따리는 두 폴더 중 승인한 첫 번째 폴더만 옮겼습니다. 복원 후 시험 파일 7개의 경로와 내용이 모두 일치했습니다. 승인 직전에 파일을 1바이트 바꾼 경우에는 이동을 막고 다시 점검할 위치를 안내했습니다.
 
 [M5 Max](docs/submission/TRAJECTORY.md#m5-max-대화와-작업-결과-대조)에서 복원을 마쳤는데도 대화에 완료 기록이 없다고 나오는 문제를 발견했습니다. 앱이 제안과 작업 원장을 직접 확인하도록 고친 뒤 같은 질문을 다시 보냈습니다.
 
@@ -45,6 +45,6 @@ swift build --package-path packages/dahri-mac-helper -c release --product DahriH
 DAHRI_HELPER_BIN="$PWD/packages/dahri-mac-helper/.build/release/DahriHelperCLI" .venv/bin/python -m evals.cache_walkthrough
 ```
 
-임시 홈과 DB를 만들고 시험용 캐시 약 520 MiB를 씁니다. 스크립트가 첫 예약 제안을 기다린 뒤 한 건만 승인하고 복원합니다. 네 줄의 마지막에 `ROLLED_BACK`과 `matching_files` 7이 나오는지 확인하세요. 개발 도구가 시험 폴더를 사용 중이면 다리가 해당 폴더를 보호할 수 있습니다.
+임시 홈과 DB를 만들고 시험용 캐시 약 520 MiB를 씁니다. 스크립트가 첫 예약 제안을 기다린 뒤 한 건만 승인하고 복원합니다. 네 줄의 마지막에 `ROLLED_BACK`과 `matching_files` 7이 나오는지 확인하세요. 개발 도구가 시험 폴더를 사용 중이면 따리가 해당 폴더를 보호할 수 있습니다.
 
 [평가용 자료와 검사 범위](docs/submission/README.md)에서 결과를 대조할 수 있습니다.

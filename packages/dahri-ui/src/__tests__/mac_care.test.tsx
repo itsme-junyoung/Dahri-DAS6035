@@ -65,7 +65,7 @@ describe("내 Mac 관리", () => {
     expect(log.querySelectorAll("time")).toHaveLength(3);
     expect(log.textContent!.indexOf(older.title)).toBeLessThan(log.textContent!.indexOf(recent.message));
     expect(log.textContent!.indexOf(recent.message)).toBeLessThan(log.textContent!.indexOf(item.title));
-    const box = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const box = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await userEvent.type(box, "어떤 파일이야?{Enter}");
     expect(await within(log).findByText(/통계 강의.png/, { selector: "p" })).toBeVisible();
     expect(within(log).getAllByRole("button", { name: "응, 옮겨" })).toHaveLength(1);
@@ -120,7 +120,7 @@ describe("내 Mac 관리", () => {
     expect(screen.getByText("이번 제안을 닫아요.")).toBeVisible();
     await user.click(screen.getByText(item.label));
     expect(screen.getByText(item.details[0])).toBeVisible();
-    const composer = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const composer = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await user.type(composer, "발표 파일");
     await user.click(await button("뒤로"));
     expect(composer).toHaveValue("발표 파일");
@@ -229,7 +229,7 @@ describe("내 Mac 관리", () => {
       care: { ...empty, rules: [rule] }, "care/check": checked,
       "care/rules/weekly": new Response(null, { status: 204 }),
     });
-    const composer = await screen.findByRole("textbox", { name: "다리에게 부탁하기" });
+    const composer = await screen.findByRole("textbox", { name: "따리에게 부탁하기" });
     await user.type(composer, "쓰던 질문");
     await user.click(await button("설정 열기"));
     await user.click(await screen.findByRole("tab", { name: "내 Mac 관리" }));
@@ -316,7 +316,7 @@ describe("내 Mac 관리", () => {
       "steward/insights": [{ id: "old", kind: "personal_suggestion", status: "new",
         payload: { personal_topic: "build_cache", item_count: 2 } }],
     });
-    const draft = await screen.findByRole("textbox", { name: "다리에게 부탁하기" });
+    const draft = await screen.findByRole("textbox", { name: "따리에게 부탁하기" });
     await userEvent.type(draft, "정리할 자료");
     await act(async () => { finish({ ...empty, suppressed_insight_ids: ["old"], items: [item] }); });
     expect(draft).toHaveFocus();
@@ -349,7 +349,7 @@ describe("내 Mac 관리", () => {
       conversation: { kind: "reply", text: "파일은 아직 변경하지 않았어요. 위 제안에서 버튼을 눌러 주세요." },
     });
     const reply = await button("직접 물어보기");
-    const box = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const box = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await userEvent.type(box, "쓰던 질문");
     await userEvent.click(reply);
     expect(box).toHaveFocus();
@@ -404,7 +404,7 @@ describe("내 Mac 관리", () => {
     const revised = { ...screenshot, id: "revised", naming_order: order, reason: "이름을 다시 확인해 주세요." };
     const { writes } = serve({ care: { ...empty, items: [screenshot] }, "care/items/lecture/revise": revised });
     await userEvent.click(await button("직접 물어보기"));
-    const box = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const box = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await userEvent.type(box, text + "{Enter}");
     expect(await screen.findByText(revised.reason)).toBeVisible();
     expect(screen.getByText(text)).toBeVisible();
@@ -421,7 +421,7 @@ describe("내 Mac 관리", () => {
       conversation: { kind: "reply", text: "이름 형식을 바꾸려면 원하시는 형식을 알려 주세요." },
     });
     await userEvent.click(await button("직접 물어보기"));
-    const box = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const box = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await userEvent.type(box, "앞으로 이름 먼저 하면 안 돼?{Enter}");
     expect(await screen.findByText("이름 형식을 바꾸려면 원하시는 형식을 알려 주세요.")).toBeVisible();
     expect(writes.filter(([, p]) => String(p).includes("/revise"))).toEqual([]);
@@ -433,7 +433,7 @@ describe("내 Mac 관리", () => {
   it("drops a pending direct reply when another proposal takes its place", async () => {
     const { data, writes } = serve({ care: { ...empty, items: [screenshot] } });
     await userEvent.click(await button("직접 물어보기"));
-    const box = screen.getByRole("textbox", { name: "다리에게 부탁하기" });
+    const box = screen.getByRole("textbox", { name: "따리에게 부탁하기" });
     await userEvent.type(box, "시간 먼저");
     const other = { ...screenshot, id: "other", title: "다른 파일을 옮길까요?" };
     data.care = { ...empty, items: [other] };

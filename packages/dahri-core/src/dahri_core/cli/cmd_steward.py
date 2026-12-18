@@ -46,7 +46,7 @@ from dahri_core.steward.store import SqliteStewardStore
 COMMAND_NAME = "steward"
 app = typer.Typer(
     name=COMMAND_NAME,
-    help="먼저 챙기는 다리 (Proactive Storage Steward): 저장 공간 추세·저장 공간 알림·정리 루틴.",
+    help="먼저 챙기는 따리 (Proactive Storage Steward): 저장 공간 추세·저장 공간 알림·정리 루틴.",
     no_args_is_help=True,
 )
 
@@ -408,7 +408,7 @@ def cmd_sample_now(as_json: JsonOpt = False) -> None:
         _fail(
             {
                 "code": "E_INTERNAL",
-                "message": "지금 측정하려면 다리 데몬이 켜져 있어야 해요. `dahri serve`로 먼저 시작해 주세요.",
+                "message": "지금 측정하려면 따리 데몬이 켜져 있어야 해요. `dahri serve`로 먼저 시작해 주세요.",
             },
             as_json=as_json,
             status_code=503,
@@ -498,7 +498,7 @@ def cmd_simulate(
     if as_json:
         _echo_json({"mode": mode, "status": _dump(st), **({"result": extra} if extra else {})})
         return
-    where = "실행 중인 다리 데몬" if mode == "daemon" else f"로컬 DB ({cfg.db_path})"
+    where = "실행 중인 따리 데몬" if mode == "daemon" else f"로컬 DB ({cfg.db_path})"
     typer.echo(f"데모 데이터를 {where}에 반영했어요.")
     _render_status(st)
 

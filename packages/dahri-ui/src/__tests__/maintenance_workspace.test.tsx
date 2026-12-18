@@ -537,7 +537,7 @@ const MOCK_UNINSTALL_PLAN: UninstallPlanResponse = {
             size_bytes: 12 * MIB,
             regret_tier: 3,
             recoverability: "수동 검토 대상이에요.",
-            why_safe: "시스템 경로 파일은 다리가 자동으로 지우지 않아요.",
+            why_safe: "시스템 경로 파일은 따리가 자동으로 지우지 않아요.",
             why_kept_if_filtered: null,
           },
           expected_stat: null,
