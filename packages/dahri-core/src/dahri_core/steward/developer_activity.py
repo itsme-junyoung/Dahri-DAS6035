@@ -29,7 +29,7 @@ from dahri_core.steward.contracts import (
     parse_utc_iso,
     to_utc_iso,
 )
-from dahri_core.steward.subjects import is_forbidden_subject_root
+from dahri_core.steward.subjects import is_forbidden_subject_root, worktree_subject_id
 
 WEEK = timedelta(days=7)
 WINDOW = timedelta(hours=2)
@@ -176,9 +176,22 @@ def _base(repo: Path, deadline: float) -> str | None:
 
 
 def _metadata(path: Path) -> str:
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
-        raise ValueError("Unverified worktree metadata")
-    return path.read_text().removesuffix("\n")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        st = os.fstat(fd)
+        if (
+            not stat_mod.S_ISREG(st.st_mode)
+            or st.st_nlink != 1
+            or getattr(st, "st_flags", 0) & SF_DATALESS
+            or st.st_size > 4096
+        ):
+            raise ValueError("Unverified worktree metadata")
+        data = os.read(fd, 4097)
+        if len(data) != st.st_size:
+            raise ValueError("Worktree metadata changed")
+        return data.decode().removesuffix("\n")
+    finally:
+        os.close(fd)
 
 
 def _inspect(
@@ -212,6 +225,17 @@ def _inspect(
             if _metadata(pointer) != f"gitdir: {entry}" or _metadata(entry / "commondir") != "../..":
                 return row
         row.folder = path.name
+        return _status(row, path, entry, base, now, deadline)
+    except TimeoutError:
+        raise
+    except (ValueError, OSError):
+        return row
+
+
+def _status(
+    row: WorktreeActivity, path: Path, entry: Path, base: str | None, now: datetime, deadline: float
+) -> WorktreeActivity:
+    try:
         if (path / ".gitmodules").exists():
             return row
         if any(
@@ -340,6 +364,143 @@ def inspect_worktrees(
     return rows, notice
 
 
+class WorktreeSummary(BaseModel):
+    counts: dict[str, int] | None
+    partial: bool
+
+
+def _allowed_checkout(path: Path, container: Path, policy: PolicyBroker) -> bool:
+    """The sampled container is the only exception to the terminal worktrees fence."""
+    config = policy.config
+    if (
+        ".." in path.parts
+        or path.is_relative_to(config.data_dir)
+        or path.is_relative_to("/System")
+        or os.path.realpath(path) != str(path)
+    ):
+        return False
+    fences = config.sacred_fences
+    terminal = f"{container.parent.name}/worktrees"
+    segments = tuple(s for s in fences.blocked_path_segments if s != terminal)
+    scoped = fences.model_copy(update={"blocked_path_segments": segments})
+    if is_forbidden_subject_root(str(path), fences=scoped):
+        return False
+    # Reapply every original segment and secret-name rule below the container.
+    for child in (path, *path.parents):
+        if child == container:
+            break
+        if is_forbidden_subject_root(str(Path("/") / child.relative_to(container)), fences=fences):
+            return False
+        st = child.lstat()
+        if not stat_mod.S_ISDIR(st.st_mode) or getattr(st, "st_flags", 0) & SF_DATALESS:
+            return False
+    return True
+
+
+def _registered_status(
+    entry: Path, path: Path, repo: Path, now: datetime, deadline: float
+) -> str:
+    if (entry / "locked").exists():
+        return "locked"
+    gitdir = repo / ".git"
+    if any(
+        (parent / name).is_symlink()
+        for parent, names in (
+            (entry, ("HEAD", "index", "config.worktree", "locked")),
+            (gitdir, ("HEAD", "config", "objects", "refs", "packed-refs")),
+        )
+        for name in names
+    ):
+        return "protected"
+    try:
+        base = _base(repo, deadline)
+    except TimeoutError:
+        raise
+    except (OSError, ValueError):
+        return "unknown"
+    row = WorktreeActivity(project="", folder="", status="unknown")
+    return _status(row, path, entry, base, now, deadline).status
+
+
+def review_worktrees(
+    policy: PolicyBroker, subject: WatchSubjectDef, now: datetime
+) -> WorktreeSummary:
+    """Inspect only reciprocal registrations of this container, never the primary checkout."""
+    config = policy.config
+    container = subject.path
+    unavailable = WorktreeSummary(counts=None, partial=True)
+    if not container or not config.git_observation_roots:
+        return unavailable
+    deadline = time.monotonic() + 5
+    seen: set[Path] = set()
+    counts = dict.fromkeys(
+        ("dirty", "busy", "locked", "protected", "unknown", "unmerged", "recent", "review"), 0
+    )
+    partial = False
+    scanned = 0
+    for repo in sorted(set(config.git_observation_roots)):
+        if policy.config is not config:
+            return unavailable
+        if time.monotonic() >= deadline:
+            partial = True
+            break
+        try:
+            if not _allowed(repo, policy):
+                partial = True
+                continue
+            gitdir = repo / ".git"
+            links = gitdir / "worktrees"
+            if gitdir.is_symlink() or not gitdir.is_dir() or links.is_symlink():
+                partial = True
+                continue
+            if not links.exists():
+                continue
+            with os.scandir(links) as entries:
+                for item in entries:
+                    scanned += 1
+                    if scanned > MAX_WORKTREES or time.monotonic() >= deadline:
+                        raise TimeoutError
+                    if policy.config is not config or worktree_subject_id(
+                        container, config.sacred_fences, None
+                    ) != subject.subject_id:
+                        return unavailable
+                    entry = Path(item.path)
+                    try:
+                        if not item.is_dir(follow_symlinks=False):
+                            partial = True
+                            continue
+                        pointer = Path(_metadata(entry / "gitdir"))
+                        path = pointer.parent
+                        if container not in path.parents or path == repo or path in seen:
+                            continue
+                        if (
+                            pointer.name != ".git"
+                            or not _allowed_checkout(path, container, policy)
+                            or _metadata(entry / "commondir") != "../.."
+                            or _metadata(pointer) != f"gitdir: {entry}"
+                        ):
+                            partial = True
+                            continue
+                        seen.add(path)
+                        status = _registered_status(entry, path, repo, now, deadline)
+                        counts[status] += 1
+                        partial |= status == "unknown"
+                    except TimeoutError:
+                        raise
+                    except (ValueError, OSError):
+                        partial = True
+        except TimeoutError:
+            partial = True
+            break
+        except (OSError, ValueError):
+            partial = True
+    if policy.config is not config or worktree_subject_id(
+        container, config.sacred_fences, None
+    ) != subject.subject_id:
+        return unavailable
+    return WorktreeSummary(counts=counts if any(counts.values()) else None, partial=partial)
+
+
 def _is_volume_mounted(decoded_path: str) -> bool:
     """Return False when `decoded_path` points under `/Volumes/<vol>` and `<vol>` is unmounted."""
     if not decoded_path.startswith("/Volumes/"):
@@ -367,10 +528,12 @@ def _target_exists_unicode_normalized(decoded_path: str) -> bool:
     )
     for cand in candidates:
         try:
-            if os.path.lexists(cand):
-                return True
-        except OSError:
+            os.lstat(cand)
+            return True
+        except FileNotFoundError:
             continue
+        except OSError:
+            return True  # Inaccessible does not mean disconnected.
     return False
 
 
@@ -546,7 +709,10 @@ def inspect_single_disconnected_ide_workspace(
     if raw_uri.lower().startswith("vscode-remote://"):
         return None
 
-    parsed = urlsplit(raw_uri)
+    try:
+        parsed = urlsplit(raw_uri)
+    except ValueError:
+        return None
     if parsed.scheme.lower() != "file":
         return None
     if parsed.netloc and parsed.netloc.lower() != "localhost":

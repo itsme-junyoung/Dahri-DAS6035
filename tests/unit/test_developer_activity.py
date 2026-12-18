@@ -140,6 +140,7 @@ def test_linked_worktrees_are_read_only_and_scoped(
 def test_git_requires_auth_and_explicit_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path.resolve()))
     app = create_app(
         platform=InMemoryFakePlatformAdapter(),
         config=DahriConfig(data_dir=tmp_path, w1_managed_roots=[]), session_token="local"

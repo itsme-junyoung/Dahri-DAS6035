@@ -51,9 +51,10 @@ def _advice(subject: WatchSubjectDef) -> str:
     return "저장 공간 분석에서 다시 만들 수 있는 캐시만 검토하세요."
 
 
-def growth_suggestions(
+def growth_by_subject(
     store: StewardStore, subjects: Sequence[WatchSubjectDef], now: datetime
-) -> GrowthSuggestions:
+) -> dict[str, GrowthItem]:
+    """Keep the subject binding private so review never needs a caller-supplied path."""
     prefs = store.list_subject_prefs()
     changes: dict[Path, tuple[datetime, datetime, int]] = {}
     candidates: dict[str, tuple[Path | None, GrowthItem]] = {}
@@ -120,9 +121,15 @@ def growth_suggestions(
                 ):
                     covered[parent] += size
                 break
-    items = [
-        item
-        for path, item in candidates.values()
+    return {
+        sid: item
+        for sid, (path, item) in candidates.items()
         if path is None or item.delta_bytes - covered[path] >= _MIN_GROWTH
-    ]
+    }
+
+
+def growth_suggestions(
+    store: StewardStore, subjects: Sequence[WatchSubjectDef], now: datetime
+) -> GrowthSuggestions:
+    items = growth_by_subject(store, subjects, now).values()
     return GrowthSuggestions(items=sorted(items, key=lambda item: -item.delta_bytes))

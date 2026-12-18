@@ -347,7 +347,7 @@ def _events_by_key_in_conn(
 ) -> dict[str, list[tuple[float, str]]]:
     params = [to_utc_iso(now - CHURN_WINDOW), to_utc_iso(now)]
     query = """SELECT id, target_key, hours_to_regrow, detected_at FROM cache_followup_events
-               WHERE detected_at BETWEEN ? AND ? AND regrown_bytes * 10 >= before_bytes * 9"""
+               WHERE detected_at BETWEEN ? AND ? AND before_bytes > 0 AND regrown_bytes * 10 >= before_bytes * 9"""
     if keys is not None:
         if not keys:
             return {}
@@ -357,24 +357,27 @@ def _events_by_key_in_conn(
 
     # Recheck the exact original move even after a later run replaced its follow-up.
     # The target key survives a cache rebuild, but a restored move no longer counts.
-    verified: dict[str, str] = {}
+    verified: dict[str, tuple[str, str]] = {}
+    project_paths: dict[str, str] = {}
     if any(not row["target_key"].startswith("maint:") for row in rows):
+        project_paths = {row["target_key"]: row["pre_path"] for row in conn.execute(_TRACKED)}
         for move in conn.execute(
-            "SELECT r.id, u.entry_id, r.finished_at " + _VERIFIED +
+            "SELECT r.id, u.entry_id, r.finished_at, u.pre_path " + _VERIFIED +
             " AND r.finished_at BETWEEN ? AND ? AND b.prompt_hash <> ?",
             (to_utc_iso(now - CHURN_WINDOW - WINDOW), to_utc_iso(now), SAMPLE_PROMPT_HASH),
         ):
-            verified[_event_id(move["id"], move["entry_id"], move["finished_at"])] = move["finished_at"]
+            event_id = _event_id(move["id"], move["entry_id"], move["finished_at"])
+            verified[event_id] = move["finished_at"], move["pre_path"]
 
     grouped: dict[str, list[tuple[float, str]]] = {}
     for row in rows:
         key, stamp = row["target_key"], row["detected_at"]
         hours = float(row["hours_to_regrow"])
         if not key.startswith("maint:"):
-            finished = verified.get(row["id"])
-            if not finished:
+            move_info = verified.get(row["id"])
+            if not move_info or move_info[1] != project_paths.get(key):
                 continue
-            hours = (parse_utc_iso(stamp) - parse_utc_iso(finished)).total_seconds() / 3600
+            hours = (parse_utc_iso(stamp) - parse_utc_iso(move_info[0])).total_seconds() / 3600
         if 0 < hours <= WINDOW.total_seconds() / 3600:
             grouped.setdefault(key, []).append((hours, stamp))
     return grouped
