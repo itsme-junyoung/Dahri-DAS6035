@@ -1285,6 +1285,7 @@ function AppShell({
             emptyInboxSlot={
               showOnboarding ? (
                 <FirstRunOnboardingCard
+                  settingsOpen={settingsOpen}
                   health={health}
                   governance={governance}
                   onSeedSamples={handleSeedSamples}

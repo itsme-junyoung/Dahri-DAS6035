@@ -39,6 +39,7 @@ export interface FirstRunOnboardingCardProps {
   onUpdateGovernance: (patch: GovernancePatchRequest) => Promise<void>;
   onDismiss: () => void;
   onStartChat?: () => void;
+  settingsOpen?: boolean;
   onNotify: NotifyFn;
 }
 
@@ -86,6 +87,7 @@ export function FirstRunOnboardingCard({
   onUpdateGovernance,
   onDismiss,
   onStartChat,
+  settingsOpen,
   onNotify,
 }: FirstRunOnboardingCardProps) {
   const { devMode } = useDevMode();
@@ -242,7 +244,7 @@ export function FirstRunOnboardingCard({
                   </span>
                 </div>
 
-                <ChatSetup welcome busy={chatBusy} setBusy={setChatBusy} onReady={onStartChat ?? onDismiss} />
+                <ChatSetup welcome settingsOpen={settingsOpen} busy={chatBusy} setBusy={setChatBusy} onReady={onStartChat ?? onDismiss} />
               </div>
             </div>
           </li>

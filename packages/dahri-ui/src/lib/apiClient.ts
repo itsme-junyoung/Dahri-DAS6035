@@ -1019,10 +1019,6 @@ export const dahriApi = {
   },
 
   // --- Conversation, Habits, Selection, Developer Activity & Cache Followups ---
-  prepareConversation(): Promise<unknown> {
-    return apiRequest("/api/v1/conversation/prepare", { method: "POST" });
-  },
-
   converse(
     payload: ConversationRequest,
     opts?: ReadRequestOptions,
