@@ -59,6 +59,7 @@ class _Scan:
         self.agents = agent_data_roots()
         self.markers = state.config.sacred_fences.workspace_marker_files
         self.partial = False
+        self.proofs: list[tuple[Path, File]] = []
 
     def tick(self) -> None:
         if time.monotonic() >= self.deadline or self.remaining <= 0:
@@ -117,6 +118,7 @@ class _Scan:
                     or (info.st_dev, info.st_ino) != (item.device, item.inode)
                 ):
                     raise ValueError
+                self.proofs.append((path, item))
                 yield item, stream
                 if File.read(fd, path.name) != item:
                     raise ValueError
@@ -419,11 +421,14 @@ def scan_downloads(
             if len(entries) >= slots:
                 raise _LimitReached
             try:
+                s.proofs.clear()
                 with s.opened(path) as (item, stream):
                     valid = validate(path, stream)
                 s.tick()
                 if valid:
-                    entries.append(Entry(label, commands, path.parent, (item,)))
+                    entries.append(
+                        Entry(label, commands, path.parent, (item,), proofs=tuple(s.proofs[1:]))
+                    )
             except TimeoutError as exc:
                 raise _LimitReached from exc
             except (

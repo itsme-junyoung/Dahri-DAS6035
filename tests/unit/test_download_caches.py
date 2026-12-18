@@ -295,3 +295,20 @@ def test_unverified_or_private_sources_are_not_included(client):
     recipe = cp.parents[1] / "plugins/python-build/share/python-build/3.12.10"
     old(str(recipe), recipe.read_bytes().replace(b"www.python.org", b"mirror.invalid"))
     assert client.get(API + "/preview").json()["token"] is None
+
+
+def test_last_copy_disappears_during_final_probe(client, monkeypatch):
+    target, other = opam()
+    token = client.get(API + "/preview").json()["token"]
+    calls = 0
+
+    def probe(**_):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            other.unlink()
+        return HandleProbeResult("direct", frozenset(), frozenset(), time.monotonic())
+
+    monkeypatch.setattr(client.app.state.dahri.handle_guard, "probe", probe)
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert result["skipped_count"] == 1 and target.exists()

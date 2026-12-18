@@ -16,7 +16,7 @@ import zlib
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -34,6 +34,7 @@ from dahri_core.storage.exclusions import (
 
 if TYPE_CHECKING:
     from dahri_core.api.app import DahriAppState
+    from dahri_core.schemas import SacredFences
 
 
 class CleanNowGroup(BaseModel):
@@ -143,6 +144,7 @@ class Entry:
     commands: tuple[str, ...]
     directory: Path
     files: tuple[File, ...]
+    proofs: tuple[tuple[Path, File], ...] = field(default=(), kw_only=True)
 
     @property
     def key(self) -> str:
@@ -217,10 +219,10 @@ def _matches(fd: int, file: File, source: Source, deadline: float) -> bool:
         os.close(handle)
 
 
-def _protected(state: DahriAppState, path: Path) -> bool:
+def _protected(state: DahriAppState, path: Path, *, fences: SacredFences | None = None) -> bool:
     cfg = state.config
     return bool(
-        is_sacred_protected(path, cfg.sacred_fences)
+        is_sacred_protected(path, fences or cfg.sacred_fences)
         or is_protected_cache_path(path)
         or path.is_relative_to(cfg.data_dir)
         or matches_upcoming_deadline(path, cfg.deadlines)[0]
@@ -415,7 +417,15 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
         ):
             continue
         try:
-            with _folder(entry.directory, state.config.sacred_fences.workspace_marker_files) as fd:
+            # Recheck every retained copy or install record after the last handle probe.
+            markers = state.config.sacred_fences.workspace_marker_files
+            for path, proof in entry.proofs:
+                if str(path) in probe.open_paths or _protected(state, path):
+                    raise ValueError
+                with _folder(path.parent, markers) as proof_fd:
+                    if File.read(proof_fd, path.name) != proof:
+                        raise ValueError
+            with _folder(entry.directory, markers) as fd:
                 if any(File.read(fd, f.name) != f for f in entry.files):
                     continue
                 for file in entry.files:

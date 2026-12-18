@@ -31,7 +31,7 @@ import { CacheFollowupPanel } from "../components/steward/CacheFollowupPanel";
 import { DeveloperActivityPanel } from "../components/steward/DeveloperActivityPanel";
 import { StewardDialog } from "../components/steward/StewardDialog";
 import { TrendPanel } from "../components/steward/TrendPanel";
-import { DahriApiError, dahriApi, getMaintenanceStatus } from "../lib/apiClient";
+import { DahriApiError, dahriApi, getGrowthSuggestions, getMaintenanceStatus } from "../lib/apiClient";
 import { DevDetails, useDevMode } from "../lib/devMode";
 import { formatApiErrorKo, type FriendlyErrorKo } from "../lib/errorEmpathy";
 import { formatBytes } from "../lib/format";
@@ -40,6 +40,7 @@ import type {
   ContainerVmDiskAttribution,
   EvalScorecardSummary,
   GovernanceResponse,
+  GrowthSuggestions,
   HealthResponse,
   IcloudPinnedFootprint,
   NotifyFn,
@@ -295,6 +296,26 @@ function QuarantineResult({ result }: { result: EmptyResult }) {
       )}
     </div>
   );
+}
+
+function RecentGrowth({ refreshSeq }: { refreshSeq: number }) {
+  const [growth, setGrowth] = useState<GrowthSuggestions | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void getGrowthSuggestions(controller.signal)
+      .then(data => { if (!controller.signal.aborted) setGrowth(data); })
+      .catch(() => { if (!controller.signal.aborted) setGrowth(null); });
+    return () => controller.abort();
+  }, [refreshSeq]);
+  return <section className="steward-panel mb-4 p-4" aria-label="최근 용량 변화">
+    <h2 className="font-semibold">최근 7일간 크게 늘어난 앱과 폴더</h2>
+    {growth?.items?.length ? growth.items.map(row => <div className="mt-3 text-[13px]" key={row.id}>
+      <strong>{row.label} · +{formatBytes(row.delta_bytes)}</strong>
+      <p>{new Date(row.previous_at).toLocaleString("ko-KR")} → {new Date(row.measured_at).toLocaleString("ko-KR")} · 현재 {formatBytes(row.current_bytes)}</p>
+      <p className="steward-secondary">{row.advice}</p>
+    </div>) : <p className="steward-secondary text-[13px]">{growth === null ? "변화를 확인하지 못했습니다."
+      : growth ? "비교 가능한 기록에서 크게 늘어난 항목이 없습니다." : "측정 기록을 확인합니다."}</p>}
+  </section>;
 }
 
 export function StorageAuditView({
@@ -2308,6 +2329,7 @@ export function StorageAuditView({
         {/* Right: Developer Activity, Cache Followup, Routines & Security Status Check */}
         <div className="min-[1400px]:col-span-5 space-y-5 min-w-0">
           <div id="overview-developer-activity">
+            {section === "developer-activity" && <RecentGrowth refreshSeq={stewardRevision} />}
             <DeveloperActivityPanel
               refreshSeq={stewardRevision}
               onNotify={notify}

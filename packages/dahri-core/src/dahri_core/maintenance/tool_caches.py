@@ -173,7 +173,9 @@ def _raise(error: OSError) -> None:
     raise error
 
 
-def _snapshot(state: DahriAppState, tool: Tool, root: Path) -> tuple[str, int, tuple[Path, ...]]:
+def _snapshot(
+    state: DahriAppState, tool: Tool, root: Path, *, executing: bool = False
+) -> tuple[str, int, tuple[Path, ...]]:
     markers = state.config.sacred_fences.workspace_marker_files
     if (
         overlaps_agent_data(root)
@@ -184,8 +186,10 @@ def _snapshot(state: DahriAppState, tool: Tool, root: Path) -> tuple[str, int, t
     digest = hashlib.sha256()
     binaries = _binaries(tool)
 
-    def add(name: str, info: os.stat_result) -> None:
-        identity = (
+    observed = []
+
+    def identity(name: str, info: os.stat_result) -> tuple[str, int, int, int, int, int]:
+        return (
             name,
             info.st_dev,
             info.st_ino,
@@ -193,7 +197,12 @@ def _snapshot(state: DahriAppState, tool: Tool, root: Path) -> tuple[str, int, t
             info.st_ctime_ns,
             info.st_mtime_ns,
         )
-        digest.update(os.fsencode(repr(identity)))
+
+    def add(name: str, info: os.stat_result) -> None:
+        record = identity(name, info)
+        digest.update(os.fsencode(repr(record)))
+        if executing:
+            observed.append(record)
 
     for binary in binaries:
         _verify_ancestors_safe(binary)
@@ -261,7 +270,11 @@ def _snapshot(state: DahriAppState, tool: Tool, root: Path) -> tuple[str, int, t
                     and re.fullmatch(r"./sdists-v\d+", rel)
                     and info.st_size == 0
                 )
-                if not sentinel and (_protected(state, path) or name in markers):
+                fences = state.config.sacred_fences
+                if sentinel and "blocked_path_segments" not in fences.model_fields_set:
+                    segments = tuple(s for s in fences.blocked_path_segments if s != ".git")
+                    fences = fences.model_copy(update={"blocked_path_segments": segments})
+                if _protected(state, path, fences=fences) or name in markers:
                     raise ValueError
                 if stat.S_ISREG(info.st_mode):
                     if (
@@ -291,6 +304,17 @@ def _snapshot(state: DahriAppState, tool: Tool, root: Path) -> tuple[str, int, t
                 elif not stat.S_ISDIR(info.st_mode):
                     raise ValueError
                 add(str(path), info)
+    if executing:
+        # The probe can take seconds. Verify members again, then their containing
+        # directories (mtime/ctime cover arrivals and removals) and the executables.
+        if not _idle(state.handle_guard.probe(force=True), tool, root):
+            raise ValueError
+        with _folder(root, markers):
+            deadline = time.monotonic() + 3
+            for record in reversed(observed):
+                name = record[0]
+                if time.monotonic() >= deadline or identity(name, os.lstat(name)) != record:
+                    raise ValueError
     return digest.hexdigest(), total, binaries
 
 
@@ -339,10 +363,8 @@ def run(state: DahriAppState, request: CleanNowRun) -> ToolResult:
     root = Path.home() / ROOTS[tool]
     result = ToolResult(tool=tool, outcome="skipped")
     try:
-        fingerprint, _, binaries = _snapshot(state, tool, root)
-        if fingerprint == payload["fingerprint"] and _idle(
-            state.handle_guard.probe(force=True), tool, root
-        ):
+        fingerprint, _, binaries = _snapshot(state, tool, root, executing=True)
+        if fingerprint == payload["fingerprint"]:
             before = _free()
             result.outcome = "unknown"
             _command(tool, binaries, root, check=False)

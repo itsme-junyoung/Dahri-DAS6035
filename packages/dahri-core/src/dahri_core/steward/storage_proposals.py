@@ -185,11 +185,14 @@ def storage_proposals(state: DahriAppState) -> StorageProposals:
     for change in sorted(growth.values(), key=lambda item: -item.delta_bytes):
         git = change.kind == "worktrees"
         label = change.label.rsplit(" · ", 1)[-1] if git else change.label
+        previous = parse_utc_iso(change.previous_at).astimezone()
+        current = parse_utc_iso(change.measured_at).astimezone()
+        baseline = previous.strftime("%H:%M" if previous.date() == current.date() else "%m월 %d일")
         items.append(
             StorageProposal(
                 id=change.id,
                 kind="worktrees" if git else "growth",
-                summary=f"{label} 사용량이 {_size(change.delta_bytes)} 늘었습니다.",
+                summary=f"{label} 사용량이 {baseline}보다 {_size(change.delta_bytes)} 늘었습니다.",
                 evidence=[
                     f"{_date(change.previous_at)} {_size(change.current_bytes - change.delta_bytes)} → "
                     f"{_date(change.measured_at)} {_size(change.current_bytes)}",

@@ -571,6 +571,10 @@ def query_ledger_timeline(
                 title = f"지금 정리 · {item_count}개 삭제"
                 if result["skipped_count"]:
                     title += f" · {result['skipped_count']}개 건너뜀"
+                if result.get("interrupted_stores"):
+                    title += f" · 중단 {result['interrupted_stores']}곳"
+                if result.get("unrestored_stores"):
+                    title += f" · 원래 위치로 복구 실패 {result['unrestored_stores']}곳"
                 delta = result["free_delta_bytes"]
                 change = format_bytes_ko(delta, iec=True)
                 if delta is not None and delta > 0:

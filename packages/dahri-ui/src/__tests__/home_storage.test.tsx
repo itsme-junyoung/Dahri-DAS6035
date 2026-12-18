@@ -91,6 +91,9 @@ it("keeps protected growth out of cleanable bytes, hides only this observation a
   const { writes, reads } = home({
     [preview]: { groups, token: "for-cache-only", partial: false },
     "steward/storage-proposals": { items: [item, { ...item, id: "work-2", summary: "Claude 작업 폴더" }] },
+    "steward/growth": { items: [{ id: "docker", label: "Docker", delta_bytes: 1024 ** 3,
+      advice: "빌드 캐시를 검토하세요.", current_bytes: 2 * 1024 ** 3,
+      previous_at: "2026-12-15T09:00:00Z", measured_at: "2026-12-18T09:00:00Z" }] },
     "steward/storage-proposals/work-1/worktrees": { counts: { dirty: 2, review: 5 }, partial: true },
   });
   await screen.findByText(/Codex 작업 폴더/);
@@ -108,6 +111,7 @@ it("keeps protected growth out of cleanable bytes, hides only this observation a
   fireEvent.click(screen.getByRole("button", { name: "최근 용량 변화" }));
   expect(window.location.search).toContain("section=developer-activity");
   expect(window.location.pathname).toBe("/storage");
+  expect(await screen.findByText("빌드 캐시를 검토하세요.")).toBeVisible();
   expect(writes).toEqual([]);
   fireEvent.click(screen.getByTestId("nav-home"));
   expect(await screen.findByText(/Claude 작업 폴더/)).toBeVisible();

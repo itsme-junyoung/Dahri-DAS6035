@@ -92,7 +92,7 @@ const categories: Record<string, string> = {
   package: "패키지 다운로드", developer: "개발 도구", system: "시스템 사용자 캐시",
 };
 
-function CacheGroups({ groups }: Pick<CleanNowPreview, "groups">) {
+function CacheGroups({ groups, disabled, check }: Pick<CleanNowPreview, "groups"> & { disabled: boolean; check: () => void }) {
   const rows = new Map<string, typeof groups>();
   for (const group of groups) {
     const key = group.category ?? "package";
@@ -105,6 +105,8 @@ function CacheGroups({ groups }: Pick<CleanNowPreview, "groups">) {
       <b>{categories[key] ?? key} · {size(items.reduce((n, item) => n + item.bytes, 0))}</b>
       {items.map(group => <span key={group.label}>{group.label} {group.count}개 · {size(group.bytes)}</span>)}
     </div>)}
+    <p>앱을 종료한 뒤 다시 점검하면 해당 앱의 캐시도 확인합니다.</p>
+    <button disabled={disabled} onClick={check}>다시 점검</button>
   </details>;
 }
 
@@ -120,7 +122,7 @@ function CacheCleanup({ cache, disabled }: { cache: ReturnType<typeof useCacheCl
       {state.phase === "done" && <CleanResult result={state.result} />}
       {preview && (token ? <>
         <strong className="cache-amount">{amount}</strong> 캐시 정리 가능
-        <CacheGroups groups={preview.groups} />
+        <CacheGroups groups={preview.groups} disabled={disabled} check={check} />
         <p id="clean-now-warning">다시 만들 수 있는 캐시만 삭제합니다. 되돌릴 수 없습니다.</p>
       </> : <p>{preview.partial ? "확인한 범위에 정리할 캐시가 없습니다." : "지금 정리할 캐시가 없습니다."}</p>)}
       {preview?.partial && <p className="cache-note">일부 캐시만 점검했습니다.</p>}
@@ -142,7 +144,7 @@ function readDeferred(): string[] {
 }
 
 function useProposals(refreshSeq: number) {
-  const [growth, setGrowth] = useState<StorageProposals | null>();
+  const [proposals, setProposals] = useState<StorageProposals | null>();
   const [attempt, setAttempt] = useState(0);
   const [deferred, setDeferred] = useState(readDeferred);
   const [selected, setSelected] = useState<string>();
@@ -154,25 +156,25 @@ function useProposals(refreshSeq: number) {
         !row.id || !row.summary || !Array.isArray(row.evidence))) {
         throw new Error("Invalid proposal");
       }
-      setGrowth(data);
+      setProposals(data);
     }).catch(() => {
-      if (!controller.signal.aborted) setGrowth(null);
+      if (!controller.signal.aborted) setProposals(null);
     });
     return () => controller.abort();
   }, [refreshSeq, attempt]);
 
-  const items = growth?.items?.filter(row => !deferred.includes(row.id)) ?? [];
+  const items = proposals?.items?.filter(row => !deferred.includes(row.id)) ?? [];
   const index = Math.max(0, items.findIndex(row => row.id === selected));
   const item = items[index];
   const defer = () => {
-    const ids = [...deferred.slice(-99), item.id];
+    const ids = [...deferred, item.id];
     setDeferred(ids);
     try { window.localStorage.setItem(storageKey, JSON.stringify(ids)); }
     catch { /* Keep this session's selection. */ }
   };
-  const retry = () => { setGrowth(undefined); setAttempt(value => value + 1); };
+  const retry = () => { setProposals(undefined); setAttempt(value => value + 1); };
   const next = () => setSelected(items[(index + 1) % items.length].id);
-  return { item, defer, index, total: items.length, next, retry, failed: growth === null };
+  return { item, defer, index, total: items.length, next, retry, loading: proposals === undefined, failed: proposals === null };
 }
 
 const toolScope = {
@@ -182,21 +184,23 @@ const toolScope = {
   pnpm: "참조되지 않는 패키지 · 다음 설치 때 다시 받을 수 있습니다.",
 };
 
-function ToolCleanup({ disabled, setBusy }: Pick<Props, "disabled" | "setBusy">) {
+function ToolCleanup({ disabled, setBusy, onChecking }: Pick<Props, "disabled" | "setBusy"> & { onChecking: (active: boolean) => void }) {
   const [preview, setPreview] = useState<ToolPreview | null>();
   const [result, setResult] = useState<ToolResult | null>();
   const [running, setRunning] = useState("");
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    onChecking(true);
     void previewTools(controller.signal).then(data => {
       if (controller.signal.aborted) return;
       if (!Array.isArray(data.items) || data.items.some(row => !Object.hasOwn(toolScope, row.tool)
           || !row.token || !Number.isSafeInteger(row.bytes) || row.bytes <= 0)) throw new Error();
       setPreview(data);
-    }).catch(() => { if (!controller.signal.aborted) setPreview(null); });
-    return () => controller.abort();
-  }, [revision]);
+    }).catch(() => { if (!controller.signal.aborted) setPreview(null); })
+      .finally(() => { if (!controller.signal.aborted) onChecking(false); });
+    return () => { controller.abort(); onChecking(false); };
+  }, [revision, onChecking]);
 
   async function run({ tool, token }: ToolPreview["items"][number]) {
     setBusy(true);
@@ -230,7 +234,7 @@ function ToolCleanup({ disabled, setBusy }: Pick<Props, "disabled" | "setBusy">)
 
 const statuses: Record<string, string> = {
   dirty: "미커밋 변경", busy: "사용 중", locked: "잠김", protected: "보호됨",
-  unknown: "미확인", unmerged: "미병합", recent: "반영 후 최근 커밋", review: "기준 브랜치에 반영된 검토 대상",
+  unknown: "미확인", unmerged: "미병합", recent: "병합된 최근 커밋", review: "기준 브랜치에 반영된 검토 대상",
 };
 
 function WorktreeCounts({ id }: { id: string }) {
@@ -258,14 +262,14 @@ type Proposal = StorageProposals["items"][number];
 function Evidence({ item, disabled, onOpenStorageTab, onHistory }: { item: Proposal }
   & Pick<Props, "disabled" | "onOpenStorageTab" | "onHistory">) {
   const { destination, kind } = item;
-  const open = () => {
-    if (destination === "history") return onHistory();
-    if (destination === "installers") return onOpenStorageTab?.("cleanup", "installers");
-    if (kind === "large") return onOpenStorageTab?.("cleanup", "ai_weights");
-    onOpenStorageTab?.("overview", undefined, kind === "project" ? "candidates" : "developer-activity");
-  };
-  const action = destination === "history" ? "정리 내역 보기" : destination === "installers" ? "설치 파일 보기"
-    : kind === "large" ? "AI 모델 보기" : kind === "project" ? "진단 결과 보기" : "개발 활동 보기";
+  const [action, open] = (() : [string, () => void] => {
+    if (destination === "history") return ["정리 내역 보기", () => onHistory()];
+    if (destination === "installers") return ["설치 파일 보기", () => onOpenStorageTab?.("cleanup", "installers")];
+    if (kind === "large") return ["AI 모델 보기", () => onOpenStorageTab?.("cleanup", "ai_weights")];
+    if (kind === "project") return ["진단 결과 보기", () => onOpenStorageTab?.("overview", undefined, "candidates")];
+    return [kind === "growth" ? "용량 변화 보기" : "개발 활동 보기",
+      () => onOpenStorageTab?.("overview", undefined, "developer-activity")];
+  })();
   return <div className="storage-evidence">
     {item.evidence.map((text, i) => <p key={i}>{text}</p>)}
     {destination === "worktrees" && <WorktreeCounts id={item.id} />}
@@ -276,9 +280,10 @@ function Evidence({ item, disabled, onOpenStorageTab, onHistory }: { item: Propo
 export function HomeStorage(props: Props) {
   const { compact, disabled, refreshSeq, setBusy, onOpenStorageTab, onHistory } = props;
   const cache = useCacheCleanup(setBusy);
-  const { item, defer, next, index, total, failed, retry } = useProposals(refreshSeq);
+  const { item, defer, next, index, total, loading, failed, retry } = useProposals(refreshSeq);
   const [expanded, setExpanded] = useState(false);
   const [tools, setTools] = useState(false);
+  const [checkingTools, setCheckingTools] = useState(false);
   const [review, setReview] = useState<string>();
   const open = !compact || expanded;
   return <div className="home-storage">
@@ -289,19 +294,19 @@ export function HomeStorage(props: Props) {
       <ChevronDown size={16} aria-hidden="true" />
     </button>}
     {open && <>
-      <CacheCleanup cache={cache} disabled={disabled} />
+      <CacheCleanup cache={cache} disabled={disabled || checkingTools} />
       <div className="storage-tools">
         <button disabled={disabled || cache.state.phase === "checking"} aria-expanded={tools} onClick={() => setTools(!tools)}>
           개발 도구 캐시<ChevronDown size={14} aria-hidden="true" />
         </button>
-        {tools && <ToolCleanup disabled={disabled} setBusy={setBusy} />}
+        {tools && <ToolCleanup disabled={disabled || cache.state.phase === "checking"} setBusy={setBusy} onChecking={setCheckingTools} />}
       </div>
       <section aria-label="따리의 제안">
         <TrendingUp size={20} aria-hidden="true" />
         <div>
           <h2>따리의 제안</h2>
           {failed ? <><p>제안을 불러오지 못했습니다.</p><button disabled={disabled} onClick={retry}>제안 다시 확인</button></>
-            : !item ? <p>지금 검토할 제안이 없습니다.</p> : <>
+            : loading ? <p>제안을 확인합니다.</p> : !item ? <p>지금 검토할 제안이 없습니다.</p> : <>
               <strong>{item.summary}</strong>
               {review === item.id && <Evidence key={item.id} {...props} item={item} />}
               {total > 1 && <button className="growth-next" disabled={disabled} onClick={() => { setReview(undefined); next(); }}>

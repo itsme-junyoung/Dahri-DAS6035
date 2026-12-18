@@ -232,3 +232,12 @@ def test_separate_cache_path_obeys_profile_lock(client: TestClient) -> None:
     lock.unlink()
     assert client.get(API + "/preview").json()["token"]
     assert target.exists()
+
+
+def test_governance_update_keeps_default_desktop_cache_scope(client):
+    from dahri_core.config import update_governance_config
+
+    state = client.app.state.dahri
+    simple("Application Support/Claude/Code Cache/js")
+    state.apply_config(update_governance_config(state.config.data_dir, onboarding_completed=True))
+    assert client.get(API + "/preview").json()["token"]

@@ -103,3 +103,16 @@ def test_timeout_unconfirmed(client, commands, monkeypatch):
     )
     result = client.post(URL + "/run", json=grant).json()
     assert result["outcome"] == "unknown" and result["free_delta_bytes"] is None
+
+
+def test_arrival_during_final_probe_cancels_tool(client, commands, monkeypatch):
+    old(GO, b"data")
+    grant = token(client)
+
+    def probe(**_):
+        old(GO.replace("2", "7"), b"new")
+        return HandleProbeResult("direct", frozenset(), frozenset(), time.monotonic())
+
+    monkeypatch.setattr(client.app.state.dahri.handle_guard, "probe", probe)
+    assert client.post(URL + "/run", json=grant).json()["outcome"] == "skipped"
+    assert not commands
