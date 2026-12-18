@@ -136,7 +136,6 @@ async def test_t33_session_0600_auth_nonce_bootstrap_cookie_csrf_and_csp(tmp_pat
         assert r_health.status_code == 200
         health = r_health.json()
         assert health["active_profile"] in {
-            "workstation-qwen38-q4",
             "balanced-qwen-8b-q4",
             "compact-qwen-4b-q4",
             "edge-qwen-2b-q4",

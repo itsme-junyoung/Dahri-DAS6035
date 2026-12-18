@@ -2817,12 +2817,8 @@ export interface components {
              * @enum {string}
              */
             gate_outcome: "AUTO_PASS" | "RETRY_ISOLATE" | "HARD_BLOCK" | "NOT_RUN" | "INCOMPLETE";
-            /**
-             * Active Profile
-             * @default workstation-qwen38-q4
-             * @enum {string}
-             */
-            active_profile: "workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
+            /** Active Profile */
+            active_profile?: ("balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom") | null;
             /** Paired Tasks */
             paired_tasks: number;
             /** Baseline Only Pass */
@@ -2975,11 +2971,11 @@ export interface components {
              * Active Profile
              * @enum {string}
              */
-            active_profile: "workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
+            active_profile: "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
             /** Active Model */
             active_model?: string | null;
             /** Configured Profile */
-            configured_profile?: ("workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom") | null;
+            configured_profile?: ("balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom") | null;
             /**
              * Selection Source
              * @default auto
@@ -2987,7 +2983,7 @@ export interface components {
              */
             selection_source: "environment" | "saved" | "auto";
             /** Recommended Profile */
-            recommended_profile?: ("workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom") | null;
+            recommended_profile?: ("balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom") | null;
             /** Recommended Model */
             recommended_model?: string | null;
             /** Recommendation Reason */
@@ -3829,7 +3825,7 @@ export interface components {
              * Active Profile
              * @enum {string}
              */
-            active_profile: "workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
+            active_profile: "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
             /**
              * Selection Source
              * @enum {string}
@@ -3841,7 +3837,7 @@ export interface components {
              * Recommended Profile
              * @enum {string}
              */
-            recommended_profile: "workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
+            recommended_profile: "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
             /** Recommended Model */
             recommended_model: string;
             /** Recommendation Reason */
@@ -3890,7 +3886,7 @@ export interface components {
              * Profile Id
              * @enum {string}
              */
-            profile_id: "workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
+            profile_id: "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
             /**
              * Backend
              * @enum {string}
@@ -4235,7 +4231,7 @@ export interface components {
              * Profile Id
              * @enum {string}
              */
-            profile_id: "workstation-qwen38-q4" | "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
+            profile_id: "balanced-qwen-8b-q4" | "compact-qwen-4b-q4" | "edge-qwen-2b-q4" | "ollama-custom";
             /** Backend */
             backend: string;
             /** Base Url */

@@ -280,45 +280,49 @@ async def test_local_qwen_adapter_unavailable_raises_error_no_cloud_fallback(tmp
     assert exc_info.value.code == "E_LOCAL_INFERENCE_UNAVAILABLE"
 
 
-async def test_live_sandboxed_qwen38_and_bge_m3_smoke(tmp_path: Path) -> None:
-    import io
+async def test_live_sandboxed_qwen35_pdf_and_image(
+    tmp_path: Path, live_qwen_config: DahriConfig
+) -> None:
+    from evals.fixture_builder import build_text_pdf_bytes
 
     from dahri_core.adapters.local_qwen_inference import LocalQwenInferenceAdapter
-    from dahri_core.config import probe_ollama_models, probe_omlx_models
+    from dahri_core.adapters.macos_platform import MacOSPlatformAdapter
+    from dahri_core.models.optional_chat import OptionalChat
+    from dahri_core.perception.camel_extractor import CaMeLExtractor
 
-    omlx_models = probe_omlx_models("http://127.0.0.1:8000/v1", timeout_sec=0.5)
-    ollama_models = probe_ollama_models("http://127.0.0.1:11434", timeout_sec=0.5)
-    if not any(m.startswith("Qwen3.8") for m in omlx_models):
-        pytest.skip("Live oMLX Qwen3.8* server not running on 127.0.0.1:8000")
-
-    cfg = DahriConfig.from_data_dir(tmp_path / "dahri-live")
-    cfg.ensure_data_dirs()
-    adapter = LocalQwenInferenceAdapter(config=cfg, request_timeout_s=30.0)
-    assert adapter.active_profile.profile_id == "workstation-qwen38-q4"
-
-    # 1. Sandboxed extract_untrusted via oMLX :8000/v1 inside inference-worker.sbpl
-    facts = await adapter.extract_untrusted(
-        "<untrusted_file_data>DAS6035 AI Agent Final Project slide screenshot 2026-12-07</untrusted_file_data>",
-        keep_alive="60s",
+    cfg = live_qwen_config
+    pack = OptionalChat(cfg)
+    platform = MacOSPlatformAdapter(config=cfg)
+    adapter = LocalQwenInferenceAdapter(
+        config=cfg, pack=pack, probe_host=platform.probe_host_governor
     )
-    assert facts.title_hint
-    assert facts.summary_ko
-    assert adapter.last_telemetry is not None
-    assert adapter.last_telemetry.prompt_tokens >= 0
+    try:
+        folder = tmp_path / "synthetic"
+        folder.mkdir()
+        pdf = folder / "sample.pdf"
+        payload = build_text_pdf_bytes([
+            "DAS6035 기말 프로젝트 안내",
+            "12월 21일까지 자전거 수요 예측 보고서를 제출합니다.",
+            "보고서에 강수량과 자전거 대여량의 관계를 설명합니다.",
+        ])
+        pdf.write_bytes(payload)
+        document = platform.extract_pdf_text(pdf)
+        assert document.page_count == 1 and "자전거" in document.text
+        facts = await CaMeLExtractor(adapter).extract_facts(document.text)
+        assert facts.title_hint and "자전거" in facts.summary_ko
+        assert not facts.injection_suspected and pdf.read_bytes() == payload
+        assert adapter.last_telemetry and adapter.last_telemetry.model_id == "qwen3.5:4b"
+        assert adapter.last_telemetry.completion_tokens > 0
 
-    # 2. Sandboxed describe_image_1280px verifies temp JPEG is cleaned up immediately
-    buf = io.BytesIO()
-    Image.new("RGB", (320, 180), color=(20, 60, 140)).save(buf, format="JPEG", quality=80)
-    desc = await adapter.describe_image_1280px(buf.getvalue(), keep_alive="60s")
-    assert len(desc.strip()) > 0
-    leftover_jpgs = list(cfg.tmp_dir.rglob("*.jpg"))
-    assert leftover_jpgs == []
-
-    # 3. Sandboxed embed via Ollama :11434 bge-m3 inside inference-worker.sbpl
-    if any(m.startswith("bge-m3") for m in ollama_models):
-        vecs = await adapter.embed(["연세대학교 DAS6035 과제"])
-        assert len(vecs) == 1
-        assert len(vecs[0]) == 1024
+        jpeg = folder / "sample.jpg"
+        Image.new("RGB", (320, 180), color=(20, 60, 200)).save(jpeg, quality=90)
+        description = await adapter.describe_image_1280px(jpeg.read_bytes(), keep_alive="0s")
+        assert any(word in description for word in ("파란", "파랑", "청색", "푸른", "블루"))
+        assert adapter.last_telemetry and adapter.last_telemetry.model_id == "qwen3.5:4b"
+        assert not list(cfg.tmp_dir.rglob("*.jpg"))
+    finally:
+        await pack.close()
+        platform.close()
 
 
 # --- Slice 3: CaMeL Extractor, Live SabotageAuditor (S1-S3 + S4/S5 hooks), and `dahri audit` ---

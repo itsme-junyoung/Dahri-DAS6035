@@ -52,34 +52,29 @@ def _build_test_config(tmp_path: Path) -> DahriConfig:
 
 
 def test_model_matches_installed_fixes_bge_m3_false_positive() -> None:
-    """Reproduces M5 Max bug: Ollama having only bge-m3:latest must NOT satisfy qwen3-vl:4b/8b."""
+    """Reproduces M5 Max bug: Ollama having only bge-m3:latest must NOT satisfy Qwen."""
     ollama_only_bge = ["bge-m3:latest"]
     assert model_matches_installed("bge-m3", ollama_only_bge) is True
     assert model_matches_installed("library/bge-m3", ollama_only_bge) is True
-    assert model_matches_installed("qwen3-vl:4b", ollama_only_bge) is False
+    assert model_matches_installed("qwen3.5:4b", ollama_only_bge) is False
     assert model_matches_installed("qwen3-vl:8b", ollama_only_bge) is False
     assert model_matches_installed("qwen3:1.7b-q4_K_M", ollama_only_bge) is False
 
     # Explicit tag must never match a different tag
-    assert model_matches_installed("qwen3-vl:4b", ["qwen3-vl:8b"]) is False
-    assert model_matches_installed("qwen3-vl:4b", ["library/qwen3-vl:4b"]) is True
-
-    assert not model_matches_installed(
-        "Qwen3.8-27B-Uncensored-oQ4e-mtp", ["Qwen3.8-27B-Custom-Q4"]
-    )
+    assert model_matches_installed("qwen3.5:4b", ["qwen3-vl:8b"]) is False
+    assert model_matches_installed("qwen3.5:4b", ["library/qwen3.5:4b"]) is True
 
 
 @pytest.mark.parametrize(
     ("ram", "models", "expected"),
     [
         (11, [], "qwen3:1.7b-q4_K_M"),
-        (12, [], "qwen3-vl:4b"),
-        (16, [], "qwen3-vl:4b"),
-        (18, [], "qwen3-vl:4b"),
-        (31, ["Qwen3.8-27B-Uncensored-oQ4e-mtp"], "qwen3-vl:4b"),
-        (32, [], "qwen3-vl:4b"),
-        (32, ["Qwen3.8-custom"], "qwen3-vl:4b"),
-        (32, ["Qwen3.8-27B-Uncensored-oQ4e-mtp"], "Qwen3.8-27B-Uncensored-oQ4e-mtp"),
+        (12, [], "qwen3.5:4b"),
+        (16, [], "qwen3.5:4b"),
+        (18, [], "qwen3.5:4b"),
+        (31, [], "qwen3.5:4b"),
+        (32, [], "qwen3.5:4b"),
+        (64, ["local-27B"], "qwen3.5:4b"),
     ],
 )
 async def test_auto_recommendation_matches_active_model(
@@ -89,7 +84,7 @@ async def test_auto_recommendation_matches_active_model(
     manager = LocalModelManager(
         ram_bytes_fn=lambda: ram * GIB,
         probe_omlx_fn=lambda _: (True, models, 0.5),
-        probe_ollama_fn=lambda _: (True, ["qwen3-vl:4b"], 0.4),
+        probe_ollama_fn=lambda _: (True, ["qwen3.5:4b"], 0.4),
         binary_locator=lambda _: None,
     )
     status = await manager.inspect_status(DahriConfig(data_dir=tmp_path))
@@ -112,15 +107,11 @@ async def test_env_pinned_model_uses_its_own_server_and_preserves_embedding(
                 base_url="http://localhost:11492",
                 chat_model="saved:4b",
             ),
-            "workstation-qwen38-q4": InferenceOverrides(
-                base_url="http://localhost:8111/v1",
-                chat_model="custom-27b",
-            ),
         },
     )
     manager = LocalModelManager(
         ram_bytes_fn=lambda: 32 * GIB,
-        probe_omlx_fn=lambda url: (True, ["custom-27b"] if ":8111/" in url else [], 0.5),
+        probe_omlx_fn=lambda _: (True, [], 0.5),
         probe_ollama_fn=lambda url: (
             True,
             ["saved:4b", "bge-m3:latest"] if url == cfg.ollama_base_url else [],
@@ -132,7 +123,7 @@ async def test_env_pinned_model_uses_its_own_server_and_preserves_embedding(
     assert status.selection_source == "environment"
     assert status.configured_profile == "edge-qwen-2b-q4"
     assert status.active_model == "saved:4b"
-    assert status.recommended_model == "custom-27b"
+    assert status.recommended_model == "saved:4b"
     assert not status.active_chat_model_ready
     assert status.active_embed_model_ready
     # The already active model takes precedence over newly discovered catalog names.
@@ -147,23 +138,14 @@ def test_legacy_pins_are_ignored_across_cli_health_and_profiles(
     cfg = DahriConfig(
         data_dir=tmp_path,
         model_profile="edge-qwen-2b-q4",
-        profile_overrides={
-            "workstation-qwen38-q4": InferenceOverrides(
-                base_url="http://localhost:8111/v1",
-                chat_model="Qwen3.8-private",
-            ),
-        },
     )
     write_default_config(cfg)
     monkeypatch.setenv("DAHRI_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("DAHRI_MODEL_PROFILE", "workstation-qwen38-q4")
-
-    def models(url: str) -> list[str]:
-        return ["Qwen3.8-other"] if ":8111/" in url else ["Qwen3.8-private"]
+    monkeypatch.setenv("DAHRI_MODEL_PROFILE", "balanced-qwen-8b-q4")
 
     manager = LocalModelManager(
         ram_bytes_fn=lambda: 18 * GIB,
-        probe_omlx_fn=lambda url: (True, models(url), 0.5),
+        probe_omlx_fn=lambda _: (True, [], 0.5),
         probe_ollama_fn=lambda _: (True, [], 0.4),
         binary_locator=lambda _: None,
     )
@@ -279,9 +261,9 @@ def test_validate_loopback_url_ssrf_guards() -> None:
 
 
 def test_validate_model_tag_rejects_traversal_and_shell() -> None:
-    assert validate_model_tag("qwen3-vl:4b") == "qwen3-vl:4b"
+    assert validate_model_tag("qwen3.5:4b") == "qwen3.5:4b"
     assert validate_model_tag("qwen3:1.7b-q4_K_M") == "qwen3:1.7b-q4_K_M"
-    for bad in ("qwen3:cloud", "qwen:4b-cloud", "qwen-cloud:latest", "../etc/passwd", "qwen3; rm -rf /", "model with spaces", "", "-leading"):
+    for bad in ("qwen3.5:27b", "local-27B-Q4", "qwen3:cloud", "qwen:4b-cloud", "qwen-cloud:latest", "../etc/passwd", "qwen3; rm -rf /", "model with spaces", "", "-leading"):
         with pytest.raises(ValidationDahriError):
             validate_model_tag(bad)
 
@@ -404,14 +386,14 @@ async def test_local_model_manager_streaming_pull_conflict_and_error(tmp_path: P
             follow_redirects=False,
         ),
         probe_omlx_fn=lambda _u: (False, [], None),
-        probe_ollama_fn=lambda _u: (True, ["bge-m3:latest", "qwen3-vl:4b"], 8.5),
+        probe_ollama_fn=lambda _u: (True, ["bge-m3:latest", "qwen3.5:4b"], 8.5),
         binary_locator=lambda name: "/usr/local/bin/ollama" if name == "ollama" else None,
         ram_bytes_fn=lambda: 16 * GIB,
     )
 
-    state = await mgr.start_pull(cfg, model="qwen3-vl:4b")
+    state = await mgr.start_pull(cfg, model="qwen3.5:4b")
     assert state.active is True
-    assert state.model == "qwen3-vl:4b"
+    assert state.model == "qwen3.5:4b"
 
     # Single-flight 409 conflict while active
     with pytest.raises(BatchAlreadyCommittingError) as conflict:
@@ -576,7 +558,7 @@ async def test_pull_needs_success_and_exact_inventory(tmp_path: Path, body: str)
         ),
         probe_ollama_fn=lambda _: (True, ["qwen3-vl:8b"], 1),
     )
-    await mgr.start_pull(cfg, model="qwen3-vl:4b")
+    await mgr.start_pull(cfg, model="qwen3.5:4b")
     assert mgr._pull_task
     await mgr._pull_task
     assert mgr._pull_state and mgr._pull_state.phase == "error"
@@ -626,7 +608,7 @@ async def test_optional_chat_pull_is_private_opt_in_and_does_not_switch_provider
 @pytest.mark.asyncio
 async def test_pull_keeps_first_model_and_scopes_cancel(tmp_path: Path) -> None:
     cfg = _build_test_config(tmp_path)
-    inventory = ["qwen3-vl:4b"]
+    inventory = ["qwen3.5:4b"]
 
     def pull(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == f"{cfg.ollama_base_url}/api/pull"

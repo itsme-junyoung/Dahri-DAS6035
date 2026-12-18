@@ -1,8 +1,9 @@
-"""Dahri configuration, disjoint $DAHRI_DATA_DIR layout, and 3-tier Qwen ModelProfileRegistry."""
+"""Dahri configuration, disjoint $DAHRI_DATA_DIR layout, and Qwen ModelProfileRegistry."""
 
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -34,6 +35,13 @@ ChatProvider = Literal["local", "off"]
 StoredChatProvider = Literal["apple", "profile", "local", "ollama", "off"]
 
 GIB = 1024**3
+CHAT_MODEL = "qwen3.5:4b"
+
+
+def is_retired_model(name: str) -> bool:
+    """Exclude old model tags even when supplied as custom aliases or overrides."""
+    return re.search(r"(?<![0-9])27b(?![a-z0-9])", name, re.IGNORECASE) is not None
+
 
 DEFAULT_CANONICAL_DESTINATION_SUBDIRS: dict[CanonicalDestId, str] = {
     "courses": "~/Documents/Dahri/Courses",
@@ -268,7 +276,7 @@ def detect_host_ram_bytes() -> int:
 
 
 class ModelProfileRegistry:
-    """Live-probed 4-tier quantized Qwen profile registry and hardware auto-resolver."""
+    """Model presets for diagnostics and local evaluation."""
 
     def __init__(
         self,
@@ -285,21 +293,6 @@ class ModelProfileRegistry:
             dict(profile_overrides) if profile_overrides else {}
         )
         self._profiles: dict[ModelProfileId, ModelProfileSpec] = {
-            "workstation-qwen38-q4": ModelProfileSpec(
-                profile_id="workstation-qwen38-q4",
-                backend="openai_compat_local",
-                base_url=omlx_base_url,
-                chat_model="Qwen3.8-27B-Uncensored-oQ4e-mtp",
-                vlm_model="Qwen3.8-27B-Uncensored-oQ4e-mtp",
-                embed_backend="ollama_local",
-                embed_base_url=ollama_base_url,
-                embed_model="bge-m3",
-                num_ctx=8192,
-                concurrency=2,
-                keep_alive="10m",
-                disable_thinking=True,
-                context_budget=BUDGET_8192,
-            ),
             "balanced-qwen-8b-q4": ModelProfileSpec(
                 profile_id="balanced-qwen-8b-q4",
                 backend="ollama_local",
@@ -319,8 +312,8 @@ class ModelProfileRegistry:
                 profile_id="compact-qwen-4b-q4",
                 backend="ollama_local",
                 base_url=ollama_base_url,
-                chat_model="qwen3-vl:4b",
-                vlm_model="qwen3-vl:4b",
+                chat_model=CHAT_MODEL,
+                vlm_model=CHAT_MODEL,
                 embed_backend="ollama_local",
                 embed_base_url=ollama_base_url,
                 embed_model="bge-m3",
@@ -348,7 +341,7 @@ class ModelProfileRegistry:
         }
         # A user-supplied server is never a hardware recommendation or a pull target.
         saved = self._profile_overrides.get("ollama-custom")
-        if saved and saved.base_url and saved.chat_model:
+        if saved and saved.base_url and saved.chat_model and not is_retired_model(saved.chat_model):
             self._profiles["ollama-custom"] = ModelProfileSpec(
                 profile_id="ollama-custom",
                 backend="ollama_local",
@@ -375,7 +368,9 @@ class ModelProfileRegistry:
     def _apply_single_override(
         self, spec: ModelProfileSpec, ov: InferenceOverrides | None
     ) -> ModelProfileSpec:
-        if ov is None:
+        if ov is None or any(
+            is_retired_model(tag) for tag in (ov.chat_model, ov.vlm_model, ov.embed_model) if tag
+        ):
             return spec
         updates: dict[str, Any] = {}
         if ov.backend is not None:
@@ -474,17 +469,10 @@ class ModelProfileRegistry:
         omlx_models: list[str] | None = None,
         omlx_probe: Callable[[str], list[str]] | None = None,
     ) -> ModelProfileSpec:
-        """Recommend from physical memory and the exact configured oMLX model only."""
+        """Keep automatic selection independent of other local model servers."""
+        del omlx_models, omlx_probe  # Compatibility with callers that pass server inventory.
         if ram_bytes < 12 * GIB:
             return self._apply_overrides(self.get("edge-qwen-2b-q4"))
-        if ram_bytes >= 32 * GIB:
-            workstation = self._apply_overrides(self.get("workstation-qwen38-q4"))
-            if workstation.backend == "openai_compat_local":
-                served = omlx_models
-                if served is None:
-                    served = (omlx_probe or probe_omlx_models)(workstation.base_url)
-                if chat_model_installed(workstation, served):
-                    return workstation
         return self._apply_overrides(self.get("compact-qwen-4b-q4"))
 
     def resolve_profile(
@@ -507,9 +495,7 @@ class ModelProfileRegistry:
         selected = raw_env or config_profile
         if selected is None:
             return self.recommend_profile(
-                host_state.ram_total_bytes if host_state else detect_host_ram_bytes(),
-                omlx_models=omlx_models,
-                omlx_probe=omlx_probe,
+                host_state.ram_total_bytes if host_state else detect_host_ram_bytes()
             )
         if selected == "balanced-qwen-8b-q4":
             return self._apply_overrides(
@@ -859,6 +845,7 @@ def load_config(data_dir: Path | str | None = None) -> DahriConfig:
     )
 
     valid_profile_ids = get_args(ModelProfileId)
+    stored_profile = raw.get("model_profile")
     profile_overrides: dict[ModelProfileId, InferenceOverrides] = {}
     raw_profiles = raw.get("profiles")
     if isinstance(raw_profiles, dict):
@@ -890,7 +877,8 @@ def load_config(data_dir: Path | str | None = None) -> DahriConfig:
         "git_observation_roots": [_expand(p) for p in raw.get("git_observation_roots", [])],
         "canonical_destinations": dest_table,
         "deadlines": deadlines,
-        "model_profile": raw.get("model_profile"),
+        # Ignore retired selections without rewriting the user's TOML on read.
+        "model_profile": stored_profile if stored_profile in valid_profile_ids else None,
         "chat_provider": raw.get("chat_provider"),
         "qwen_features_enabled": raw.get("qwen_features_enabled", False),
         "chat_ollama": raw.get("chat_ollama"),
@@ -1109,6 +1097,8 @@ __all__ = [
     "ModelProfileRegistry",
     "SacredFences",
     "StewardConfig",
+    "CHAT_MODEL",
+    "is_retired_model",
     "chat_model_installed",
     "detect_host_ram_bytes",
     "detect_macos_screenshot_dir",

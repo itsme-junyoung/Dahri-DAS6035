@@ -6,11 +6,11 @@ import type { GovernanceResponse, HealthResponse } from "../lib/types";
 
 const MOCK_HEALTH: HealthResponse = {
   status: "ok",
-  active_profile: "workstation-qwen38-q4",
-  active_model: "Qwen3.8-27B-Uncensored-oQ4e-mtp",
+  active_profile: "compact-qwen-4b-q4",
+  active_model: "qwen3.5:4b",
   omlx_ok: true,
   ollama_ok: true,
-  models_loaded: ["Qwen3.8-27B-Uncensored-oQ4e-mtp", "bge-m3"],
+  models_loaded: ["qwen3.5:4b", "bge-m3"],
   ttft_ms: 280,
   mole_version: "1.75.0",
   vector_enabled: true,

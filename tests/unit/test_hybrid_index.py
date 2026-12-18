@@ -59,7 +59,7 @@ def test_t01_hangul_2gram_extractor_and_short_query_recall_under_100ms_p95(tmp_p
 
     db = Database(tmp_path / "dahri.sqlite3")
     db.apply_migrations()
-    inf = FakeInferenceAdapter(profile_id="workstation-qwen38-q4")
+    inf = FakeInferenceAdapter()
     idx = HybridKnowledgeIndex(db=db, inference=inf)
 
     # Seed 50 documents including 3 canonical Korean recall targets

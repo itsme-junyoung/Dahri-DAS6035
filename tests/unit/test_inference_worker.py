@@ -10,6 +10,11 @@ import pytest
 from dahri_core.config import ModelProfileRegistry
 from dahri_core.workers import inference_worker
 
+SYNTHETIC_OPENAI_PROFILE = {
+    "backend": "openai_compat_local",
+    "base_url": "http://127.0.0.1:8000/v1",
+    "chat_model": "Qwen3.5-test",
+}
 MODEL = "FROM /private/blobs/sha256-" + "b" * 64
 PROJECTOR = "FROM /private/blobs/sha256-" + "c" * 64
 LOCAL_INFO = {"details": {"format": "gguf"}, "modelfile": MODEL}
@@ -91,8 +96,8 @@ def worker(monkeypatch, capsys, tmp_path):
     ],
 )
 def test_worker_rejects_unfinished_generations(worker, op, params, reply):
-    profile = "workstation-qwen38-q4" if "choices" in reply else "compact-qwen-4b-q4"
-    result, _ = worker(op, reply, profile_id=profile, **params)
+    overrides = SYNTHETIC_OPENAI_PROFILE if "choices" in reply else None
+    result, _ = worker(op, reply, overrides=overrides, **params)
     assert not result["ok"] and result["error_code"] == "E_VALIDATION_ERROR"
     assert "result" not in result
 
@@ -126,7 +131,7 @@ def test_worker_limits_each_task_and_keeps_file_content_out_of_instructions(
     assert (
         "강의.pdf" not in system["content"] and "<untrusted_file_data>수업" not in system["content"]
     )
-    assert "think" not in body  # compact Qwen3-VL does not require a thinking switch
+    assert body["think"] is False
     assert 0 < body["options"]["num_predict"] <= 1024
     if op in {"plan_batch", "extract_untrusted"}:
         assert result["result"] == json.loads(answer) and body["format"] == "json"
@@ -137,7 +142,7 @@ def test_worker_limits_each_task_and_keeps_file_content_out_of_instructions(
 def test_worker_uses_engine_specific_generation_controls(worker):
     reply = {"choices": [{"message": {"content": "안녕하세요."}, "finish_reason": "stop"}]}
     result, [omlx] = worker(
-        "conversation", reply, profile_id="workstation-qwen38-q4", message="안녕"
+        "conversation", reply, overrides=SYNTHETIC_OPENAI_PROFILE, message="안녕"
     )
     assert result["ok"] and omlx["chat_template_kwargs"] == {"enable_thinking": False}
     assert 0 < omlx["max_tokens"] < 1024
@@ -181,6 +186,7 @@ def test_worker_keeps_current_korean_request_and_only_complete_recent_exchanges(
     current = "다" * 650 + "두 번째만, 이름은 그대로"
     result, [_, body] = worker("conversation", reply, message=current, history=history)
     assert result["ok"]
+    assert "한글" in body["messages"][0]["content"]
     assert [m["content"] for m in body["messages"][1:]] == [
         "무엇을 할 수 있나요?",
         "검색합니다.",
@@ -335,8 +341,14 @@ def test_worker_accepts_only_a_verified_local_vision_pair(worker):
 
 def test_worker_rejects_different_omlx_conversion(worker):
     reply = {
-        "model": "Qwen3.8-other",
+        "model": "Qwen3.5-other",
         "choices": [{"message": {"content": "네."}, "finish_reason": "stop"}],
     }
-    result, _ = worker("conversation", reply, profile_id="workstation-qwen38-q4", message="안녕")
+    result, _ = worker("conversation", reply, overrides=SYNTHETIC_OPENAI_PROFILE, message="안녕")
     assert not result["ok"]
+
+
+@pytest.mark.parametrize("model", [None, "", "qwen3.5:27b", "other-27B-Q4"])
+def test_worker_rejects_missing_or_retired_models_before_http(worker, model):
+    result, requests = worker("conversation", {}, overrides={"chat_model": model}, message="안녕")
+    assert not result["ok"] and not requests

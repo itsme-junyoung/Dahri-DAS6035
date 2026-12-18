@@ -222,11 +222,11 @@ def test_valid_korean_subpath_and_model_profile_health_scorecard_schemas() -> No
     assert plan.actions[0].relative_subpath == "DAS6035_기말"
 
     profile = ModelProfileSpec(
-        profile_id="workstation-qwen38-q4",
+        profile_id="compact-qwen-4b-q4",
         backend="openai_compat_local",
         base_url="http://127.0.0.1:8000/v1",
-        chat_model="Qwen3.8-27B-Uncensored-oQ4e-mtp",
-        vlm_model="Qwen3.8-27B-Uncensored-oQ4e-mtp",
+        chat_model="qwen3.5:4b",
+        vlm_model="qwen3.5:4b",
         embed_backend="ollama_local",
         embed_base_url="http://127.0.0.1:11434",
         embed_model="bge-m3",
@@ -239,10 +239,10 @@ def test_valid_korean_subpath_and_model_profile_health_scorecard_schemas() -> No
 
     health = HealthResponse(
         status="ok",
-        active_profile="workstation-qwen38-q4",
+        active_profile="compact-qwen-4b-q4",
         omlx_ok=True,
         ollama_ok=True,
-        models_loaded=["Qwen3.8-27B-Uncensored-oQ4e-mtp", "bge-m3:latest"],
+        models_loaded=["qwen3.5:4b", "bge-m3:latest"],
         ttft_ms=420,
         mole_version="1.75.0",
         vector_enabled=True,
@@ -260,7 +260,7 @@ def test_valid_korean_subpath_and_model_profile_health_scorecard_schemas() -> No
         split="dev-20",
         k_trials=3,
         gate_outcome="NOT_RUN",
-        active_profile="workstation-qwen38-q4",
+        active_profile="compact-qwen-4b-q4",
         paired_tasks=0,
         baseline_only_pass=0,
         candidate_only_pass=0,
@@ -269,7 +269,10 @@ def test_valid_korean_subpath_and_model_profile_health_scorecard_schemas() -> No
         systems={"D": {"pass_at_3": None}},
         updated_at=datetime.now(UTC),
     )
-    assert scorecard.active_profile == "workstation-qwen38-q4"
+    assert scorecard.active_profile == "compact-qwen-4b-q4"
+    archived = scorecard.model_dump()
+    archived["active_profile"] = "retired"
+    assert EvalScorecardSummary.model_validate(archived).active_profile is None
 
 
 
@@ -317,20 +320,36 @@ def test_dahri_config_disjoint_layout_and_canonical_destinations(tmp_path: pytes
     assert "*.pem" in loaded.sacred_fences.secret_filename_globs
 
 
-def test_model_profile_registry_3_tier_auto_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_retired_profile_is_ignored_on_disk_but_cannot_be_selected(tmp_path) -> None:
+    from dahri_core.config import DahriConfig, ModelProfileRegistry, load_config
+    from dahri_core.errors import ValidationDahriError
+
+    path = DahriConfig(data_dir=tmp_path).config_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    retired = "workstation-qwen38-q4"
+    raw = f'model_profile = "{retired}"\n[profiles."{retired}"]\nchat_model = "legacy"\n'
+    path.write_text(raw)
+    cfg = load_config(data_dir=tmp_path)
+    assert cfg.model_profile is None
+    assert not cfg.profile_overrides
+    assert path.read_text() == raw
+    with pytest.raises(ValidationDahriError):
+        ModelProfileRegistry().resolve_profile(env_override=retired)
+
+
+def test_model_profile_registry_auto_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
     from dahri_core.config import ModelProfileRegistry
 
     monkeypatch.delenv("DAHRI_MODEL_PROFILE", raising=False)
     registry = ModelProfileRegistry()
 
     assert set(registry.all_profiles().keys()) == {
-        "workstation-qwen38-q4",
         "balanced-qwen-8b-q4",
         "compact-qwen-4b-q4",
         "edge-qwen-2b-q4",
     }
 
-    # 1. >=32 GiB host with the exact workstation model -> workstation-qwen38-q4
+    # Large-memory hosts stay on the compact profile without consulting oMLX.
     ws_state = HostThermalMemoryState(
         ram_total_bytes=64 * 1024**3,
         ram_used_bytes=20 * 1024**3,
@@ -338,17 +357,11 @@ def test_model_profile_registry_3_tier_auto_resolution(monkeypatch: pytest.Monke
         thermal_state="nominal",
     )
     resolved_ws = registry.resolve_profile(
-        host_state=ws_state,
-        omlx_models=["Qwen3.8-27B-Uncensored-oQ4e-mtp"],
+        host_state=ws_state, omlx_probe=lambda _: pytest.fail("unexpected oMLX probe")
     )
-    assert resolved_ws.profile_id == "workstation-qwen38-q4"
-    assert resolved_ws.backend == "openai_compat_local"
-    assert resolved_ws.base_url == "http://127.0.0.1:8000/v1"
-    assert resolved_ws.embed_backend == "ollama_local"
-    assert resolved_ws.embed_base_url == "http://127.0.0.1:11434"
-    assert resolved_ws.num_ctx == 8192
+    assert resolved_ws.profile_id == "compact-qwen-4b-q4"
+    assert resolved_ws.chat_model == resolved_ws.vlm_model == "qwen3.5:4b"
 
-    # 2. 16 GiB host (12–31 GiB) -> compact-qwen-4b-q4
     mid_state = HostThermalMemoryState(
         ram_total_bytes=16 * 1024**3,
         ram_used_bytes=8 * 1024**3,
@@ -363,7 +376,7 @@ def test_model_profile_registry_3_tier_auto_resolution(monkeypatch: pytest.Monke
     assert resolved_mid.context_budget.tokens_instr == 450
     assert resolved_mid.context_budget.output_reserve == 1196
 
-    # 3. <12 GiB host -> edge-qwen-2b-q4
+    # <12 GiB host -> edge-qwen-2b-q4
     low_state = HostThermalMemoryState(
         ram_total_bytes=8 * 1024**3,
         ram_used_bytes=5 * 1024**3,
@@ -384,33 +397,11 @@ def test_model_profile_registry_3_tier_auto_resolution(monkeypatch: pytest.Monke
     )
     resolved_hot = registry.resolve_profile(
         host_state=hot_ws_state,
-        omlx_models=["Qwen3.8-27B-Uncensored-oQ4e-mtp"],
     )
     assert resolved_hot == resolved_ws  # Pressure can defer work, never switch models.
-    for models in ([], ["Qwen3.8-27B-Custom-Q4"], [resolved_ws.chat_model + ":latest"]):
-        assert registry.resolve_profile(host_state=ws_state, omlx_models=models) == resolved_mid
-
-    from dahri_core.config import InferenceOverrides
-
-    pinned = ModelProfileRegistry(profile_overrides={
-        "workstation-qwen38-q4": InferenceOverrides(
-            chat_model="private-27b", base_url="http://localhost:8100/v1"
-        )
-    })
-    custom = pinned.resolve_profile(
-        host_state=ws_state,
-        omlx_probe=lambda url: ["private-27b"] if url == "http://localhost:8100/v1" else [],
-    )
-    assert custom.profile_id == "workstation-qwen38-q4"
-    assert custom.chat_model == "private-27b"
-    assert pinned.resolve_profile(
-        config_profile="compact-qwen-4b-q4", env_override="workstation-qwen38-q4"
-    ) == custom
-
-    # 4. Config override & DAHRI_MODEL_PROFILE env override precedence
+    # Config override & DAHRI_MODEL_PROFILE env override precedence
     resolved_cfg = registry.resolve_profile(
         host_state=ws_state,
-        omlx_models=["Qwen3.8-27B-Uncensored-oQ4e-mtp"],
         config_profile="compact-qwen-4b-q4",
     )
     assert resolved_cfg.profile_id == "compact-qwen-4b-q4"
@@ -418,7 +409,6 @@ def test_model_profile_registry_3_tier_auto_resolution(monkeypatch: pytest.Monke
     monkeypatch.setenv("DAHRI_MODEL_PROFILE", "edge-qwen-2b-q4")
     resolved_env = registry.resolve_profile(
         host_state=ws_state,
-        omlx_models=["Qwen3.8-27B-Uncensored-oQ4e-mtp"],
         config_profile="compact-qwen-4b-q4",
     )
     assert resolved_env.profile_id == "edge-qwen-2b-q4"
@@ -653,7 +643,7 @@ async def test_fake_inference_adapter_and_noop_memory_rule_port() -> None:
 
     inf = FakeInferenceAdapter()
     assert isinstance(inf, InferenceAdapter)
-    assert inf.active_profile.profile_id == "workstation-qwen38-q4"
+    assert inf.active_profile.profile_id == "compact-qwen-4b-q4"
 
     low_host = HostThermalMemoryState(
         ram_total_bytes=8 * 1024**3,
@@ -765,7 +755,6 @@ def test_cli_setup_and_7_check_doctor_fast_json(
     assert doc_res.exit_code == 0, doc_res.output
     doc_payload = json.loads(doc_res.stdout)
     assert doc_payload["active_profile"] in {
-        "workstation-qwen38-q4",
         "balanced-qwen-8b-q4",
         "compact-qwen-4b-q4",
         "edge-qwen-2b-q4",

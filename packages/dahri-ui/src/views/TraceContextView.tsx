@@ -268,28 +268,17 @@ export function TraceContextView({
   const selectedSpan: TraceSpan | null =
     spans.find((s) => s.span_id === selectedSpanId) ?? spans[spans.length - 1] ?? null;
 
-  // Resolve active profile from span payload -> detail -> run summary -> health
-  const resolvedProfileId: ModelProfileId = useMemo(() => {
-    const fromSpan = selectedSpan?.payload_summary?.active_profile;
-    if (
-      fromSpan === "workstation-qwen38-q4" ||
-      fromSpan === "balanced-qwen-8b-q4" ||
-      fromSpan === "compact-qwen-4b-q4" ||
-      fromSpan === "edge-qwen-2b-q4" ||
-      fromSpan === "ollama-custom"
-    ) {
-      return fromSpan;
-    }
-    return (
-      detail?.active_profile ??
-      activeRunSummary?.active_profile ??
-      health?.active_profile ??
-      "workstation-qwen38-q4"
-    );
-  }, [selectedSpan, detail, activeRunSummary, health]);
-
-  const profileMeta = MODEL_PROFILE_META[resolvedProfileId];
-  const budgetCaps = CONTEXT_BUDGET_CAPS[profileMeta.numCtx];
+  // Keep an unknown historical model distinct from the current installation.
+  const recordedProfile =
+    selectedSpan?.payload_summary?.active_profile ??
+    detail?.active_profile ??
+    activeRunSummary?.active_profile ??
+    health?.active_profile;
+  const profileMeta =
+    typeof recordedProfile === "string" && Object.hasOwn(MODEL_PROFILE_META, recordedProfile)
+      ? MODEL_PROFILE_META[recordedProfile as ModelProfileId]
+      : null;
+  const budgetCaps = CONTEXT_BUDGET_CAPS[profileMeta?.numCtx ?? 4096];
 
   // Pick span that recorded context tokens (usually PLAN or selectedSpan)
   const budgetSpan = useMemo(() => {
@@ -1499,8 +1488,8 @@ export function TraceContextView({
           style={{ borderColor: "var(--border-hairline)" }}
         >
           <ModelProfileBadge
-            profileId={resolvedProfileId}
-            health={health}
+            profileId={profileMeta?.profileId}
+            health={profileMeta ? health : null}
             kvHitPct={kvHitPct}
             ttftMs={ttftMs}
             variant="expanded"
@@ -1524,7 +1513,7 @@ export function TraceContextView({
               >
                 <Layers size={14} style={{ color: "var(--accent)" }} aria-hidden="true" />
                 <span>컨텍스트 사용량 (프롬프트 캐시)</span>
-                {profileMeta.isLowRamFallback && (
+                {profileMeta?.isLowRamFallback && (
                   <span
                     className="px-2 py-0.5 rounded-[4px] text-[12px] font-medium border"
                     style={{

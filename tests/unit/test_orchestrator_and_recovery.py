@@ -68,7 +68,7 @@ def test_context_assembler_8192_and_4096_overflow_priority_and_kv_hit() -> None:
     )
 
     registry = ModelProfileRegistry()
-    ws_profile = registry.get("workstation-qwen38-q4")
+    large_profile = registry.get("balanced-qwen-8b-q4")
     compact_profile = registry.get("compact-qwen-4b-q4")
 
     huge_history = "history_token " * 3000
@@ -82,7 +82,7 @@ def test_context_assembler_8192_and_4096_overflow_priority_and_kv_hit() -> None:
         memory=huge_memory,
         history=huge_history,
         state="CURRENT_STATE_IMMUTABLE",
-        profile=ws_profile,
+        profile=large_profile,
     )
     assert ctx_8192.tokens_instr <= 900
     assert ctx_8192.tokens_tools <= 800

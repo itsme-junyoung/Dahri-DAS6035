@@ -62,7 +62,7 @@ def ask(client, message, **context):
 @pytest.mark.parametrize("legacy", [None, "apple", "ollama", "profile"])
 def test_only_downloaded_pack_can_enable_ai(conversation, monkeypatch, legacy):
     client, state = conversation
-    monkeypatch.setenv("DAHRI_MODEL_PROFILE", "workstation-qwen38-q4")
+    monkeypatch.setenv("DAHRI_MODEL_PROFILE", "balanced-qwen-8b-q4")
     state.apply_config(state.config.model_copy(update={"chat_provider": legacy}))
     path = API + "/provider"
     status = client.get(path, headers=AUTH).json()

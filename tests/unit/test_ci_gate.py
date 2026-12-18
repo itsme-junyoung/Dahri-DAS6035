@@ -39,7 +39,7 @@ def _make_scorecard_payload(
         "split": "holdout-40",
         "k_trials": 3,
         "gate_outcome": "AUTO_PASS",
-        "active_profile": "workstation-qwen38-q4",
+        "active_profile": "compact-qwen-4b-q4",
         "paired_tasks": paired_tasks,
         "baseline_only_pass": b,
         "candidate_only_pass": c,
@@ -170,6 +170,8 @@ class TestFakePairedRunnerAndLowRamParity:
         assert summary.split == "dev-20"
         assert summary.k_trials == 1
         assert summary.paired_tasks == 20
+        assert summary.active_profile == "compact-qwen-4b-q4"
+        assert result["chat_model"] == "fake"
 
         systems = result["systems"]
         assert set(systems.keys()) == {

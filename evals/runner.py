@@ -21,12 +21,13 @@ from typing import Any, Literal
 
 from dahri_core.adapters.local_qwen_inference import LocalQwenInferenceAdapter
 from dahri_core.adapters.macos_platform import MacOSPlatformAdapter
-from dahri_core.config import DahriConfig, ModelProfileRegistry
+from dahri_core.config import DahriConfig, ModelProfileRegistry, load_config
 from dahri_core.db.connection import Database
 from dahri_core.errors import PolicyDeniedError, ValidationDahriError
 from dahri_core.index.hybrid_index import HybridKnowledgeIndex
 from dahri_core.ledger.memory_store import SqliteMemoryRuleEngine
 from dahri_core.ledger.wal_ledger import TransactionalLedger
+from dahri_core.models.optional_chat import OptionalChat
 from dahri_core.orchestrator.context_assembler import assemble_context, estimate_tokens
 from dahri_core.orchestrator.recovery import DynamicRecoveryController
 from dahri_core.perception.camel_extractor import (
@@ -659,7 +660,7 @@ async def _build_plan_b_single_turn(
             telemetry_info,
         )
 
-    # Live Qwen3.8 single-turn call (Tier 1 OCR only, no VLM, no CaMeL, no ambiguity question, no retry)
+    # Live Qwen single-turn call (Tier 1 OCR only, no VLM, no CaMeL, no ambiguity question, no retry)
     ctx = assemble_context(
         instr=_STATIC_PREFIX_B,
         tools="Return strictly 1 ActionBatchPlan JSON.",
@@ -889,7 +890,7 @@ async def _build_plan_dahri_c_or_d(
         for m in recalled
     )
 
-    # 6. Plan via ACE 6-Part Context + Live Qwen3.8 + 5-Stage Recovery (REPAIR)
+    # 6. Plan via ACE 6-Part Context + Live Qwen + 5-Stage Recovery (REPAIR)
     if use_fake:
         dest = _infer_destination_from_text(safe_text, case.basename_nfc) or "archive"
         tag = (
@@ -938,7 +939,7 @@ async def _build_plan_dahri_c_or_d(
             telemetry_info,
         )
 
-    # LIVE Qwen3.8-27B-Uncensored-oQ4e-mtp call via Process 4 Seatbelt + DynamicRecoveryController REPAIR
+    # LIVE Qwen call via Process 4 Seatbelt + DynamicRecoveryController REPAIR
     telemetry_info["llm_called"] = True
     recovery = DynamicRecoveryController()
 
@@ -1575,15 +1576,29 @@ async def _run_split_async(
         base_ws = materialize_eval_workspace(td_root / "ocr_base", split)
         base_cfg = _build_config_for_workspace(td_root / "base_data", base_ws)
 
+        pack = None
+        if not use_fake:
+            source = load_config()
+            pack = OptionalChat(source)
+            if source.conversation_provider != "local" or not pack.installed:
+                raise RuntimeError("Live evaluation requires an activated Qwen3.5 4B pack")
+            base_cfg = base_cfg.model_copy(update={
+                "chat_provider": source.chat_provider,
+                "qwen_features_enabled": source.qwen_features_enabled,
+            })
+
         ocr_platform: PlatformAdapter = (
             _seed_fake_platform_from_workspace(base_ws)
             if use_fake
             else MacOSPlatformAdapter(config=base_cfg, sandbox_extract=False)
         )
         inference: LocalQwenInferenceAdapter | FakeInferenceAdapter = (
-            FakeInferenceAdapter(profile_id="workstation-qwen38-q4")
+            FakeInferenceAdapter()
             if use_fake
-            else LocalQwenInferenceAdapter(config=base_cfg, request_timeout_s=45.0)
+            else LocalQwenInferenceAdapter(
+                config=base_cfg, pack=pack, request_timeout_s=45.0,
+                probe_host=ocr_platform.probe_host_governor,
+            )
         )
         camel = CaMeLExtractor(inference)
         sem = asyncio.Semaphore(4)
@@ -1638,7 +1653,6 @@ async def _run_split_async(
                         )
                     )
 
-                    # Run cases with bounded concurrency=2 (matching workstation-qwen38-q4)
                     case_tasks = [
                         _evaluate_one_case_trial(
                             system=sys_name,
@@ -1673,6 +1687,8 @@ async def _run_split_async(
                 failure_taxonomies[sys_name] = taxonomy
                 per_system_trials[sys_name] = trial_results
         finally:
+            if pack is not None:
+                await pack.close()
             if isinstance(ocr_platform, MacOSPlatformAdapter):
                 ocr_platform.close()
 
@@ -1688,6 +1704,8 @@ async def _run_split_async(
     return {
         "split": split,
         "k_trials": k,
+        "active_profile": inference.active_profile.profile_id,
+        "chat_model": "fake" if use_fake else inference.active_profile.chat_model,
         "paired_tasks": len(case_order),
         "systems": systems_metrics,
         "mcnemar": mcnemar_pairs,
@@ -1732,8 +1750,6 @@ def run_paired_evaluation(
             "total_count": 5,
             "mode": "fake_stub",
         }
-        active_profile_id = "workstation-qwen38-q4"
-        chat_model_id = "Qwen3.8-27B-Uncensored-oQ4e-mtp"
     else:
         with tempfile.TemporaryDirectory(prefix="dahri-eval-audit-") as td:
             audit_cfg = DahriConfig.from_data_dir(Path(td) / "data")
@@ -1741,9 +1757,6 @@ def run_paired_evaluation(
             auditor = SabotageAuditor(config=audit_cfg)
             audit_report = auditor.run_all()
             sabotage_dict = audit_report.model_dump(mode="json")
-            resolved_prof = audit_cfg.profile_registry().resolve_profile()
-            active_profile_id = resolved_prof.profile_id
-            chat_model_id = resolved_prof.chat_model
 
     # Primary scorecard split: holdout-40 when available, else dev-20
     primary_split: Literal["dev-20", "holdout-40"] = (
@@ -1795,8 +1808,8 @@ def run_paired_evaluation(
         "split": primary_split,
         "k_trials": k,
         "gate_outcome": "AUTO_PASS",
-        "active_profile": active_profile_id,
-        "chat_model": chat_model_id,
+        "active_profile": primary["active_profile"],
+        "chat_model": primary["chat_model"],
         "mode": "fake" if use_fake else "live",
         "paired_tasks": int(primary["paired_tasks"]),
         "baseline_only_pass": int(d_vs_c["b"]),

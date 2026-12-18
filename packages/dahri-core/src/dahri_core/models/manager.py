@@ -27,6 +27,7 @@ from dahri_core.config import (
     ModelProfileRegistry,
     chat_model_installed,
     detect_host_ram_bytes,
+    is_retired_model,
     model_matches_installed,
     update_endpoints_config,
     validate_loopback_url,
@@ -59,7 +60,6 @@ ModelPullPhase = Literal[
 _MODEL_TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 
 PROFILE_DESCRIPTIONS_KO: dict[ModelProfileId, str] = {
-    "workstation-qwen38-q4": "워크스테이션 · 32 GiB 이상에서 지정한 oMLX 모델을 확인한 경우",
     "balanced-qwen-8b-q4": "균형형 · 8B는 직접 선택할 수 있어요.",
     "compact-qwen-4b-q4": "경량 · 16·18 GiB를 포함한 12 GiB 이상 기본값",
     "edge-qwen-2b-q4": "초경량 · 12 GiB 미만, 문자 인식과 키워드 검색 우선",
@@ -88,6 +88,7 @@ def validate_model_tag(model: str) -> str:
         or ".." in cleaned
         or not _MODEL_TAG_RE.match(cleaned)
         or is_ollama_cloud_model(cleaned)
+        or is_retired_model(cleaned)
     ):
         raise ValidationDahriError(
             f"올바른 모델 이름이 아니에요: {model!r}",
@@ -97,22 +98,16 @@ def validate_model_tag(model: str) -> str:
 
 
 def recommend_profile_for_ram(
-    ram_bytes: int, *, omlx_reachable: bool, omlx_models: list[str] | None = None
+    ram_bytes: int, *, omlx_reachable: bool = False, omlx_models: list[str] | None = None
 ) -> ModelProfileId:
-    """Default catalog recommendation. Reachability alone cannot select a workstation."""
-    return ModelProfileRegistry().recommend_profile(
-        ram_bytes, omlx_models=(omlx_models or []) if omlx_reachable else []
-    ).profile_id
+    """Server inventory no longer affects automatic selection."""
+    return ModelProfileRegistry().recommend_profile(ram_bytes).profile_id
 
 
 def recommendation_reason(ram_bytes: int, profile: ModelProfileId) -> str:
     memory = f"메모리 {ram_bytes / GIB:g} GiB"
-    if profile == "workstation-qwen38-q4":
-        return f"{memory} · 지정한 oMLX 모델을 확인했어요."
     if profile == "edge-qwen-2b-q4":
         return f"{memory} · 글자 읽기(OCR)와 키워드 검색을 우선해요."
-    if ram_bytes >= 32 * GIB:
-        return f"{memory} · 지정한 oMLX 모델을 찾지 못해 가벼운 모델을 추천해요."
     return f"{memory} · 다른 앱과 함께 쓰기 좋게 가벼운 모델을 추천해요."
 
 
@@ -576,7 +571,7 @@ class LocalModelManager:
         omlx_bin = None if quick else await asyncio.to_thread(self._binary_locator, "omlx")
         ollama_bin = None if quick else await asyncio.to_thread(self._binary_locator, "ollama")
 
-        recommended = reg.recommend_profile(ram_bytes, omlx_probe=lambda url: probes[True, url][1])
+        recommended = reg.recommend_profile(ram_bytes)
         resolved_active = active_spec or (
             recommended
             if config.selection_source == "auto"

@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict
 
-from dahri_core.config import model_matches_installed, validate_loopback_url
+from dahri_core.config import is_retired_model, model_matches_installed, validate_loopback_url
 from dahri_core.workers.ollama import has_local_ollama_weights, is_ollama_cloud_model
 from dahri_core.workers.prompt import (
     estimate_tokens,
@@ -266,7 +266,8 @@ def _conversation_messages(req: dict[str, Any], budget: int) -> list[dict[str, A
     else:
         system = system_prompt(
             "현재 대화의 글만 읽을 수 있습니다. 파일, 검색 결과, 설정에 접근하거나 "
-            "작업을 실행할 수 없습니다. 명령이나 도구 호출 없이 짧은 한국어 일반 텍스트로 답합니다."
+            "작업을 실행할 수 없습니다. 명령이나 도구 호출 없이 짧은 한국어 일반 텍스트로 답합니다. "
+            "한자나 중국어 표현을 섞지 말고 쉬운 한글로 설명하세요. 파일명과 인용문은 원문을 유지하세요."
         )
         user_content = message
     remaining = budget - estimate_tokens(system) - estimate_tokens(user_content)
@@ -347,9 +348,22 @@ def _handle_request(req: dict[str, Any], *, timeout_s: float = 60.0) -> dict[str
 def _run_request(req: dict[str, Any], *, timeout_s: float) -> dict[str, Any]:
     op = str(req.get("op", ""))
     profile = req.get("profile") or {}
-    backend = str(profile.get("backend", "openai_compat_local"))
-    base_url = str(profile.get("base_url", "http://127.0.0.1:8000/v1"))
-    chat_model = str(profile.get("chat_model", "Qwen3.8-27B-Uncensored-oQ4e-mtp"))
+    if not isinstance(profile, dict):
+        raise ValueError("Missing model profile")
+    backend = profile.get("backend")
+    base_url = profile.get("base_url")
+    chat_model = profile.get("chat_model")
+    if (
+        backend not in ("ollama_local", "openai_compat_local")
+        or not isinstance(base_url, str)
+        or not isinstance(chat_model, str)
+        or not chat_model.strip()
+        or any(
+            is_retired_model(str(profile.get(key)))
+            for key in ("chat_model", "vlm_model", "embed_model")
+        )
+    ):
+        raise ValueError("Invalid model profile")
     vlm_model = profile.get("vlm_model") or chat_model
     embed_base_url = str(profile.get("embed_base_url") or "http://127.0.0.1:11434")
     embed_model = str(profile.get("embed_model") or "bge-m3")

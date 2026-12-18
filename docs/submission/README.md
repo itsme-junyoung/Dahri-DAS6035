@@ -1,6 +1,6 @@
 # 따리 기말 프로젝트 평가 자료
 
-연세대학교 정보대학원 DAS6035 / 2026년 12월 17일 KST / Apple M5 Max 128 GiB 및 M3 Pro 18 GiB / macOS 26.7.3
+연세대학교 정보대학원 DAS6035 / 2026년 12월 17~18일 KST / Apple M5 Max 128 GiB 및 M3 Pro 18 GiB / macOS 26.7.3
 
 [보고서 PDF](Dahri-DAS6035.pdf) | [코드 링크가 있는 원문](../DAS6035_FINAL_EVAL_AND_SUBMISSION_REPORT.md) | [사용 안내](../USER_GUIDE.md) | [실행 순서](../../README.md#실행방법)
 
@@ -11,6 +11,15 @@
 | 왜 이 폴더만 추천했나? | [첫 행의 보호 사유](../../evals/results/submission-1217/cache.jsonl)와 [추천 전후 비교](TRAJECTORY.md#무엇을-추천했나)를 본다. 내부 최근 수정과 설치 기록 누락은 보호한다. 반복해서 다시 생긴 캐시는 기본 선택만 해제한다. |
 | 승인한 항목만 옮겼나? | [두 번째와 세 번째 행](../../evals/results/submission-1217/cache.jsonl)의 선택, 보존, 원장 상태를 [검증 코드](../../evals/cache_walkthrough.py)와 대조한다. 같은 디스크에 옮긴 260 MiB는 회수량에 넣지 않는다. |
 | 원래대로 돌아왔나? | [마지막 행](../../evals/results/submission-1217/cache.jsonl)에서 복원 한 건과 일치한 파일 일곱 개를 구분한다. 실제 대기함 비우기와 여유 공간 변화 측정은 하지 않았다. |
+
+## 12월 18일 M5 Max에서 Qwen3.5 4B 확인
+
+[설치 동의](../../evals/results/qwen-1218/consent.png) | [다운로드 완료](../../evals/results/qwen-1218/installed.png) | [첫 답변](../../evals/results/qwen-1218/initial.png) | [수정 후 답변](../../evals/results/qwen-1218/retest.png) | [시간, 파일 해시, 모델 출력](../../evals/results/qwen-1218/checks.json)
+
+- `67f9118`에서 빈 임시 홈으로 시작했다. 받기를 누른 뒤 전용 Ollama 0.40.22와 모델을 받는 데 약 16분 47초가 걸렸다. 모델 파일 합계는 3,324,175,492바이트다. 응답을 확인한 뒤 로드된 모델은 `qwen3.5:4b` 한 개였다. 양자화는 Q4_K_M, 문맥 길이는 4,096이었다.
+- 별도 서명한 개발 앱의 기동, 서버 연결, 상태 조회와 인증을 확인했다. 화면은 Chrome에서 로컬 서버에 연결했다. 설치된 앱의 네이티브 창은 시험하지 않았다. 변경 후 서버를 재시작해 활성화 유지와 PDF 정리 미리보기를 확인했다.
+- [대화 지시](../../packages/dahri-core/src/dahri_core/workers/inference_worker.py)를 고친 `a2b8ce8`에서 응답 확인을 다시 통과했다. 무지개를 묻는 한 문항에 한자가 섞이지 않았다. 중간 수정에서 부정확한 답과 한자 혼용도 관찰했다. 같은 문항을 조정에 사용해 일반화 성능 평가에서는 제외했다.
+- [실제 파일 검사](../../tests/security/test_seatbelt.py)는 시험용 PDF와 JPEG로 진행했다. [T33](../../tests/integration/test_demo_quickstart_e2e.py)은 전용 모델 복사본으로 데모를 준비했다. 이후 API는 모의 추론을 사용했고 파일 이동, 복원, 해시 대조는 실제 macOS 파일에서 수행했다. 데모 준비 16.89초, 진단 7/7, 검색 2ms, 보호 검사 5/5, 초기화 0.88초였다.
 
 ## 제출 버전과 P2 검증
 
@@ -51,7 +60,6 @@ M5 Max에서 병합본을 새로 빌드하고 설치했다. 제품 파일과 평
 | 개발 앱 | 동일 Swift, UI 빌드와 `a94c51c` 외부 런타임 / 임시 홈, 별도 포트 | **PASS** ad hoc 서명 검증, [헤드리스 기동](../../evals/results/submission-1217/smoke.json). 감시와 예약을 끈 기동 검사다. 설치본 화면과 배포용 서명, 공증은 **NOT_RUN** |
 | GitHub Actions | `a94c51c` / 두 작업 | **BLOCKED** 실행 전 중단 |
 | 실제 사용 및 다른 기기 | [EXP-012](../experiments/EXP-012-dogfood-regressions.md) / [기기별 기록](TRAJECTORY.md) | 이 후보의 자연 발생 제안, 사용자 결정은 미관측, 비율 산출 불가. 이전 후보의 설치 앱 사용자 평가는 **NOT_RUN**. 제출본의 M3 시험은 위에서 별도로 다뤘다. |
-| 이전 비교 | 12월 16일 M5 Max / 파일 분류, 보호 합성 과제 | [40개 과제](../../evals/results/exp013-1216/pairs.csv) / [240회](../../evals/results/exp013-1216/trials.jsonl) / [EXP-013](../experiments/EXP-013-results-1216.md). 독립 평가 **INCOMPLETE** |
 
 ### 오류를 다시 만든 조건
 

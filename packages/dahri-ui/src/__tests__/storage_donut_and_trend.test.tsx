@@ -375,7 +375,7 @@ describe("T3 StorageAuditView Clean Copy & Rule-of-Two 복원 대기함 비우�
               split: "holdout-40",
               k_trials: 3,
               gate_outcome: "NOT_RUN",
-              active_profile: "workstation-qwen38-q4",
+              active_profile: "compact-qwen-4b-q4",
               paired_tasks: 0,
               baseline_only_pass: 0,
               candidate_only_pass: 0,

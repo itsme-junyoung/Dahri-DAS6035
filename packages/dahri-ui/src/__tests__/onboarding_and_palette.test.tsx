@@ -17,12 +17,12 @@ import type {
 
 const HEALTHY_LOCAL: HealthResponse = {
   status: "ok",
-  active_profile: "workstation-qwen38-q4",
-  active_model: "Qwen3.8-27B-Uncensored-oQ4e-mtp",
+  active_profile: "compact-qwen-4b-q4",
+  active_model: "qwen3.5:4b",
   omlx_ok: true,
   ollama_ok: true,
   chat_model_ready: true,
-  models_loaded: ["Qwen3.8-27B-Uncensored-oQ4e-mtp", "bge-m3"],
+  models_loaded: ["qwen3.5:4b", "bge-m3"],
   ttft_ms: 340,
   mole_version: "1.75.0",
   vector_enabled: true,
@@ -429,8 +429,8 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
     // Consumer defaults
     expect(screen.queryByTestId("onboarding-sandbox-path")).not.toBeInTheDocument();
     const badge = screen.getByTestId("model-profile-badge");
-    expect(badge).toHaveTextContent("Qwen3.8 27B");
-    expect(badge).not.toHaveTextContent(/고성능|:8000|num_ctx=8192/);
+    expect(badge).toHaveTextContent("Qwen3.5 4B");
+    expect(badge).not.toHaveTextContent(/고성능|:8000|num_ctx=4096/);
     expect(screen.queryByTestId("model-profile-selector")).not.toBeInTheDocument();
     expect(screen.getByTestId("search-mode-badge")).toHaveTextContent("의미 검색");
     expect(screen.queryByTestId("palette-cmd-traces")).not.toBeInTheDocument();
@@ -441,8 +441,8 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
     expect(screen.getByTestId("onboarding-sandbox-path")).toHaveTextContent(
       "/Users/example/.dahri/sample-inbox",
     );
-    expect(badge).toHaveTextContent("Qwen3.8-27B-oQ4e · oMLX :8000");
-    expect(badge).toHaveTextContent("컨텍스트 길이 8K");
+    expect(badge).toHaveTextContent("compact-qwen-4b-q4 · num_ctx=4096");
+    expect(badge).toHaveTextContent("Qwen3.5 4B");
     expect(screen.getByTestId("search-mode-badge")).toHaveTextContent("hybrid");
     expect(screen.getByTestId("palette-cmd-traces")).toHaveTextContent("작동 기록");
   });

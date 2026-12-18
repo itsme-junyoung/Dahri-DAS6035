@@ -39,7 +39,6 @@ export interface ApiError {
 }
 
 export type ModelProfileId =
-  | "workstation-qwen38-q4"
   | "balanced-qwen-8b-q4"
   | "compact-qwen-4b-q4"
   | "edge-qwen-2b-q4"
@@ -137,18 +136,6 @@ export interface ModelProfileDisplayMeta {
 }
 
 export const MODEL_PROFILE_META: Record<ModelProfileId, ModelProfileDisplayMeta> = {
-  "workstation-qwen38-q4": {
-    profileId: "workstation-qwen38-q4",
-    consumerLabelKo: "Qwen3.8 27B",
-    badgeText: "Qwen3.8-27B-oQ4e · oMLX :8000",
-    shortLabel: "Qwen3.8-27B-oQ4e",
-    tierLabelKo: "Qwen3.8 27B",
-    numCtx: 8192,
-    isLowRamFallback: false,
-    vlmSkipped: false,
-    lexicalOnly: false,
-    detailKo: "num_ctx=8192 · KV 캐시 재사용 · bge-m3(Ollama :11434)",
-  },
   "balanced-qwen-8b-q4": {
     profileId: "balanced-qwen-8b-q4",
     consumerLabelKo: "Qwen3-VL 8B",

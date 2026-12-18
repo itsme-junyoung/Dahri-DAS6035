@@ -61,9 +61,7 @@ def run_case(
     )
     case = ws.cases[case_id]
     gt = case.ground_truth
-    cfg = _build_config_for_workspace(root / "data", ws).model_copy(
-        update={"model_profile": "workstation-qwen38-q4"}
-    )
+    cfg = _build_config_for_workspace(root / "data", ws)
     token = secrets.token_urlsafe()
     app = create_app(config=cfg, port=port, session_token=token)
     state = app.state.dahri

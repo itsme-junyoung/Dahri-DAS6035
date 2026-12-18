@@ -97,7 +97,7 @@ def test_fastapi_lifespan_reconciles_and_fsevents_watcher_auto_stages(
     )
     fake_platform.push_watch_event(img_path, kind="created")
 
-    fake_inf = FakeInferenceAdapter(profile_id="workstation-qwen38-q4")
+    fake_inf = FakeInferenceAdapter()
     app = create_app(
         config=cfg,
         platform=fake_platform,
@@ -146,7 +146,7 @@ def test_menu_status_responds_while_scan_waits_for_folder(
     app = create_app(
         config=DahriConfig(data_dir=tmp_path / "data", w1_managed_roots=[root]),
         platform=platform,
-        inference=FakeInferenceAdapter(profile_id="workstation-qwen38-q4"),
+        inference=FakeInferenceAdapter(),
         enable_watcher=watch,
         watcher_debounce_s=0,
         session_token="test-status",
@@ -260,7 +260,7 @@ def test_balanced_8b_dual_backend_and_per_profile_selection_cli_and_api(
     cfg = DahriConfig.from_data_dir(data_dir)
     write_default_config(cfg, overwrite=True)
 
-    # 1. Zero-config 18 GiB M3 Pro -> Priority 2 default (compact-qwen-4b-q4, qwen3-vl:4b, 4096)
+    # 1. Zero-config 18 GiB M3 Pro -> Priority 2 default (compact-qwen-4b-q4, qwen3.5:4b, 4096)
     m3_pro_18gb = HostThermalMemoryState(
         ram_total_bytes=18 * 1024**3,
         ram_used_bytes=6 * 1024**3,
@@ -270,7 +270,7 @@ def test_balanced_8b_dual_backend_and_per_profile_selection_cli_and_api(
     reg = cfg.profile_registry()
     auto_spec = reg.resolve_profile(host_state=m3_pro_18gb, omlx_models=[])
     assert auto_spec.profile_id == "compact-qwen-4b-q4"
-    assert auto_spec.chat_model == "qwen3-vl:4b"
+    assert auto_spec.chat_model == "qwen3.5:4b"
     assert auto_spec.num_ctx == 4096
     assert auto_spec.keep_alive == "60s"
 
