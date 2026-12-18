@@ -568,7 +568,7 @@ def query_ledger_timeline(
             if ar["clean_now_result"]:
                 result = json.loads(ar["clean_now_result"])
                 item_count = int(result["deleted_count"])
-                title = f"지금 정리 · {item_count}개 삭제"
+                title = f"캐시 정리 · {item_count}개 삭제"
                 if result["skipped_count"]:
                     title += f" · {result['skipped_count']}개 건너뜀"
                 if result.get("interrupted_stores"):

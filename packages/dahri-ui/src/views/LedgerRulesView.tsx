@@ -72,6 +72,8 @@ const EXECUTED_STATUSES = new Set([
   "succeeded",
   "applied",
   "partial_failure",
+  "attention",
+  "skipped",
   "failed",
   "rejected",
   "rolled_back",
@@ -83,6 +85,8 @@ const TIMELINE_STATUS_LABELS: Record<string, string> = {
   succeeded: "정리 완료",
   applied: "적용 완료",
   partial_failure: "일부 실패",
+  attention: "확인 필요",
+  skipped: "건너뜀",
   failed: "실행 실패",
   rejected: "건너뜀",
   rolled_back: "되돌림",
@@ -128,6 +132,7 @@ function isNeedsReviewTimelineStatus(status: string): boolean {
     status === "FAILED" ||
     status === "failed" ||
     status === "partial_failure" ||
+    status === "attention" ||
     status === "rejected"
   );
 }
@@ -155,6 +160,7 @@ function getBatchStatusBadge(status: string) {
     case "AWAITING_APPROVAL":
     case "AWAITING_ANSWER":
     case "AUTO_READY":
+    case "attention":
     case "partial_failure":
       return {
         label,
@@ -162,6 +168,7 @@ function getBatchStatusBadge(status: string) {
         color: "var(--pending)",
       };
     case "REJECTED":
+    case "skipped":
     case "rejected":
       return {
         label,
@@ -190,7 +197,7 @@ function getReversibilityBadge(item: LedgerTimelineItem): {
   bg: string;
   color: string;
 } | null {
-  if (isRolledBackTimelineStatus(item.status)) {
+  if (isRolledBackTimelineStatus(item.status) || item.status === "skipped" || item.status === "attention") {
     return null;
   }
   switch (item.reversibility) {

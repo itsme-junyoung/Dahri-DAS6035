@@ -544,6 +544,9 @@ extension MenuBarPopoverStore {
             }
             cacheToken = token
             cachePhase = .ready(bytes: bytes, count: count, partial: data.partial)
+        } catch LoopbackError.httpStatus(409), LoopbackError.api(409, _) {
+            guard generation == cacheGeneration else { return }
+            cachePhase = .failed("다른 정리 작업이 끝나면 다시 점검하세요.", unknown: false)
         } catch {
             guard generation == cacheGeneration else { return }
             cachePhase = .failed("캐시를 점검하지 못했습니다. 잠시 후 다시 점검하세요.", unknown: false)

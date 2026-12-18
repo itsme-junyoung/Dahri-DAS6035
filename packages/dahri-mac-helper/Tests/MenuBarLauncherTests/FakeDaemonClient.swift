@@ -31,6 +31,7 @@ final class FakeDaemonClient: DahriDaemonClient, @unchecked Sendable {
         var fetchHealthCalls = 0
         var askCalls = 0
         var cacheTokens: [String] = []
+        var cachePreviewError: LoopbackError?
         var cacheError: LoopbackError?
         var cachePreview = #"{"token":"demo.once","groups":[{"label":"Demo","count":2,"bytes":2048}],"partial":false}"#
     }
@@ -103,7 +104,9 @@ final class FakeDaemonClient: DahriDaemonClient, @unchecked Sendable {
     }
 
     func previewCache() async throws -> CachePreviewDTO {
-        try JSONDecoder().decode(CachePreviewDTO.self, from: Data(snapshot().cachePreview.utf8))
+        let state = snapshot()
+        if let error = state.cachePreviewError { throw error }
+        return try JSONDecoder().decode(CachePreviewDTO.self, from: Data(state.cachePreview.utf8))
     }
 
     func cleanCache(token: String) async throws -> CacheReceiptDTO {

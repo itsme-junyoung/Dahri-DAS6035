@@ -154,7 +154,7 @@ def test_timeline_distinguishes_deletion_from_space_change(client: TestClient) -
     result = client.post(API + "/run", json={"token": token}).json()
     assert result["deleted_count"] == 1
     entry = client.get("/api/v1/ledger/timeline?limit=10").json()["items"][0]
-    assert "1개 삭제" in entry["title_ko"]
+    assert "캐시 정리 · 1개 삭제" in entry["title_ko"]
     assert "여유 공간" in entry["title_ko"] and " B" in entry["title_ko"]
     assert entry["can_undo"] is False
     assert entry["bytes_reclaimed"] == 0

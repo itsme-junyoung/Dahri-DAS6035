@@ -33,6 +33,26 @@ struct ManualCacheTests {
         #expect(client.snapshot().cacheTokens == ["demo.once"])
     }
 
+    @Test func busyPreviewRequiresAnotherCheck() async {
+        let client = FakeDaemonClient()
+        let store = MenuBarPopoverStore(client: client, logsDirectory: FileManager.default.temporaryDirectory)
+        store.isPopoverVisible = true
+        store.daemonReachable = true
+        client.update { $0.cachePreviewError = .httpStatus(409) }
+        await store.previewCache()
+        await store.cleanCache()
+        guard case let .failed(message, false) = store.cachePhase else {
+            Issue.record("Expected busy preview"); return
+        }
+        #expect(message.contains("다른 정리 작업"))
+        #expect(client.snapshot().cacheTokens.isEmpty)
+        client.update { $0.cachePreviewError = nil }
+        await store.previewCache(recheck: true)
+        guard case .ready = store.cachePhase else {
+            Issue.record("Could not recheck"); return
+        }
+    }
+
     @Test func emptyPreviewAndUnknownReceiptCannotRunAgain() async {
         let client = FakeDaemonClient()
         let store = MenuBarPopoverStore(client: client, logsDirectory: FileManager.default.temporaryDirectory)

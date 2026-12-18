@@ -54,6 +54,23 @@ function validPreview(preview: CleanNowPreview) {
     Number.isSafeInteger(group.bytes) && group.bytes > 0);
 }
 
+function cleanupFailure(error: unknown, stage: "preview" | "run"): State {
+  if (error instanceof DahriApiError) {
+    if (error.status === 409) {
+      return { phase: "failed", message: "다른 정리 작업이 끝나면 다시 점검하세요." };
+    }
+    if (stage === "run" && error.status === 403) {
+      return { phase: "failed", message: "정리 요청이 만료되었거나 유효하지 않습니다. 다시 점검해 주세요." };
+    }
+    if (stage === "preview" && error.apiError.details?.subcode === "E_CACHE_OPEN_FILES_INCOMPLETE") {
+      return { phase: "failed", message: "열린 파일을 확인하지 못했습니다. 잠시 후 다시 점검하세요." };
+    }
+  }
+  return stage === "run"
+    ? { phase: "failed", message: "정리 결과를 확인하지 못했습니다.", unknownResult: true }
+    : { phase: "failed", message: "캐시를 점검하지 못했습니다." };
+}
+
 function useCacheCleanup(setBusy: Props["setBusy"]) {
   const [state, setState] = useState<State>({ phase: "checking" });
   useEffect(() => {
@@ -71,12 +88,7 @@ function useCacheCleanup(setBusy: Props["setBusy"]) {
       setState({ phase: "ready", preview });
     }).catch(error => {
       if (controller.signal.aborted) return;
-      const probeFailed = error instanceof DahriApiError && error.apiError.details?.subcode === "E_CACHE_OPEN_FILES_INCOMPLETE";
-      setState({ phase: "failed", message: probeFailed
-        ? "열린 파일을 확인하지 못했습니다. 잠시 후 다시 점검하세요."
-         : error instanceof DahriApiError && error.status === 409
-        ? "다른 정리 작업이 끝나면 다시 점검하세요."
-        : "캐시를 점검하지 못했습니다." });
+      setState(cleanupFailure(error, "preview"));
     });
     return () => controller.abort();
   }, [state.phase]);
@@ -91,11 +103,7 @@ function useCacheCleanup(setBusy: Props["setBusy"]) {
       }
       setState({ phase: "done", result });
     } catch (error) {
-      setState({ phase: "failed", unknownResult: !(error instanceof DahriApiError && [403, 409].includes(error.status)), message: error instanceof DahriApiError && error.status === 403
-        ? "정리 요청이 만료되었거나 유효하지 않습니다. 다시 점검해 주세요."
-        : error instanceof DahriApiError && error.status === 409
-        ? "다른 정리 작업이 끝나면 다시 점검하세요."
-        : "정리 결과를 확인하지 못했습니다." });
+      setState(cleanupFailure(error, "run"));
     } finally {
       setBusy(false);
     }

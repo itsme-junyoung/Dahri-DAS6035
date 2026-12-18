@@ -818,7 +818,7 @@ describe("Wave 2 #24 (16e) — Human-First Ledger History, Scoped Memories, When
 
   it("renders unified /ledger/timeline across all sources with category filter, reversibility badges, and truncation footer", async () => {
     const user = userEvent.setup();
-    const timelinePayload: LedgerTimelineResponse = {
+    const timelinePayload: Required<Pick<LedgerTimelineResponse, "items">> & LedgerTimelineResponse = {
       items: [
         {
           id: "maint:1",
@@ -861,6 +861,13 @@ describe("Wave 2 #24 (16e) — Human-First Ledger History, Scoped Memories, When
       truncated_sources: ["action_batches"],
     };
 
+    for (const status of ["skipped", "attention"]) {
+      timelinePayload.items.push({
+        ...timelinePayload.items[0], id: "maint:" + status, category: "cache_build", domain: "clean",
+        title_ko: "캐시 정리", status, outcome: status, reversibility: "none", bytes_reclaimed: 0,
+        target_paths: [], trash_paths: [],
+      });
+    }
     const timelineSpy = vi.spyOn(dahriApi, "getLedgerTimeline").mockResolvedValue(timelinePayload);
 
     render(
@@ -877,6 +884,14 @@ describe("Wave 2 #24 (16e) — Human-First Ledger History, Scoped Memories, When
     expect(screen.getByTestId("ledger-reversibility-maint:1")).toHaveTextContent("Finder 휴지통으로 옮김");
     expect(screen.getByTestId("ledger-reversibility-run:sim-1")).toHaveTextContent("삭제 완료");
     expect(screen.getByTestId("ledger-timeline-truncation-footer")).toHaveTextContent("최근 50건 기준으로 표시하고 있어요");
+
+    expect(screen.getByTestId("ledger-row-maint:skipped")).toHaveTextContent("건너뜀");
+    expect(screen.getByTestId("ledger-row-maint:skipped")).not.toHaveTextContent("적용 완료");
+    expect(screen.getByTestId("ledger-row-maint:attention")).toHaveTextContent("확인 필요");
+    await user.click(screen.getByTestId("ledger-filter-needs_review"));
+    expect(screen.getByTestId("ledger-row-maint:attention")).toBeInTheDocument();
+    expect(screen.queryByTestId("ledger-row-maint:skipped")).toBeNull();
+    await user.click(screen.getByTestId("ledger-filter-executed"));
 
     await user.selectOptions(screen.getByTestId("ledger-category-select"), "dev_tools");
     expect(screen.getByTestId("ledger-row-maint:1")).toBeInTheDocument();

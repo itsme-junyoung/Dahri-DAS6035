@@ -438,6 +438,11 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
     stores, _ = app_caches.scan(state)
     counts: Counter[str] = Counter()
     sizes: Counter[str] = Counter()
+
+    def record_deletion(label: str, count: int, size: int) -> None:
+        counts[label] += count
+        sizes[label] += size
+
     unrestored_files = 0
     interrupted = unrestored = 0
     # The scan can take seconds. Never rely on the pre-scan open-file list here.
@@ -453,8 +458,7 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
         if isinstance(entry, (clang_cache.Context, python_cache.Bytecode)):
             provider = clang_cache if isinstance(entry, clang_cache.Context) else python_cache
             removal = provider.remove(state, entry, probe)
-            counts[entry.label] += removal.count
-            sizes[entry.label] += removal.size
+            record_deletion(entry.label, removal.count, removal.size)
             if isinstance(entry, clang_cache.Context):
                 interrupted += removal.interrupted
                 unrestored += removal.unrestored
@@ -481,8 +485,7 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
                     continue
                 for file in entry.files:
                     _delete_verified(fd, file)
-                    counts[entry.label] += 1
-                    sizes[entry.label] += file.size
+                    record_deletion(entry.label, 1, file.size)
         except RestoreFailed:
             unrestored_files += 1
         except (OSError, ValueError):
@@ -492,8 +495,7 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
             if time.monotonic() - probe.captured_at_monotonic > 1:
                 probe = state.handle_guard.probe(force=True)
             removal = app_caches.remove(state, store, probe)
-            counts[store.label] += removal.count
-            sizes[store.label] += removal.size
+            record_deletion(store.label, removal.count, removal.size)
             interrupted += removal.interrupted
             unrestored += removal.unrestored
     after = _free()
@@ -516,7 +518,7 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
         plan_id=plan,
         domain="clean",
         action_id="clean_now",
-        target_path="지금 정리",
+        target_path="캐시 정리",
         outcome="attention"
         if interrupted or unrestored or unrestored_files
         else "applied"
