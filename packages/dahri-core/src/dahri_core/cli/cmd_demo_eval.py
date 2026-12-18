@@ -98,6 +98,7 @@ def _seed_demo_workspace_sync(
         canonical_destinations=dest_map,
         model_profile=cfg.model_profile,
         chat_provider=cfg.chat_provider,
+        qwen_features_enabled=cfg.qwen_features_enabled,
         omlx_base_url=cfg.omlx_base_url,
         ollama_base_url=cfg.ollama_base_url,
     )

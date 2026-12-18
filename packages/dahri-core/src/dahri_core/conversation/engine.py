@@ -578,7 +578,7 @@ class ConversationEngine:
         installed = self.state.model_manager.optional_chat(config).installed
         return ChatStatus(
             provider=config.conversation_provider if installed else "off",
-            configured=config.chat_provider == "off" or (installed and config.chat_provider == "local"),
+            configured=config.chat_provider == "off" or (installed and config.conversation_provider == "local"),
             model=CHAT_MODEL,
             pack_installed=installed,
             pack_model=CHAT_MODEL,
@@ -589,18 +589,14 @@ class ConversationEngine:
         # A live admission check controls model work only. It never replaces a displayed measurement.
         try:
             host = await asyncio.to_thread(self.state.platform.probe_host_governor)
-            return (
-                host.memory_measured
-                and not host.defer_inference
-                and host.memory_pressure == "normal"
-            )
+            return bool(host.can_start_inference)
         except (DahriError, OSError, ValueError):
             return False
 
     async def _optional_model(self) -> ConversationModel:
         factory = self._probe_factory(self.state)
         if not factory:
-            raise LocalInferenceUnavailableError("이 환경에서는 추가 모델을 사용할 수 없어요.")
+            raise LocalInferenceUnavailableError("이 환경에서는 Qwen3.5 4B를 사용할 수 없습니다.")
         model: ConversationModel = factory(
             await self.state.model_manager.optional_chat(self.state.config).spec()
         )
@@ -610,37 +606,40 @@ class ConversationEngine:
         # Older clients may still request prewarming when the composer gains focus.
         return {"requested": False}
 
+    async def _verify_pack(self) -> None:
+        if not self.state.model_manager.optional_chat(self.state.config).installed:
+            raise LocalInferenceUnavailableError("먼저 Qwen3.5 4B를 다운로드해 주세요.")
+        if not await self._can_prepare():
+            raise LocalInferenceUnavailableError("Mac의 메모리와 열 상태를 확인한 뒤 다시 시도해 주세요.")
+        try:
+            model = await self._optional_model()
+            reply = await model.converse("‘확인’ 두 글자만 답해 주세요.", history=[])
+            if reply.strip(" \n.!\"'‘’“”") != "확인":
+                raise ValueError
+        except (OSError, ValueError, TimeoutError, DahriError):
+            raise LocalInferenceUnavailableError(
+                "Qwen3.5 4B의 응답을 확인하지 못했습니다. 기존 설정을 유지합니다."
+            ) from None
+
     async def select_provider(self, body: ProviderChoice) -> ProviderChoice:
         before = self.state.config
-        if body.provider == "local":
-            if not self.state.model_manager.optional_chat(before).installed:
-                raise LocalInferenceUnavailableError("먼저 Qwen3.5 4B를 다운로드해 주세요.")
-            if not await self._can_prepare():
-                raise LocalInferenceUnavailableError(
-                    "Mac의 메모리와 열 상태를 확인한 뒤 다시 시도해 주세요."
-                )
-            try:
-                model = await self._optional_model()
-                reply = await model.converse("‘확인’ 두 글자만 답해 주세요.", history=[])
-                if reply.strip(" \n.!\"'‘’“”") != "확인":
-                    raise ValueError
-            except (OSError, ValueError, TimeoutError, DahriError):
-                raise LocalInferenceUnavailableError(
-                    "Qwen3.5 4B의 응답을 확인하지 못했습니다. 기존 설정을 유지합니다."
-                ) from None
-        if self.state.config is not before:
-            raise BatchAlreadyCommittingError("확인 도중 설정이 바뀌었어요. 다시 시도해 주세요.")
-        self.state.apply_config(update_chat_provider(before, body.provider))
+        try:
+            if body.provider == "local":
+                await self._verify_pack()
+            if self.state.config is not before:
+                raise BatchAlreadyCommittingError("확인 도중 설정이 바뀌었어요. 다시 시도해 주세요.")
+            self.state.apply_config(update_chat_provider(before, body.provider))
+        finally:
+            # Release a failed probe or a disabled model, but leave active downloads alone.
+            pull = self.state.model_manager.chat_pull
+            if self.state.config.conversation_provider == "off" and not (pull and pull.active):
+                await self.state.model_manager.optional_chat(before).close()
         if before.conversation_provider != body.provider:
             self.state.broadcaster.publish(
                 "profile_changed",
                 run_id="profile",
                 data={"chat_provider": body.provider, "initial_setup": before.first_chat_setup},
             )
-            if before.conversation_provider == "local" and not (
-                self.state.model_manager.chat_pull and self.state.model_manager.chat_pull.active
-            ):
-                await self.state.model_manager.optional_chat(before).close()
         return body
 
     def _search(self, query: str) -> ConversationResponse:
@@ -1277,6 +1276,9 @@ class ConversationEngine:
     async def _chat_model(self) -> object:
         if self.state.config.conversation_provider != "local":
             return None
+        # The private adapter checks activation, installation and host load at dispatch.
+        if isinstance(self.state.inference, LocalQwenInferenceAdapter):
+            return self.state.inference
         pack = self.state.model_manager.optional_chat(self.state.config)
         if not pack.running and not await self._can_prepare():
             raise LocalInferenceUnavailableError(

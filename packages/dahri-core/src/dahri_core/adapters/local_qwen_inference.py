@@ -114,7 +114,7 @@ class LocalQwenInferenceAdapter:
                 raise LocalInferenceUnavailableError("설정 → AI 모델에서 Qwen3.5 4B를 준비해 주세요.")
             if not self._pack.running and self._probe_host:
                 host = await asyncio.to_thread(self._probe_host)
-                if not host.memory_measured or host.memory_pressure != "normal" or host.defer_inference:
+                if not host.can_start_inference:
                     raise LocalInferenceUnavailableError(
                         "Mac이 바쁩니다.", details={"subcode": "E_HOST_BUSY"}
                     )

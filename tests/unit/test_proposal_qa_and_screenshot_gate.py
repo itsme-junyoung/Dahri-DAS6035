@@ -100,6 +100,7 @@ def _make_app(tmp_path: Path, monkeypatch, *, chat_provider=None, proactive_scre
         data_dir=home / ".dahri",
         w1_managed_roots=[desk],
         canonical_destinations={"courses": dest},
+        qwen_features_enabled=chat_provider == "local",
         chat_provider=chat_provider,
         steward=StewardConfig(proactive_screenshot_care=proactive_screenshots),
     )
@@ -247,7 +248,7 @@ async def test_only_verified_project_facts_reach_4k_model_and_app_owns_reply(rig
             (offer.id,),
         )
     state = care.state
-    state.apply_config(state.config.model_copy(update={"chat_provider": "local"}))
+    state.apply_config(state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     engine = ConversationEngine(state, care=care)
     model = AsyncMock(return_value="복원 대기함의 영향을 먼저 설명해요.")
     monkeypatch.setattr(state.inference, "converse", model)
@@ -280,7 +281,7 @@ async def test_only_verified_project_facts_reach_4k_model_and_app_owns_reply(rig
 async def test_project_choice_defers_if_settings_change_while_provider_fails(rig, monkeypatch):
     care, offer = await growth_offer(rig, monkeypatch)
     state = care.state
-    state.apply_config(state.config.model_copy(update={"chat_provider": "local"}))
+    state.apply_config(state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     engine = ConversationEngine(state, care=care)
 
     async def change_settings(*args, **kwargs):
@@ -297,7 +298,7 @@ async def test_recurrence_explanation_keeps_verified_facts_when_provider_fails_o
     state = care.state
     engine = ConversationEngine(state, care=care)
     request = ConversationRequest(message="어떤 근거로 이 제안을 했어?", care_item_id=offer.id)
-    state.apply_config(state.config.model_copy(update={"chat_provider": "local"}))
+    state.apply_config(state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     model = AsyncMock(side_effect=LocalInferenceUnavailableError("offline"))
     monkeypatch.setattr(state.inference, "converse", model)
     reply = await engine.converse(request)

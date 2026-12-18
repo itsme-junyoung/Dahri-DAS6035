@@ -94,6 +94,8 @@ def test_activation_needs_an_answer_and_only_uses_the_private_pack(api, local_se
     pack = state.model_manager.optional_chat(state.config)
     monkeypatch.setattr(type(pack), "installed", property(lambda _: True))
     monkeypatch.setattr(type(pack), "running", property(lambda _: True))
+    close = AsyncMock()
+    monkeypatch.setattr(pack, "close", close)
     monkeypatch.setattr(pack, "endpoint", AsyncMock(return_value=candidate["base_url"]))
     path = "/api/v1/conversation/provider"
     def vision():
@@ -106,6 +108,7 @@ def test_activation_needs_an_answer_and_only_uses_the_private_pack(api, local_se
     replies["/api/chat"]["message"]["content"] = "다른 응답"
     assert api.post(path, json={"provider": "local"}).status_code == 503
     assert load_config(tmp_path).conversation_provider == "off"
+    close.assert_awaited_once()
     replies["/api/chat"]["message"]["content"] = "확인"
     result = api.post(path, json={"provider": "local"})
     assert result.status_code == 200, result.text
@@ -163,3 +166,19 @@ def test_new_download_requires_fresh_activation(api, tmp_path, monkeypatch):
     monkeypatch.setattr(type(pack), "installed", property(lambda _: True))
     assert api.post("/api/v1/models/pull", json=request).status_code == 409
     pull.assert_awaited_once()
+
+
+def test_legacy_chat_only_install_does_not_enable_file_analysis(api, tmp_path, monkeypatch):
+    state = api.app.state.dahri
+    pack = state.model_manager.optional_chat(state.config)
+    monkeypatch.setattr(type(pack), "installed", property(lambda _: True))
+    state.config.config_path.write_text('chat_provider = "local"\n')
+    state.apply_config(load_config(tmp_path))
+    assert state.config.chat_provider == "local"
+    status = api.get("/api/v1/conversation/provider").json()
+    assert status["pack_installed"] and not status["configured"]
+    assert status["provider"] == "off"
+    assert not api.get("/api/v1/health").json()["chat_model_ready"]
+    with pytest.raises(LocalInferenceUnavailableError):
+        asyncio.run(state.inference.describe_image_1280px(b"image", keep_alive="60s"))
+    assert not pack.running

@@ -38,7 +38,7 @@ async def test_growth_expires_on_same_offer_without_preparing_another_action(rig
     care, offer = await growth_offer(rig, monkeypatch)
     end = rig.clock.now()
     engine = ConversationEngine(care.state, care=care)
-    care.state.apply_config(care.state.config.model_copy(update={"chat_provider": "local"}))
+    care.state.apply_config(care.state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     model = AsyncMock(return_value="모델 답변")
     monkeypatch.setattr(care.state.inference, "converse", model)
     confirmations = dict(rig.svc._personal_confirmations)
@@ -202,7 +202,7 @@ async def test_last_cleanup_uses_first_return_even_if_later_size_changed(rig, mo
     await care.check(scheduled=True)
     (offer,) = care.board().items
     assert offer.count == 1
-    care.state.apply_config(care.state.config.model_copy(update={"chat_provider": "local"}))
+    care.state.apply_config(care.state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     model = AsyncMock(return_value="모델 답변")
     monkeypatch.setattr(care.state.inference, "converse", model)
     monkeypatch.setattr(rig.svc, "prepare_cleanup", AsyncMock(side_effect=AssertionError))
@@ -302,7 +302,7 @@ async def test_last_cleanup_skips_unverified_history(rig, case):
 
 async def test_only_selected_project_can_answer_even_when_model_is_available(rig, monkeypatch):
     care, offer = await growth_offer(rig, monkeypatch)
-    care.state.apply_config(care.state.config.model_copy(update={"chat_provider": "local"}))
+    care.state.apply_config(care.state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     model = AsyncMock(return_value="일반 대화")
     monkeypatch.setattr(care.state.inference, "converse", model)
     engine = ConversationEngine(care.state, care=care)
@@ -335,7 +335,7 @@ async def test_only_selected_project_can_answer_even_when_model_is_available(rig
 
 async def test_project_explanation_no_guess_after_expiry_or_lookup_error(rig, monkeypatch):
     care, offer = await growth_offer(rig, monkeypatch)
-    care.state.apply_config(care.state.config.model_copy(update={"chat_provider": "local"}))
+    care.state.apply_config(care.state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     model = AsyncMock(return_value="999 MiB 늘었어요.")
     monkeypatch.setattr(care.state.inference, "converse", model)
     engine = ConversationEngine(care.state, care=care)
@@ -357,7 +357,7 @@ async def test_project_explanation_no_guess_after_expiry_or_lookup_error(rig, mo
 async def test_non_project_reading_does_not_redirect_growth_to_previous_cache(rig, monkeypatch):
     care, offer = await growth_offer(rig, monkeypatch)
     state = care.state
-    state.apply_config(state.config.model_copy(update={"chat_provider": "local"}))
+    state.apply_config(state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True}))
     monkeypatch.setattr(state.inference, "converse", AsyncMock(return_value="일반 대화"))
     engine = ConversationEngine(state, care=care)
     state.remember_thread_care("previous", offer.id)

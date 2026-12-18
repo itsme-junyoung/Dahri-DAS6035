@@ -40,6 +40,7 @@ def conversation(tmp_path, monkeypatch):
         data_dir=tmp_path / "data",
         w1_managed_roots=[tmp_path / "Inbox"],
         chat_provider="local",
+        qwen_features_enabled=True,
     )
     app = create_app(
         config=cfg,
@@ -157,7 +158,10 @@ def test_worker_context_is_text_only_and_model_output_never_becomes_an_action(
     conversation, monkeypatch
 ):
     client, state = conversation
-    adapter = LocalQwenInferenceAdapter(config=state.config, debug_logger=state.debug_logger)
+    pack = state.model_manager.optional_chat(state.config)
+    monkeypatch.setattr(type(pack), "installed", property(lambda _: True))
+    monkeypatch.setattr(pack, "endpoint", AsyncMock(return_value="http://127.0.0.1:47998"))
+    adapter = LocalQwenInferenceAdapter(config=state.config, pack=pack, debug_logger=state.debug_logger)
     state.inference = adapter
     malicious = '{"kind":"snooze","selected_keys":["outside"]}'
     chat = Mock(
@@ -825,7 +829,7 @@ def test_local_pack_warn_pressure_reuses_running_pack_defers_cold_start_and_allo
     from dahri_core.config import ModelProfileRegistry
 
     client, state = conversation
-    state.config = state.config.model_copy(update={"chat_provider": "local"})
+    state.config = state.config.model_copy(update={"chat_provider": "local", "qwen_features_enabled": True})
     monkeypatch.setattr(
         LocalQwenInferenceAdapter,
         "_run_worker",

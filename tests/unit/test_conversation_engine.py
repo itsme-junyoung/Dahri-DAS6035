@@ -58,6 +58,7 @@ def _make_engine_rig(
     cfg = DahriConfig(
         data_dir=tmp_path / ".dahri",
         w1_managed_roots=[tmp_path / "Inbox"],
+        qwen_features_enabled=chat_provider == "local",
         chat_provider=chat_provider,  # type: ignore[arg-type]
     )
     cfg.ensure_data_dirs()
@@ -236,7 +237,7 @@ async def test_engine_select_provider_detects_concurrent_config_change(
         state.config = state.config.model_copy(update={"chat_provider": "profile"})
         return "확인"
 
-    pack = SimpleNamespace(installed=True, spec=AsyncMock())
+    pack = SimpleNamespace(installed=True, spec=AsyncMock(), close=AsyncMock())
     monkeypatch.setattr(state.model_manager, "optional_chat", lambda _: pack)
     state.inference.converse = AsyncMock(side_effect=mutating_converse)
     engine = ConversationEngine(state, probe_factory_fn=lambda _: lambda spec: state.inference)
