@@ -213,7 +213,7 @@ def test_worker_context_is_text_only_and_model_output_never_becomes_an_action(
 
 
 @pytest.fixture
-def photos(conversation):
+def photos(conversation, enable_screenshots):
     client, state = conversation
     group = PersonalGroup(
         topic="screenshots_pending",

@@ -244,6 +244,7 @@ def test_cli_scan_inbox_approve_undo_end_to_end(
     assert hashlib.sha256(png_path.read_bytes()).hexdigest() == orig_sha
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 def test_w1_api_3tier_modes_replan_inline_rename_edit_pii_guard_and_inbox_meta(
     tmp_path: Path,
 ) -> None:

@@ -473,6 +473,7 @@ def _stage_screenshots(state, desk: Path, count: int, *, start_idx: int = 0, pla
     return paths
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_screenshot_default_off_eviction_min_count_and_24h_cooldown(tmp_path, monkeypatch):
     app, desk, _ = _make_app(tmp_path, monkeypatch, proactive_screenshots=False)
     state = app.state.dahri
@@ -516,6 +517,7 @@ async def test_screenshot_default_off_eviction_min_count_and_24h_cooldown(tmp_pa
     assert len(offers_after) == 1 and offers_after[0].kind == "screenshots" and offers_after[0].count == 10
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_screenshot_below_min_count_suppressed_even_when_enabled(tmp_path, monkeypatch):
     app, desk, _ = _make_app(tmp_path, monkeypatch, proactive_screenshots=True)
     state = app.state.dahri

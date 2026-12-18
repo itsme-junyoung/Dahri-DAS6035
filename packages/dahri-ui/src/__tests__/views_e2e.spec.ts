@@ -54,6 +54,7 @@ test.describe("Dahri Live Control Center E2E & Visual QA (Issue #16)", () => {
     page,
   }) => {
     test.setTimeout(150_000);
+    page.setDefaultTimeout(10_000);
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     const unauthorizedResponses: string[] = [];
@@ -142,7 +143,15 @@ test.describe("Dahri Live Control Center E2E & Visual QA (Issue #16)", () => {
     await page.getByRole("button", { name: "라이트 모드로 바꾸기" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
-    // 2. View 2 (/traces): Consumer-first Activity Log + 3-Tab Inspector + Opt-in DevMode Diagnostics
+    // Trace navigation is available only after opting into developer mode.
+    const toggleDevMode = async () => {
+      await page.getByTestId("sidebar-settings-button").click();
+      await page.getByTestId("settings-tab-developer").click();
+      await page.getByTestId("dev-mode-toggle").click();
+      await page.keyboard.press("Escape");
+    };
+    await expect(page.getByTestId("nav-traces")).toHaveCount(0);
+    await toggleDevMode();
     await page.getByTestId("nav-traces").click();
     await expect(page.getByTestId("trace-context-view")).toBeVisible();
     await expect(page.getByTestId("trace-dev-diagnostics")).toBeVisible();
@@ -151,7 +160,7 @@ test.describe("Dahri Live Control Center E2E & Visual QA (Issue #16)", () => {
     await page.getByRole("tab", { name: "원본 데이터" }).click();
     await page.getByRole("tab", { name: "쉽게 보기" }).click();
     await page.waitForTimeout(250);
-    await assertNoHorizontalOverflow(page, "View 2 Trace Consumer @ 1440x900");
+    await assertNoHorizontalOverflow(page, "View 2 Trace @ 1440x900");
     await saveDualScreenshot(page, "dahri-live-trace.png");
 
     await page.getByRole("button", { name: "다크 모드로 바꾸기" }).click();
@@ -159,14 +168,7 @@ test.describe("Dahri Live Control Center E2E & Visual QA (Issue #16)", () => {
     await saveDualScreenshot(page, "dahri-live-trace-dark.png");
     await page.getByRole("button", { name: "라이트 모드로 바꾸기" }).click();
 
-    // Verify dev-mode-toggle inside SettingsDialog -> 개발자 expands developer diagnostics cleanly
-    const toggleDevMode = async () => {
-      await page.getByTestId("sidebar-settings-button").click();
-      await page.getByTestId("settings-tab-developer").click();
-      await page.getByTestId("dev-mode-toggle").click();
-      await page.keyboard.press("Escape");
-    };
-    await toggleDevMode();
+    await page.getByTestId("trace-dev-diagnostics").locator("summary").click();
     await expect(page.getByTestId("trace-model-profile-header")).toBeVisible();
     await expect(page.getByTestId("context-budget-strip")).toBeVisible();
     await expect(page.getByTestId("run-pulse-strip")).toBeVisible();
@@ -214,7 +216,6 @@ test.describe("Dahri Live Control Center E2E & Visual QA (Issue #16)", () => {
     // Verify dev-mode-toggle expands eval-scorecard-panel cleanly
     await toggleDevMode();
     await expect(page.getByTestId("eval-scorecard-panel")).toBeVisible();
-    await toggleDevMode();
 
     // 5. Global ⌘K Hybrid Recall Palette ("연세" & "DAS6035")
     await page.keyboard.press("Meta+k");

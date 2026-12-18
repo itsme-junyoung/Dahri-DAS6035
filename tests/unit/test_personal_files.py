@@ -394,6 +394,7 @@ def test_agent_totals_resume_next_tick_and_only_completed_bytes_enter_history(ho
     ]
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 def test_screenshot_only_root_filters_mixed_desktop(tmp_path: Path) -> None:
     from dahri_core.config import load_config, write_default_config
 

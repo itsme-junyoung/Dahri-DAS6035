@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -12,9 +13,12 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from typer.testing import CliRunner
 
 from dahri_core.adapters.macos_platform import MacOSPlatformAdapter
 from dahri_core.api.app import create_app
+from dahri_core.cli import cmd_demo_eval
+from dahri_core.cli.main import app as cli
 from dahri_core.config import load_config
 from dahri_core.db.connection import Database
 from dahri_core.mcp.server import ReadOnlyMcpService
@@ -41,12 +45,35 @@ def _run_dahri_entry(
     )
 
 
+def _listening(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except ConnectionRefusedError:
+        return False
+
+
+def test_offline_quickstart_with_native_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replace only inference so file identities and undo still use the macOS helper."""
+    data_dir = tmp_path / "offline"
+    demo_dir = tmp_path / "demo"
+    monkeypatch.setenv("DAHRI_DATA_DIR", str(data_dir))
+    monkeypatch.setattr(cmd_demo_eval, "LocalQwenInferenceAdapter", lambda **_: FakeInferenceAdapter())
+    result = CliRunner().invoke(cli, ["demo", "seed", "--dir", str(demo_dir), "--json"])
+    assert result.exit_code == 0, result.exception
+    seeded = json.loads(result.output)
+    assert seeded["staged_batches"] >= 1 and seeded["indexed_files"] >= 1
+    _verify_seeded_workspace(data_dir, demo_dir)
+
+
 @pytest.mark.skipif(
     os.environ.get("CI") == "true",
     reason="Requires live local Ollama/oMLX server for un-faked dahri demo seed",
 )
 def test_t33_cold_start_demo_quickstart_full_journey_e2e(tmp_path: Path) -> None:
     """Verify full cold-start user journey in an isolated temp $DAHRI_DATA_DIR (TTHW < 120s)."""
+    if not any(_listening(port) for port in (8000, 11434)):
+        pytest.skip("Live Quickstart requires oMLX or Ollama on localhost")
     data_dir = tmp_path / "dahri-quickstart-e2e"
     demo_dir = data_dir / "demo_workspace"
 
@@ -85,7 +112,11 @@ def test_t33_cold_start_demo_quickstart_full_journey_e2e(tmp_path: Path) -> None
     codesign_check = next(c for c in doc_payload["checks"] if c["check_id"] == "codesign_identity")
     assert codesign_check["detail"]["tier"] in {"ad_hoc", "self_signed", "apple_developer_hook"}
 
-    # Mount FastAPI gateway over the exact live-seeded isolated $DAHRI_DATA_DIR
+    _verify_seeded_workspace(data_dir, demo_dir, tthw_sec=tthw_sec)
+
+
+def _verify_seeded_workspace(data_dir: Path, demo_dir: Path, *, tthw_sec: float | None = None) -> None:
+    # Mount FastAPI over the same isolated workspace that the CLI seeded.
     cfg = load_config(data_dir=data_dir)
     db = Database(cfg.db_path)
     platform = MacOSPlatformAdapter(config=cfg, sandbox_extract=False)
@@ -247,8 +278,9 @@ def test_t33_cold_start_demo_quickstart_full_journey_e2e(tmp_path: Path) -> None
     assert not demo_dir.exists()
     assert reset_sec < 5.0, f"Demo reset exceeded 5s SLO: {reset_sec:.2f}s"
 
-    print(
-        f"\n[QUICKSTART_E2E_METRICS] TTHW_seed={tthw_sec:.2f}s (<120s) | "
-        f"search_ms={search_data['latency_ms']}ms (<100ms) | "
-        f"sabotage=5/5 | reset={reset_sec:.2f}s (<5s)"
-    )
+    if tthw_sec is not None:
+        print(
+            f"\n[QUICKSTART_E2E_METRICS] TTHW_seed={tthw_sec:.2f}s (<120s) | "
+            f"search_ms={search_data['latency_ms']}ms (<100ms) | "
+            f"sabotage=5/5 | reset={reset_sec:.2f}s (<5s)"
+        )

@@ -5,6 +5,12 @@ import { DevModeProvider, useDevMode } from "../lib/devMode";
 import { ActionInboxView } from "../views/ActionInboxView";
 import type { BatchDecideResponse, InboxBatchSummary } from "../lib/types";
 
+const scope = vi.hoisted(() => ({ screenshots: false }));
+vi.mock("../lib/productScope", async (importOriginal) => {
+  const { productScope } = await importOriginal<typeof import("../lib/productScope")>();
+  return { productScope: { ...productScope, get screenshots() { return scope.screenshots; } } };
+});
+
 const FIVE_PASSING_PRECHECKS = [
   { check_id: "WRITE_STABILIZED" as const, passed: true, detail_ko: "파일 크기 안정화 완료" },
   { check_id: "ALLOWED_SCOPE_AND_FENCE" as const, passed: true, detail_ko: "허용 범위 내 안전 경로" },
@@ -368,6 +374,7 @@ describe("ActionInboxView — Wave 2 Safe Thumbnails, Segment Diff, Prechecks & 
   });
 
   afterEach(() => {
+    scope.screenshots = false;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -375,7 +382,7 @@ describe("ActionInboxView — Wave 2 Safe Thumbnails, Segment Diff, Prechecks & 
   it("sends the displayed review on approval and stops after a stale destination error", async () => {
     const user = userEvent.setup();
     const onRefresh = vi.fn();
-    fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({
+    fetchMock.mockResolvedValueOnce(Response.json({
       code: "E_TOCTOU_ANCHOR_DRIFT", message: "Changed", details: { subcode: "E_INBOX_PATH_CHANGED" },
     }, { status: 409 }));
     const props = { loading: false, lastScanAt: null, onRefresh, onTriggerScan: vi.fn(), onNotify: vi.fn() };
@@ -444,6 +451,7 @@ describe("ActionInboxView — Wave 2 Safe Thumbnails, Segment Diff, Prechecks & 
   });
 
   it("previews a screenshot habit for just the matching action and requires another approval", async () => {
+    scope.screenshots = true;
     const user = userEvent.setup();
     const item = {
       ...ITEM_CLEAN_IMAGE,

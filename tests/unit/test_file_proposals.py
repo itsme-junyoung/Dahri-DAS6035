@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from dahri_core.config import DahriConfig
 from dahri_core.db.connection import Database
 from dahri_core.ledger.memory_store import SqliteMemoryRuleEngine
@@ -41,6 +43,7 @@ def test_auto_names_retain_document_identifiers_and_visible_technical_terms() ->
         assert Path(proposed).suffix == Path(name).suffix
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_keep_in_place_matches_this_file_and_preserves_tag_priority(tmp_path: Path) -> None:
     inbox = tmp_path / "inbox"
     inbox.mkdir()

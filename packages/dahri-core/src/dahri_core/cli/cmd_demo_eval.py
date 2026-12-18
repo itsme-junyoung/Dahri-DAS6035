@@ -27,6 +27,7 @@ from dahri_core.policy.broker import PolicyBroker
 from dahri_core.ports.inference import FakeInferenceAdapter, InferenceAdapter
 from dahri_core.ports.platform import InMemoryFakePlatformAdapter, PlatformAdapter
 from dahri_core.schemas import CanonicalDestId
+from dahri_core.steward.personal_files import allowed_capture_scope
 from dahri_core.storage.mole_adapter import MoleDiagnosticAdapter
 
 _DEMO_CASE_IDS: tuple[str, ...] = (
@@ -160,8 +161,9 @@ def _seed_demo_workspace_sync(
 
         staged_batches = 0
         indexed_files = 0
-        # Stage individual items for crisp inbox cards & index all seeded files for ⌘K recall
-        for fpath in seeded_files[:4]:
+        # Keep the demo within the same capture policy as a user-initiated scan.
+        eligible = [path for path in seeded_files if allowed_capture_scope(path, demo_cfg)]
+        for fpath in eligible[:4]:
             res = asyncio.run(orch.scan_and_stage([fpath]))
             staged_batches += 1
             for obs in res.observations:

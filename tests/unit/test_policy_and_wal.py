@@ -718,6 +718,7 @@ def test_undo_full_precheck_and_post_tags_drift_aborts_before_any_mutation(tmp_p
 # ADR-0010 Wave 2A: Tag-Aware RenameOp, Extension/Self-Rename/PII Guards,
 # Diagnostic Root Validation, TTL Quarantine, Active-Git & .pkg Guards
 # ---------------------------------------------------------------------------
+@pytest.mark.usefixtures("enable_screenshots")
 def test_tag_aware_rename_commit_undo_and_tag_preservation(tmp_path: Path) -> None:
     config, _, platform, broker, ledger = _make_env(tmp_path)
     src = config.w1_managed_roots[0] / "스크린샷 2026-12-08.png"

@@ -13,7 +13,6 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from dahri_core import product_scope
 from dahri_core.adapters.macos_platform import MacOSPlatformAdapter
 from dahri_core.api.app import create_app
 from dahri_core.care import files
@@ -33,12 +32,6 @@ pytestmark = pytest.mark.skipif(
     sys.platform != "darwin" or not os.getenv("DAHRI_HELPER_BIN"),
     reason="requires an isolated macOS helper",
 )
-
-
-@pytest.fixture
-def enable_screenshots(monkeypatch):
-    # Exercise the paused workflow only in tests that stage screenshots.
-    monkeypatch.setattr(product_scope, "SCREENSHOTS", True)
 
 
 @pytest.fixture

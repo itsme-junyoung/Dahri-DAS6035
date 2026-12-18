@@ -4,6 +4,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from dahri_core.api.app import create_app
@@ -80,6 +81,7 @@ def _stage(
             )
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 def test_distinct_local_days_ignore_excluded_moves_and_hide_conflicting_choices(
     tmp_path: Path,
 ) -> None:
@@ -117,6 +119,7 @@ def test_distinct_local_days_ignore_excluded_moves_and_hide_conflicting_choices(
     assert not screenshot_habits(db, cfg).suggestions
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 def test_authenticated_toggle_persists_and_never_edits_the_plan(tmp_path: Path) -> None:
     cfg = DahriConfig(data_dir=tmp_path, w1_managed_roots=[tmp_path / "inbox"])
     write_default_config(cfg)

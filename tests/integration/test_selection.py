@@ -28,7 +28,7 @@ COMMIT = f"{INSIGHT}/selection/commit"
 
 
 @pytest.fixture
-def rig(tmp_path, monkeypatch):
+def rig(tmp_path, monkeypatch, enable_screenshots):
     root = tmp_path.resolve()
     source, dest, archive = root / "screens", root / "courses", root / "archive"
     for directory in (source, dest, archive):

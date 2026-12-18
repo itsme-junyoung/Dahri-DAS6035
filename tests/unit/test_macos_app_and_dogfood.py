@@ -86,7 +86,7 @@ def test_fastapi_lifespan_reconciles_and_fsevents_watcher_auto_stages(
     cfg.ensure_data_dirs()
 
     fake_platform = InMemoryFakePlatformAdapter()
-    img_path = inbox_dir / "screenshot_das6035.png"
+    img_path = inbox_dir / "slide_das6035.png"
     from PIL import Image
 
     Image.new("RGB", (64, 64), color=(255, 255, 255)).save(img_path, format="PNG")

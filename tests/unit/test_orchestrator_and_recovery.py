@@ -504,6 +504,7 @@ def test_router_skips_folder_ambiguity_for_in_place_modes() -> None:
     assert dec_rename.ambiguity_question is None
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_orchestrator_3tier_modes_per_root_collision_degrade_and_debug_events(
     tmp_path: Path,
 ) -> None:
@@ -599,6 +600,7 @@ async def test_orchestrator_3tier_modes_per_root_collision_degrade_and_debug_eve
     assert "semantic_rename" in recent_events
 
 
+@pytest.mark.usefixtures("enable_screenshots")
 async def test_orchestrator_direct_rule_rename_pii_zero_llm_zero_embedder_and_ttl_coalesce(
     tmp_path: Path,
 ) -> None:
