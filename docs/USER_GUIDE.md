@@ -2,7 +2,7 @@
 
 > [12월 18일 제출 범위](plan/MAC_CLEAN_FOCUS.md)에서는 스크린샷 정리와 시스템 설정 변경을 중단합니다. 이전에 켜 둔 설정과 작업 기록은 보존합니다. 정식 출시를 준비할 때 재개 여부를 결정합니다.
 
-[프로젝트 소개](../README.md) | [첫 실행](#첫-실행) | [앱 빌드](#이-mac에서-앱-빌드하기) | [내 Mac 관리](#내-mac-관리) | [모델 선택](#로컬-모델을-직접-선택하기) | 문제 해결
+[프로젝트 소개](../README.md) | [첫 실행](#첫-실행) | [앱 빌드](#이-mac에서-앱-빌드하기) | [내 Mac 관리](#내-mac-관리) | [AI 기능 켜기](#ai-기능-켜기) | [설치 문제 해결](#모델-설치-문제-해결)
 
 ## 얼마나 비웠는지 확인하기
 
@@ -12,19 +12,16 @@
 
 ## 구성과 로컬 모델
 
-Python 3.12 코어가 관찰과 정책, 기록을 맡고 Swift 6 도우미가 macOS 파일을 다룹니다. 화면은 React 19로 만들었습니다. 대화에는 Apple Foundation Models나 사용자가 연결한 로컬 모델을 씁니다. 파일 분석 모델은 따로 고릅니다.
+Python 3.12 코어가 관찰과 정책, 기록을 맡고 Swift 6 도우미가 macOS 파일을 다룹니다. 화면은 React 19로 만들었습니다.
 
-- **파일 분석용 로컬 모델은 자동으로 선택합니다.** 설정한 환경변수와 사용자가 저장한 선택이 우선합니다. 메모리나 열에 문제가 생기면 새 추론을 미룹니다.
-  - 12 GiB 미만에서는 `edge-qwen-2b-q4`를 사용합니다. 실제 모델은 `qwen3:1.7b-q4_K_M`입니다. 이미지 설명과 벡터 검색을 생략합니다.
-  - 16과 18 GiB를 포함한 12 GiB 이상에서는 기존 자동 설정이 `compact-qwen-4b-q4`를 가리킵니다. M3 Pro에서 분류 오류와 메모리 여유 부족 경고가 관찰돼 기본 다운로드 채택을 보류했습니다. Ollama의 `qwen3-vl:4b`에 문맥 4096과 동시 요청 한 건을 적용합니다. 검색 모델 `bge-m3`는 선택 사항입니다.
-  - 32 GiB 이상에서 oMLX에 지정한 워크스테이션 모델이 정확히 있으면 `workstation-qwen38-q4`를 선택합니다. `balanced-qwen-8b-q4`는 직접 선택할 수 있습니다.
-  - 로컬 AI 로드맵에 8가지 결정과 16 GiB 실기 기준을 정리했습니다. 모델 비교 절차로 설정을 유지한 채 Qwen3.5 4B 후보를 시험할 수 있습니다.
-- **파일과 모델의 권한** | 파일 작업 프로세스의 외부 연결은 차단합니다. 추론 프로세스는 이 Mac에서 지정한 oMLX와 Ollama 포트를 사용합니다. [정책 검사](../packages/dahri-core/src/dahri_core/policy/broker.py#L1019)를 거친 뒤 실행하고 SQLite에 기록합니다.
+- **기본 기능**으로 캐시 점검과 이동, 복원, 기록 조회를 할 수 있습니다.
+- **자유 대화와 AI 파일 분석**에는 따리 전용 Qwen3.5 4B(`qwen3.5:4b`)가 필요합니다. 이전에 저장한 다른 모델이나 환경변수로 지정한 서버에 연결하지 않습니다.
+- 파일 작업 프로세스의 외부 연결은 차단합니다. 추론 프로세스는 이 Mac의 전용 Ollama 서버에 요청합니다. 파일 작업은 [정책 검사](../packages/dahri-core/src/dahri_core/policy/broker.py#L1019)를 거쳐 실행하고 SQLite에 기록합니다.
 - **기본 정리 폴더** | `~/Documents/Dahri` 아래에 Courses, Dev-Errors, Receipts-Admin, Papers-Ref, Design-UI, Projects, Archive를 둡니다.
 
 ## 첫 실행
 
-Apple Silicon Mac에서 Swift 6 도구와 `uv`를 준비합니다. 압축을 풀고 저장소 루트에서 실행하세요. 의존성 설치에는 인터넷이 필요할 수 있습니다. Apple Intelligence, 모델 다운로드, 개인 폴더 연결은 필요 없습니다.
+Apple Silicon Mac에서 Swift 6 도구와 `uv`를 준비합니다. 압축을 풀고 저장소 루트에서 실행하세요. 의존성 설치에는 인터넷이 필요할 수 있습니다. 아래 캐시 실습은 모델을 받거나 개인 폴더를 연결하지 않아도 실행할 수 있습니다.
 
 ```bash
 uv sync --frozen --python 3.12 --python-preference only-managed
@@ -46,15 +43,15 @@ make app SIGN_FLAGS=--ad-hoc
 codesign --verify --deep --strict dist/Dahri.app
 ```
 
-### 첫 대화 준비하기
+### AI 기능 켜기
 
-새 Mac에서는 Apple Intelligence의 한국어 지원과 준비 상태를 먼저 확인합니다. **대화 시작**을 누르면 짧은 질문으로 기기 내 모델의 응답을 확인합니다. 기존에 저장한 모델과 환경변수로 지정한 모델은 유지합니다.
+1. Apple Silicon Mac에 여유 공간이 4.5GB 이상인지 확인합니다.
+2. 첫 실행 또는 **설정 → AI 모델**에서 **Qwen3.5 4B 다운로드**를 선택합니다. **약 3.5GB 받기**를 누르면 따리 전용 폴더에 Ollama와 모델을 설치합니다.
+3. 설치가 끝나면 **응답 확인 후 사용**을 누릅니다. 짧은 한국어 요청에 올바르게 답하면 AI 기능이 켜집니다.
 
-- **기본 기능으로 시작**하면 자유 대화가 꺼집니다. **남은 저장 공간**과 **메모리부터 보기**는 Mac에서 직접 읽습니다. 이미 색인한 파일 검색과 변경안 검토, 복원도 할 수 있습니다.
-- **이미 쓰는 Ollama 연결하기**에서 이 Mac의 서버 주소를 확인하고 로컬 GGUF 모델을 선택합니다. 4B 미만이면 복잡한 조건을 놓칠 수 있다고 안내합니다. **Ollama 응답 확인** 후 **이 모델 적용**을 누르면 목록과 응답을 다시 확인하고 대화에만 연결합니다. 파일 분석과 이미지, 검색 설정은 유지합니다.
-- **추가 대화 모델 알아보기**에서 **약 3.5GB 받기**를 누르면 따리가 전용 폴더에 Ollama와 Qwen3.5 4B를 받습니다. Apple Silicon Mac에 4.5GB 이상 여유 공간이 필요합니다. 도중에 취소할 수 있고 일부 파일은 남을 수 있습니다. 설치 후 **받은 모델 응답 확인 후 사용**을 눌러야 전환합니다.
+**기본 기능으로 시작**을 누르면 AI 없이 시작합니다. 이미 시작한 다운로드는 계속됩니다. **내려받기 취소**로 중단할 수 있으며 일부 파일이 남을 수 있습니다.
 
-**설정 → AI 모델**에서 언제든 바꿀 수 있습니다. 모델을 바꾸면 현재 대화와 초안이 지워집니다. 추가로 받은 파일을 지우려면 먼저 다른 대화 수단을 선택하거나 자유 대화를 끈 뒤 따리를 종료하세요. Finder에서 따리 데이터 폴더의 `local-chat`만 휴지통으로 옮기세요. 기본 위치는 `~/.dahri/local-chat`입니다.
+**설정 → AI 모델 → AI 기능 끄기**를 누르면 설치 파일을 유지한 채 AI 사용을 중단합니다. AI 사용 설정을 바꾸면 현재 대화와 작성 중인 내용이 지워집니다.
 
 ### 맥이 느려졌을 때
 
@@ -131,36 +128,11 @@ make eval-steward                            # 격리된 시나리오에서 감�
 
 같은 서명으로 자주 빌드한다면 키체인에 `com.das6035.dahri` 코드 서명 인증서를 준비한 뒤 `make app SIGN_FLAGS=--self-signed`를 사용하세요. 알림 문제 해결
 
-### 로컬 모델을 직접 선택하기
+### 모델 설치 문제 해결
 
-**설정 → AI 모델 → 이미 쓰는 Ollama 연결하기**에서 이 Mac의 Ollama를 시험할 수 있습니다. 설정 변경과 작은 모델 안내를 먼저 읽어 주세요. 설치 안내에서 **대화 모델 설치 확인**은 서버 목록에 모델이 있다는 뜻입니다. **대화 응답 확인**을 눌러 시험 문장에 답하는지 확인하세요. 엔진을 켜거나 모델을 내려받아도 선택은 유지됩니다.
+설치 상태를 읽지 못하면 **다시 확인**을 누릅니다. 다운로드를 취소했거나 받지 못했다면 여유 공간과 네트워크를 확인한 뒤 다시 받으세요. 파일이 이미 설치되어 있으면 **응답 확인 후 사용**만 누르면 됩니다. Mac이 바쁘다는 안내가 나오면 메모리 사용량이 줄어든 뒤 다시 시도하세요.
 
-```bash
-uv run dahri profile list  # 이 환경에서 다음 실행 시 사용할 모델
-# 아래 명령은 선택을 저장합니다. 사용할 설정 하나만 실행하세요.
-uv run dahri profile use compact-qwen-4b-q4
-uv run dahri profile use balanced-qwen-8b-q4
-uv run dahri profile use auto
-```
-
-`~/.dahri/config.toml`에서 모델별 설정을 바꿀 수 있습니다.
-
-```toml
-model_profile = "compact-qwen-4b-q4"
-
-[profiles."balanced-qwen-8b-q4"]
-backend = "ollama_local"          # or "openai_compat_local" with oMLX :8000/v1
-chat_model = "qwen3-vl:8b"        # or "mlx-community/Qwen3-VL-8B-Instruct-4bit"
-vlm_model = "qwen3-vl:8b"
-num_ctx = 8192
-keep_alive = "5m"
-
-[profiles."compact-qwen-4b-q4"]
-chat_model = "qwen3-vl:4b"
-vlm_model = "qwen3-vl:4b"
-num_ctx = 4096
-keep_alive = "60s"
-```
+`uv run dahri profile list --json`으로 모델을 실행하지 않고 설치 상태를 확인할 수 있습니다. 설치 파일을 지우려면 AI 기능을 끄고 따리를 종료한 뒤 Finder에서 따리 데이터 폴더의 `local-chat`만 휴지통으로 옮깁니다. 기본 위치는 `~/.dahri/local-chat`입니다.
 
 ### 개발자 로그와 바로가기
 
@@ -183,17 +155,8 @@ uv run dahri dogfood status --markdown
 
 ## 관련 문서
 
-- macOS 26 Device Care Plan (Stages 1–4)
-- ADR-0012: Local Model Role & Task Evidence Boundary
-- ADR-0013: Unified Persistent Sidebar Shell & Settings Consolidation
-- [macOS 26 Readiness & Hardware Reports (M5 Max & M3 Pro 18GiB)](reports/m3-macos26-readiness-2026-12-14.md)
-- Implementation Plan & Schemas
-- Specification & Safety Rules
-- Roadmap & First-Use Acceptance
-- Troubleshooting
-- ADR-0009: Loopback Model Provisioning & Debug Ring
-- ADR-0014: Native Storage Engine & Chronological Care Dialogue
-- Storage Steward evaluation (EXP-010)
+- [M3 Pro에서 측정한 메모리와 캐시 복원](reports/m3-macos26-readiness-2026-12-14.md)
+- [제출 버전의 평가 범위](submission/README.md)
 - [Third-Party Notices](../THIRD_PARTY_NOTICES.md)
 
 ## 참고한 제품
