@@ -23,6 +23,6 @@
 
 ## 인터페이스
 
-- POST /api/v1/maintenance/clean-now/preview (빈 객체) → {token: string | null, groups: {label: string, count: number, bytes: number}[], partial: boolean}. token은 서버가 발급한 단기 일회용 식별자다.
+- GET /api/v1/maintenance/clean-now/preview → {token: string | null, groups: {label: string, count: number, bytes: number}[], partial: boolean}. token은 서버가 발급한 단기 일회용 식별자다.
 - POST /api/v1/maintenance/clean-now/run {token} → {deleted_count: number, deleted_bytes: number, skipped_count: number, free_delta_bytes: number | null}. 결과를 확인할 수 없으면 0으로 대체하지 않는다.
 - GET /api/v1/steward/growth → {items: {id: string, label: string, previous_at: string, measured_at: string, current_bytes: number, delta_bytes: number, kind: "worktrees" | "storage", advice: string}[]}. 홈에서 보류한 동일 증가 건은 이 기기에서 숨긴다. 기존 저장 공간 분석으로 연결한다.

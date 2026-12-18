@@ -1,0 +1,168 @@
+"""Exercise the Home action against real files in a private temporary home."""
+
+import os
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from dahri_core.api.app import create_app
+from dahri_core.config import DahriConfig
+from dahri_core.maintenance.handle_guard import HandleProbeResult
+from dahri_core.ports.platform import InMemoryFakePlatformAdapter
+
+API = "/api/v1/maintenance/clean-now"
+BREW = "Library/Caches/Homebrew/downloads/" + "a" * 64 + "--demo--1.0.arm64_tahoe.bottle.tar.gz"
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("HOME", str(tmp_path.resolve()))
+    cfg = DahriConfig.from_data_dir(tmp_path.resolve() / ".dahri")
+    cfg.ensure_data_dirs()
+    app = create_app(config=cfg, platform=InMemoryFakePlatformAdapter())
+    monkeypatch.setattr(
+        app.state.dahri.handle_guard,
+        "probe",
+        lambda **_: HandleProbeResult("direct", frozenset(), frozenset(), time.monotonic()),
+    )
+    return TestClient(app, headers={"Authorization": f"Bearer {app.state.dahri.session_token}"})
+
+
+def old(name: str, content: bytes = b"\x1f\x8b\x08" + b"0" * 4096) -> Path:
+    path = Path.home() / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    stamp = time.time() - 10 * 86400
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def test_one_click_only_runs_once_on_displayed_files(client: TestClient) -> None:
+    target = old(BREW)
+    saved = [old(".Trash/keep"), old(BREW + ".incomplete"), old("project/node_modules/file")]
+    preview = client.get(API + "/preview")
+    assert preview.status_code == 200
+    token = preview.json()["token"]
+    assert token and target.exists() and str(target) not in preview.text
+    assert preview.json()["groups"][0]["bytes"] == target.stat().st_size
+    saved.append(old(BREW.replace("demo", "added")))
+    response = client.post(API + "/run", json={"token": token})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["deleted_count"] == 1 and result["deleted_bytes"] == 4099
+    assert result["skipped_count"] == 0 and "free_delta_bytes" in result
+    assert not target.exists() and all(p.exists() for p in saved)
+    assert client.post(API + "/run", json={"token": token}).status_code == 403
+
+
+def test_only_verified_cache_formats_and_intact_pairs(client: TestClient) -> None:
+    pip = "Library/Caches/pip/http-v2/a/b/c/d/e/abcde" + "1" * 51
+    cargo = ".cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/"
+    thumbs = "Library/Caches/Quick Look/"
+    allowed = [
+        old(pip, b"cc=4,\x81metadata"),
+        old(pip + ".body", b"download"),
+        old(cargo + "demo-0.1.0.crate"),
+        old(thumbs + "a" * 32 + ".png", b"\x89PNG\r\n\x1a\nthumb"),
+    ]
+    saved = [
+        old(pip[:-1] + "2.body"),
+        old(cargo + "user.crate"),
+        old(BREW, b"not an archive"),
+        old(thumbs + "photo.png"),
+        old("Library/Caches/pip/wheels/private.whl"),
+    ]
+    token = client.get(API + "/preview").json()["token"]
+    assert token
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert [p.name for p in allowed if p.exists()] == []
+    assert result["deleted_count"] == 4
+    assert all(p.exists() for p in saved)
+
+
+def test_protects_links_open_unknown_and_replaced_files(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = old(BREW)
+    second = old(BREW.replace("demo", "second"))
+    linked = old(BREW.replace("demo", "linked"))
+    linked.with_name("keep").hardlink_to(linked)
+    first.with_name(first.name.replace("demo", "symlink")).symlink_to(first)
+    fresh = old(BREW.replace("demo", "fresh"))
+    fresh.touch()
+    preview = client.get(API + "/preview").json()
+    assert preview["groups"][0]["count"] == 2
+    first.write_bytes(b"changed")
+    guard = client.app.state.dahri.handle_guard
+    monkeypatch.setattr(
+        guard,
+        "probe",
+        lambda **_: HandleProbeResult(
+            "direct", frozenset({str(second)}), frozenset(), time.monotonic()
+        ),
+    )
+    result = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert result["deleted_count"] == 0 and result["skipped_count"] == 2
+    monkeypatch.setattr(
+        guard,
+        "probe",
+        lambda **_: HandleProbeResult("unknown", frozenset(), frozenset(), time.monotonic()),
+    )
+    assert client.get(API + "/preview").json() == {"groups": [], "partial": True, "token": None}
+    assert all(p.exists() for p in (first, second, linked, fresh))
+
+
+def test_no_arbitrary_paths_no_redirects_no_unauthorized_run(client: TestClient) -> None:
+    target = old(BREW)
+    token = client.get(API + "/preview").json()["token"]
+    assert TestClient(client.app).post(API + "/run", json={"token": token}).status_code == 401
+    assert client.post(API + "/run", json={"token": token, "path": str(target)}).status_code == 400
+    other = target.parent.rename(target.parent.with_name("moved"))
+    target.parent.symlink_to(other)
+    assert client.get(API + "/preview").json()["token"] is None
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert result["deleted_count"] == 0 and target.exists()
+
+
+def test_pair_is_rechecked_after_preview(client: TestClient) -> None:
+    pip = "Library/Caches/pip/http-v2/a/b/c/d/e/abcde" + "1" * 51
+    meta = old(pip, b"cc=4,\x81metadata")
+    body = old(pip + ".body")
+    token = client.get(API + "/preview").json()["token"]
+    body.touch()
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert result["skipped_count"] == 2 and meta.exists() and body.exists()
+
+
+def test_timeline_distinguishes_deletion_from_space_change(client: TestClient) -> None:
+    old(BREW)
+    token = client.get(API + "/preview").json()["token"]
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert result["deleted_count"] == 1
+    entry = client.get("/api/v1/ledger/timeline?limit=10").json()["items"][0]
+    assert "1개 삭제" in entry["title_ko"]
+    assert entry["can_undo"] is False
+    assert entry["bytes_reclaimed"] == 0
+
+
+def test_exclusion_rules_and_protected_project_root(client: TestClient) -> None:
+    target = old(BREW)
+    old("Library/Caches/Homebrew/.git", b"gitdir: elsewhere")
+    assert client.get(API + "/preview").json()["token"] is None
+    assert target.exists()
+
+
+def test_skip_files_opened_after_preview(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = old(BREW)
+    token = client.get(API + "/preview").json()["token"]
+    monkeypatch.setattr(
+        client.app.state.dahri.handle_guard,
+        "probe",
+        lambda **_: HandleProbeResult("direct", frozenset(), frozenset({"brew"}), time.monotonic()),
+    )
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert result["deleted_count"] == 0 and result["skipped_count"] == 1 and target.exists()

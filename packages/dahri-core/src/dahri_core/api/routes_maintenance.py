@@ -17,6 +17,7 @@ from dahri_core.errors import (
     BatchAlreadyCommittingError,
     PolicyDeniedError,
 )
+from dahri_core.maintenance import clean_now
 from dahri_core.maintenance.ai_weights import (
     execute_ai_cow_dedup,
     plan_ai_cow_dedup,
@@ -111,6 +112,16 @@ async def get_maintenance_status(
         if snap is not None:
             return snap
     return await _run_exclusive(state, "status", lambda: collect_system_status(state))
+
+
+@router.get("/clean-now/preview")
+async def preview_clean_now(state: StateDep) -> clean_now.CleanNowPreview:
+    return await _run_exclusive(state, "clean", lambda: clean_now.preview(state))
+
+
+@router.post("/clean-now/run")
+async def run_clean_now(req: clean_now.CleanNowRun, state: StateDep) -> clean_now.CleanNowResult:
+    return await _run_exclusive(state, "clean", lambda: clean_now.run(state, req))
 
 
 @router.post("/clean/plan", response_model=CleanPlanResponse)

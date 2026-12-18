@@ -1,0 +1,361 @@
+"""One user gesture authorizes only the disposable files counted on Home."""
+
+from __future__ import annotations
+
+import ctypes
+import hashlib
+import os
+import re
+import secrets
+import shutil
+import stat
+import time
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from dahri_core.errors import PolicyDeniedError
+from dahri_core.maintenance.plans import publish_maintenance_ledger_committed
+from dahri_core.ports.platform import SF_DATALESS
+from dahri_core.steward.agent_paths import overlaps_agent_data
+from dahri_core.storage.exclusions import (
+    is_protected_cache_path,
+    is_sacred_protected,
+    matches_upcoming_deadline,
+)
+
+if TYPE_CHECKING:
+    from dahri_core.api.app import DahriAppState
+
+
+class CleanNowGroup(BaseModel):
+    label: str
+    count: int
+    bytes: int
+
+
+class CleanNowPreview(BaseModel):
+    token: str | None
+    groups: list[CleanNowGroup]
+    partial: bool
+
+
+class CleanNowRun(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=1, max_length=256, pattern=r"^[a-zA-Z0-9._-]+$")
+
+
+class CleanNowResult(BaseModel):
+    deleted_count: int
+    deleted_bytes: int
+    skipped_count: int
+    free_delta_bytes: int | None
+
+
+@dataclass(frozen=True)
+class Source:
+    label: str
+    folder: str
+    pattern: str
+    commands: tuple[str, ...]
+    headers: tuple[bytes, ...] = (b"\x1f\x8b\x08",)
+    pip_pair: bool = False
+
+
+SOURCES = (
+    Source(
+        "Homebrew",
+        "Library/Caches/Homebrew/downloads",
+        r"[0-9a-f]{64}--[A-Za-z0-9_+.@-]+\.bottle(?:\.\d+)?\.tar\.gz",
+        ("brew",),
+    ),
+    *(
+        Source(
+            "Cargo",
+            ".cargo/registry/cache/" + registry,
+            r"[A-Za-z0-9_-]+-\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.+-]+)?\.crate",
+            ("cargo", "rustc", "rustup"),
+        )
+        for registry in ("index.crates.io-1949cf8c6b5b557f", "github.com-1ecc6299db9ec823")
+    ),
+    Source(
+        "pip",
+        "Library/Caches/pip/http-v2",
+        r"[0-9a-f]{56}",
+        ("pip", "pip3", "uv"),
+        (b"cc=4,",),
+        pip_pair=True,
+    ),
+    *(
+        Source(
+            "Quick Look",
+            "Library/Caches/" + folder,
+            r"(?:[a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64})\.(?:png|jpe?g)",
+            ("quicklookd", "com.apple.quicklook.thumbnailsagent"),
+            (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff"),
+        )
+        for folder in ("Quick Look", "com.apple.QuickLook.thumbnailcache")
+    ),
+)
+AGE_SECONDS = 7 * 86400
+MAX_ENTRIES = 25000
+MAX_FILES = 2000
+
+
+@dataclass(frozen=True)
+class File:
+    name: str
+    inode: int
+    device: int
+    size: int
+    modified: int
+    changed: int
+
+    @classmethod
+    def read(cls, directory: int, name: str) -> File:
+        info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or info.st_uid != os.getuid()
+            or info.st_size <= 0
+            or info.st_mtime > time.time() - AGE_SECONDS
+            or getattr(info, "st_flags", 0) & SF_DATALESS
+        ):
+            raise ValueError
+        return cls(name, info.st_ino, info.st_dev, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+@dataclass(frozen=True)
+class Entry:
+    label: str
+    directory: Path
+    files: tuple[File, ...]
+
+    @property
+    def key(self) -> str:
+        return hashlib.sha256(os.fsencode(repr(self))).hexdigest()
+
+
+@contextmanager
+def _folder(path: Path, markers: tuple[str, ...]) -> Iterator[int]:
+    """Never follow a link at any level below the user's physical home."""
+    home = Path.home()
+    if home.resolve(strict=True) != home:
+        raise ValueError
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(home, flags)
+    try:
+        device = os.fstat(fd).st_dev
+        for part in path.relative_to(home).parts:
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+            info = os.fstat(fd)
+            if (
+                info.st_dev != device
+                or info.st_uid != os.getuid()
+                or info.st_mode & 0o002
+                or getattr(info, "st_flags", 0) & SF_DATALESS
+            ):
+                raise ValueError
+            for marker in (".git", *markers):
+                try:
+                    os.stat(marker, dir_fd=fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                raise ValueError
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _matches(fd: int, file: File, source: Source) -> bool:
+    handle = os.open(file.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    try:
+        return os.fstat(handle).st_ino == file.inode and os.read(handle, 8).startswith(
+            source.headers
+        )
+    finally:
+        os.close(handle)
+
+
+def _protected(state: DahriAppState, path: Path) -> bool:
+    cfg = state.config
+    return bool(
+        is_sacred_protected(path, cfg.sacred_fences)
+        or is_protected_cache_path(path)
+        or path.is_relative_to(cfg.data_dir)
+        or matches_upcoming_deadline(path, cfg.deadlines)[0]
+    )
+
+
+def _scan(state: DahriAppState) -> tuple[list[Entry], bool]:
+    entries: list[Entry] = []
+    partial = False
+    inspected = 0
+    probe = state.handle_guard.probe(force=True)
+    if probe.state != "direct":
+        return [], True
+
+    def visit(source: Source, folder: Path, prefix: str = "") -> None:
+        nonlocal inspected, partial
+        try:
+            if _protected(state, folder):
+                return
+            with (
+                _folder(folder, state.config.sacred_fences.workspace_marker_files) as fd,
+                os.scandir(fd) as children,
+            ):
+                for child in children:
+                    inspected += 1
+                    if inspected > MAX_ENTRIES or len(entries) >= MAX_FILES:
+                        raise OverflowError
+                    name = child.name
+                    if source.pip_pair and len(prefix) < 5:
+                        if re.fullmatch("[0-9a-f]", name):
+                            visit(source, folder / name, prefix + name)
+                        continue
+                    if not name.startswith(prefix) or not re.fullmatch(source.pattern, name):
+                        continue
+                    names = (name, name + ".body") if source.pip_pair else (name,)
+                    if any(
+                        str(folder / n) in probe.open_paths or _protected(state, folder / n)
+                        for n in names
+                    ):
+                        continue
+                    try:
+                        files = tuple(File.read(fd, n) for n in names)
+                        if _matches(fd, files[0], source):
+                            entries.append(Entry(source.label, folder, files))
+                    except (ValueError, FileNotFoundError):
+                        continue
+                    except OSError:
+                        partial = True
+        except FileNotFoundError:
+            return
+        except (ValueError, OSError):
+            partial = True
+
+    for source in SOURCES:
+        root = Path.home() / source.folder
+        if (
+            overlaps_agent_data(root)
+            or _protected(state, root)
+            or probe.running_commands.intersection(source.commands)
+        ):
+            continue
+        try:
+            visit(source, root)
+        except OverflowError:
+            return entries, True
+    return entries, partial
+
+
+def preview(state: DahriAppState) -> CleanNowPreview:
+    entries, partial = _scan(state)
+    counts: Counter[str] = Counter()
+    sizes: Counter[str] = Counter()
+    for entry in entries:
+        counts[entry.label] += len(entry.files)
+        sizes[entry.label] += sum(f.size for f in entry.files)
+    groups = [
+        CleanNowGroup(label=key, count=count, bytes=sizes[key]) for key, count in counts.items()
+    ]
+    token = None
+    if entries:
+        # Persist only opaque fingerprints. Never accept client paths or replay stored paths.
+        keys = [entry.key for entry in entries]
+        plan, grant = state.maintenance_plans.create_plan(
+            domain="clean",
+            scan_status="partial" if partial else "complete",
+            target_paths=keys,
+            payload={"instant_v1": keys, "count": counts.total()},
+            total_bytes=sizes.total(),
+        )
+        token = f"{plan}.{grant.token}"
+    return CleanNowPreview(token=token, groups=groups, partial=partial)
+
+
+def _free() -> int | None:
+    try:
+        return shutil.disk_usage(Path.home()).free
+    except OSError:
+        return None
+
+
+def _rename_exclusive(fd: int, old: str, new: str) -> None:
+    # Darwin renameatx_np(RENAME_EXCL) cannot overwrite an intervening download.
+    rename = ctypes.CDLL(None, use_errno=True).renameatx_np
+    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    if rename(fd, os.fsencode(old), fd, os.fsencode(new), 0x00000004):
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+
+
+def _delete_verified(fd: int, file: File) -> None:
+    # A writer can replace the public name between lstat and unlink. Claim it first
+    # and verify the claimed inode; a replacement must never be unlinked.
+    if File.read(fd, file.name) != file:
+        raise ValueError
+    temporary = ".dahri-clean-" + secrets.token_hex(16)
+    _rename_exclusive(fd, file.name, temporary)
+    try:
+        claimed = File.read(fd, temporary)
+        if claimed != replace(file, name=temporary, changed=claimed.changed):
+            raise ValueError
+        os.unlink(temporary, dir_fd=fd)
+    except (OSError, ValueError):
+        _rename_exclusive(fd, temporary, file.name)
+        raise
+
+
+def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
+    plan, _, secret = request.token.partition(".")
+    claimed = state.maintenance_plans.claim_approval_token(
+        plan_id=plan,
+        domain="clean",
+        approval_token=secret,
+    )
+    payload = claimed["payload"]
+    if "instant_v1" not in payload:
+        raise PolicyDeniedError("홈에서 정리할 캐시를 다시 확인해 주세요.")
+    allowed = set(payload["instant_v1"])
+    entries, _ = _scan(state)
+    count = size = 0
+    before = _free()
+    for entry in entries:
+        if entry.key not in allowed:
+            continue
+        try:
+            with _folder(entry.directory, state.config.sacred_fences.workspace_marker_files) as fd:
+                if any(File.read(fd, f.name) != f for f in entry.files):
+                    continue
+                for file in entry.files:
+                    _delete_verified(fd, file)
+                    count += 1
+                    size += file.size
+        except (OSError, ValueError):
+            continue
+    after = _free()
+    result = CleanNowResult(
+        deleted_count=count,
+        deleted_bytes=size,
+        skipped_count=payload["count"] - count,
+        free_delta_bytes=after - before if before is not None and after is not None else None,
+    )
+    state.maintenance_plans.record_audit_entry(
+        plan_id=plan,
+        domain="clean",
+        action_id="clean_now",
+        target_path="지금 정리",
+        outcome="applied" if count else "skipped",
+        detail=result.model_dump(),
+    )
+    publish_maintenance_ledger_committed(state, domain="clean", plan_id=plan)
+    return result

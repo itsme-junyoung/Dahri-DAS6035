@@ -75,6 +75,9 @@ class ActiveHandleGuard:
         code = int(getattr(res, "returncode", getattr(res, "exit_code", 1)))
         timed_out = bool(getattr(res, "timed_out", False))
         stdout = str(getattr(res, "stdout", ""))
+        # The runner caps stdout. A clipped listing cannot prove absence of an open file.
+        if len(stdout.encode("utf-8")) >= max_output_bytes - 3:
+            return -1, "", timed_out
         return code, stdout, timed_out
 
     def probe(self, *, force: bool = False) -> HandleProbeResult:

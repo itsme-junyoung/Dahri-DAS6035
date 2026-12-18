@@ -487,6 +487,8 @@ def query_ledger_timeline(
                 GROUP_CONCAT(DISTINCT m.outcome) AS outcomes_joined,
                 GROUP_CONCAT(DISTINCT m.action_id) AS action_ids_joined,
                 MAX(m.executed_at) AS executed_at,
+                MAX(CASE WHEN m.action_id = 'clean_now' AND json_valid(m.detail_json)
+                    THEN m.detail_json END) AS clean_now_result,
                 COUNT(*) AS item_count,
                 CASE WHEN b.batch_id IS NOT NULL THEN 1 ELSE 0 END AS has_action_batch
             FROM maintenance_audit_log m
@@ -552,12 +554,21 @@ def query_ledger_timeline(
                 "finder_trash" if outcome in ("trashed", "swapped") else "none"
             )
             exec_iso = _safe_iso(str(ar["executed_at"]))
+            title = _build_audit_title(domain, target_paths, action_ids, outcome)
+            item_count = int(ar["item_count"] or 0)
+            if ar["clean_now_result"]:
+                result = json.loads(ar["clean_now_result"])
+                item_count = int(result["deleted_count"])
+                title = f"지금 정리 · {item_count}개 삭제"
+                if result["skipped_count"]:
+                    title += f" · {result['skipped_count']}개 건너뜀"
+                target_paths = []
             timeline_items.append(
                 LedgerTimelineItem(
                     id=f"maint:{ar['group_key']}",
                     source="maintenance_audit_log",
                     category=cat,
-                    title_ko=_build_audit_title(domain, target_paths, action_ids, outcome),
+                    title_ko=title,
                     status=outcome,
                     domain=domain,
                     batch_id=batch_id,
@@ -567,7 +578,7 @@ def query_ledger_timeline(
                     can_undo=False,
                     bytes_moved=moved_b,
                     bytes_reclaimed=reclaimed_b,
-                    item_count=int(ar["item_count"] or 0),
+                    item_count=item_count,
                     target_paths=target_paths,
                     trash_paths=trash_paths,
                     created_at=exec_iso,
