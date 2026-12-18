@@ -180,6 +180,7 @@ def test_protected_ml_browser_apple_caches_blocked_in_exclusions_and_broker(tmp_
     assert is_reproducible_w3_artifact(brew_cache, "directory")
 
 
+@pytest.mark.skip(reason="Screenshot organization tests are paused")
 def test_steward_proactive_screenshot_care_defaults_false_and_persists(tmp_path: Path) -> None:
     cfg = DahriConfig.from_data_dir(tmp_path / "data")
     assert cfg.steward.proactive_screenshot_care is False

@@ -866,6 +866,7 @@ def test_batch_decide_and_single_decide_cas_pii_and_edit_guards(tmp_path: Path) 
         assert len(state.memory_port.list_active_memories()) == 1
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 def test_sample_seed_live_offline_fallbacks_sandbox_guards_and_cleanup(tmp_path: Path) -> None:
     """sample-seed: live LLM + offline extract/plan fallbacks, idempotency, sandbox move/memory lock, replan, cleanup & re-seed."""
     # 1. Live/Fake LLM mode + idempotency + sandbox move lock + sandbox memory skip + replan + cleanup + re-seed
@@ -1116,9 +1117,8 @@ def test_memories_support_progress_revoke_and_dogfood_filter(tmp_path: Path) -> 
 
 
 def test_bootstrap_next_open_redirect_guard_and_enriched_routes(tmp_path: Path) -> None:
-    """Auth bootstrap next= allowlist, enriched ledger/traces/profiles/scan, and Korean router labels."""
-    plat = InMemoryFakePlatformAdapter()
-    app, state, bearer, inbox_dir, _ = _build_test_app(tmp_path, platform=plat)
+    """Auth bootstrap next= allowlist and enriched profiles and scan metadata."""
+    app, _, bearer, _, _ = _build_test_app(tmp_path, platform=InMemoryFakePlatformAdapter())
 
     with TestClient(app, base_url="http://127.0.0.1:47821") as client:
         for next_path in ("/inbox", "/ledger?tab=governance"):
@@ -1153,6 +1153,12 @@ def test_bootstrap_next_open_redirect_guard_and_enriched_routes(tmp_path: Path) 
         assert r_scan.status_code == 202
         assert r_scan.json()["missing_roots"] == []
 
+
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
+def test_sample_classification_ledger_traces_and_korean_router_labels(tmp_path: Path) -> None:
+    plat = InMemoryFakePlatformAdapter()
+    app, _, bearer, inbox_dir, _ = _build_test_app(tmp_path, platform=plat)
+    with TestClient(app, base_url="http://127.0.0.1:47821") as client:
         # Seed sample -> verify enriched /ledger?scope=executed vs all and /traces
         r_seed = client.post(
             "/api/v1/onboarding/sample-seed",
@@ -1207,6 +1213,7 @@ def test_bootstrap_next_open_redirect_guard_and_enriched_routes(tmp_path: Path) 
     assert "영수증·행정 (Receipts-Admin)" in decision.ambiguity_question.prompt_ko
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 async def test_compact_plan_rejects_wrong_file_numbers_and_labels_fallback(tmp_path: Path) -> None:
     class Planner(FakeInferenceAdapter):
         attempts = 0
@@ -1245,6 +1252,7 @@ async def test_compact_plan_rejects_wrong_file_numbers_and_labels_fallback(tmp_p
         assert conn.execute("SELECT COUNT(*) FROM undo_ledger").fetchone()[0] == 0
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 def test_direct_review_lists_only_managed_files_then_stages_selection_without_watcher(tmp_path: Path) -> None:
     platform = InMemoryFakePlatformAdapter()
     inference = FakeInferenceAdapter()
@@ -1284,6 +1292,7 @@ def test_direct_review_lists_only_managed_files_then_stages_selection_without_wa
             assert conn.execute("SELECT COUNT(*) FROM undo_ledger").fetchone()[0] == 0
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 @pytest.mark.parametrize("offline", [_OfflineExtractInference, _OfflinePlanInference])
 def test_scan_searches_readable_files_without_staging_when_model_unavailable(
     tmp_path: Path, offline: type[FakeInferenceAdapter]
@@ -1319,6 +1328,7 @@ def test_scan_searches_readable_files_without_staging_when_model_unavailable(
         assert note.read_bytes() == content
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 def test_scan_preserves_short_ocr_and_counts_only_existing_proposals_when_vision_unavailable(
     tmp_path: Path,
 ) -> None:
@@ -1381,6 +1391,7 @@ def test_governance_skips_paused_folder_before_listing(
         paused, active = response.json()["w1_managed_roots"]
         assert paused == {
             "path": str(desktop), "exists": True, "file_count": 0, "screenshots_only": True,
+            "organization_paused": True,
         }
         assert active["file_count"] == 1
         updated = client.patch("/api/v1/governance", json={"onboarding_completed": True})

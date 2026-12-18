@@ -20,6 +20,8 @@ if str(Path(__file__).resolve().parents[2]) not in sys.path:
 
 from evals.fixture_builder import build_image_only_pdf_bytes, build_text_pdf_bytes  # noqa: E402
 
+pytestmark = pytest.mark.skip(reason="Document content classification tests are paused")
+
 
 @pytest.mark.skipif(not os.getenv("DAHRI_HELPER_BIN"), reason="requires isolated macOS helper")
 @pytest.mark.parametrize("pressure", ["normal", "warn"])

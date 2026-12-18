@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ import re
 import sqlite3
 import stat
 import subprocess
+import sys
 import time
 import unicodedata
 from collections import defaultdict
@@ -26,6 +28,7 @@ from dahri_core.storage.exclusions import is_sacred_protected
 _SCREENSHOT = re.compile(
     r"^(?:screen[ -]?shot|clean[ -]?shot|스크린샷|화면[ ]?캡처)(?:$|[\s._(-]|\d)", re.I
 )
+_LIBC = ctypes.CDLL(None) if sys.platform == "darwin" else None
 _PENDING = ("AWAITING_APPROVAL", "AUTO_READY")
 _MAX_CANDIDATES = 240
 _MAX_SPOTLIGHT_READS = 60
@@ -39,27 +42,51 @@ def _name_matches(path: str) -> bool:
     )
 
 
+def in_downloads(path: Path) -> bool:
+    """Include nested managed roots and macOS decomposed Korean folder names."""
+    return any(unicodedata.normalize("NFC", part).casefold() in {"downloads", "다운로드"} for part in path.parts)
+
+
 def paused_managed_path(path: Path, config: DahriConfig) -> bool:
-    """Skip inactive scopes before opening a directory can trigger macOS consent."""
+    """Exclude these paths from file organization only, before listing contents."""
+    path = path.expanduser().absolute()
+    if in_downloads(path):
+        return True
+    try:
+        real = path.resolve()
+    except (OSError, RuntimeError):
+        return True
+    if in_downloads(real):
+        return True
     return not product_scope.SCREENSHOTS and any(
-        path.is_relative_to(root.expanduser()) for root in config.w1_screenshot_only_roots
+        path.is_relative_to(root.expanduser()) or real.is_relative_to(root.expanduser())
+        for root in config.w1_screenshot_only_roots
     )
 
 
 def allowed_capture_scope(path: Path, config: DahriConfig) -> bool:
-    """Restrict mixed folders to direct screenshot files before any OCR or indexing."""
-    if not product_scope.SCREENSHOTS and _name_matches(str(path)):
+    """Apply the same scope to discovery, direct requests and retained proposals."""
+    if paused_managed_path(path, config):
         return False
-    if not config.w1_screenshot_only_roots:
+    if not product_scope.SCREENSHOTS:
+        if path.suffix.lower() not in IMAGE_SCAN_EXTS:
+            return True
+        if _name_matches(str(path)):
+            return False
+        # Renaming a macOS screenshot can leave its capture metadata intact.
+        if _LIBC is not None:
+            # Probe only the attribute length with XATTR_NOFOLLOW. Darwin's Python
+            # has no os.getxattr and spawning mdls for every image is expensive.
+            size: int = _LIBC.getxattr(
+                os.fsencode(path), b"com.apple.metadata:kMDItemIsScreenCapture", None, 0, 0, 1
+            )
+            return size < 0
         return True
     path = path.expanduser().absolute()
-    try:
-        real = path.resolve()
-    except (OSError, RuntimeError):
-        return False
+    real = path.resolve()
     for root in config.w1_screenshot_only_roots:
         if path.is_relative_to(root) or real.is_relative_to(root):
-            return product_scope.SCREENSHOTS and path == real and path.parent == root and _name_matches(str(path))
+            return path == real and path.parent == root and _name_matches(str(path))
     return True
 
 

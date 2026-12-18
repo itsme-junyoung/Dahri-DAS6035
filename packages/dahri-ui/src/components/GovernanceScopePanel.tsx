@@ -490,7 +490,7 @@ export function GovernanceScopePanel({
                               }}
                             >
                               <CheckCircle2 size={12} aria-hidden="true" />
-                              <span>{root.screenshots_only ? "정리 중단 · 파일" : "정리 중 · 파일"} {root.file_count}개</span>
+                              <span>{root.organization_paused ? "정리 중단 · 파일" : "정리 중 · 파일"} {root.file_count}개</span>
                             </span>
                           ) : (
                             <span
@@ -656,7 +656,7 @@ export function GovernanceScopePanel({
                   type="text"
                   value={newRootPath}
                   onChange={(e) => setNewRootPath(e.target.value)}
-                  placeholder="예: ~/Downloads"
+                  placeholder="예: ~/Documents/Inbox"
                   aria-label="추가할 폴더 경로"
                   disabled={busyAction !== null}
                   className="flex-1 min-w-[220px] h-[34px] px-3 rounded-[6px] border font-mono-tabular text-[13px]"

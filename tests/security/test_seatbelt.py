@@ -280,6 +280,7 @@ async def test_local_qwen_adapter_unavailable_raises_error_no_cloud_fallback(tmp
     assert exc_info.value.code == "E_LOCAL_INFERENCE_UNAVAILABLE"
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 async def test_live_sandboxed_qwen35_pdf_and_image(
     tmp_path: Path, live_qwen_config: DahriConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

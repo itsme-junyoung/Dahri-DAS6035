@@ -93,8 +93,7 @@ export function DirectReview({ roots, inbox, busy, setBusy, onClose, onInbox, on
           <option value="">등록한 폴더 선택</option>
           {roots.map(r => <option key={r.path} disabled={!r.exists} value={r.path}>{r.path}</option>)}
         </select>
-        <p>{current?.screenshots_only ? "이 폴더에서는 스크린샷만 고를 수 있어요." :
-          "선택한 폴더 바로 아래의 지원 파일만 표시해요."}</p>
+        <p>선택한 폴더 바로 아래의 지원 파일만 표시해요. 다운로드 폴더와 스크린샷은 제외해요.</p>
         {root && !busy && !files.length && !error && <p>정리할 파일이 없어요.</p>}
         {!!files.length && <label className="direct-file"><input type="checkbox" disabled={busy}
           checked={selected.length === files.length} onChange={e => setSelected(e.target.checked ? files : [])} />

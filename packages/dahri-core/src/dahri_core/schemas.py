@@ -1001,6 +1001,7 @@ class ManagedRootStatus(BaseModel):
     exists: bool
     file_count: int
     screenshots_only: bool = False
+    organization_paused: bool = False
 
 
 class RecommendedW3Root(BaseModel):

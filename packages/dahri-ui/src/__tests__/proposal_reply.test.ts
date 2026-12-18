@@ -29,6 +29,9 @@ describe("T2 dialogue choice labels and ThinkingIndicator", () => {
     expect(choiceLabelFor({ ...base, kind: "project", status: "done" })).toBe("응, 비워 줘");
     expect(choiceLabelFor({ ...base, kind: "project", status: "skipped" })).toBe("아니, 그대로 둬");
     expect(choiceLabelFor({ ...base, kind: "installer", status: "done" })).toBe("응, 휴지통으로 옮겨");
+  });
+
+  it.skip("echoes screenshot and download organization choices", () => {
     expect(
       choiceLabelFor({ ...base, kind: "screenshots", naming_order: "keep", status: "done" }),
     ).toBe("응, 옮겨");

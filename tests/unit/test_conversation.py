@@ -251,6 +251,7 @@ def photos(conversation, enable_screenshots):
     return client, svc, group
 
 
+@pytest.mark.skip(reason="Screenshot organization tests are paused")
 def test_numbered_photo_uses_displayed_order_even_after_excluding_the_newest(photos):
     client, _, group = photos
     group.items[0] = group.items[0].model_copy(update={"captured_at": NOW + timedelta(days=1)})
@@ -269,6 +270,7 @@ def test_numbered_photo_uses_displayed_order_even_after_excluding_the_newest(pho
     assert "2번" in answer["text"] and "원래 이름" in answer["text"]
 
 
+@pytest.mark.skip(reason="Screenshot organization tests are paused")
 def test_numbered_photo_refuses_hidden_stale_excluded_or_ambiguous_targets(photos):
     client, _, group = photos
     order = [r.key for r in group.items]
@@ -292,6 +294,7 @@ def test_numbered_photo_refuses_hidden_stale_excluded_or_ambiguous_targets(photo
         assert answer["kind"] == "reply" and answer["selected_keys"] is None
 
 
+@pytest.mark.skip(reason="Screenshot organization tests are paused")
 def test_review_and_selection_use_only_current_eligible_photos(photos):
     client, svc, group = photos
     context = {"insight_id": "personal"}
@@ -315,6 +318,7 @@ def test_review_and_selection_use_only_current_eligible_photos(photos):
     assert not svc.store.list_subject_prefs()
 
 
+@pytest.mark.skip(reason="Screenshot organization tests are paused")
 @pytest.mark.parametrize("time", [None, NOW + timedelta(hours=5)])
 def test_missing_or_tied_capture_time_does_not_change_selection(photos, time):
     client, _, group = photos
@@ -324,6 +328,7 @@ def test_missing_or_tied_capture_time_does_not_change_selection(photos, time):
     assert "촬영 시각" in answer["text"]
 
 
+@pytest.mark.skip(reason="Screenshot organization tests are paused")
 def test_unsnooze_is_explicit_and_fails_closed_on_lost_or_partial_observations(photos):
     client, svc, group = photos
 
@@ -374,6 +379,7 @@ def test_old_real_urgent_precedes_newer_items_before_limit(conversation):
     assert svc.list_insights(limit=1)[0].id == MEM_DISK_FULL_ID
 
 
+@pytest.mark.skip(reason="Screenshot organization tests are paused")
 def test_unsnooze_rechecks_cohort_at_write_time(photos):
     client, svc, group = photos
     url = f"{INSIGHTS}/personal/action"

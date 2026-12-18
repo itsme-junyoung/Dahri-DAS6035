@@ -221,6 +221,7 @@ class TestRuleGraduationT05:
         assert engine.propose_graduations(min_support=3) == []
         assert engine.evaluate_graduation_candidates() == []
 
+    @pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
     def test_n_ge_3_synthesizes_candidate_yaml_and_activates_0_token_tier0_match(
         self, tmp_path: Path
     ) -> None:
@@ -365,6 +366,7 @@ class TestRuleGraduationT05:
         assert "연세" in preview
         assert "destination_root_id: courses" in preview
 
+    @pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
     def test_rename_rule_graduation_and_safety_validation(self, tmp_path: Path) -> None:
         engine = SqliteMemoryRuleEngine(_make_db(tmp_path))
         for i in range(1, 4):

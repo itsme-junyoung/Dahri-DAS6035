@@ -89,6 +89,7 @@ def _batch(
         )
 
 
+@pytest.mark.skip(reason="Screenshot organization tests are paused")
 def test_capture_time_needs_timestamp_with_timezone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -112,6 +113,7 @@ def test_capture_time_needs_timestamp_with_timezone(
     assert personal_files._spotlight(path, 0.5)[2] is None
 
 
+@pytest.mark.skip(reason="Screenshot organization tests are paused")
 def test_pending_uses_real_w1_plans_and_old_open_uses_recorded_metadata(
     home: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -394,6 +396,7 @@ def test_agent_totals_resume_next_tick_and_only_completed_bytes_enter_history(ho
     ]
 
 
+@pytest.mark.skip(reason="Screenshot organization tests are paused")
 @pytest.mark.usefixtures("enable_screenshots")
 def test_screenshot_only_root_filters_mixed_desktop(tmp_path: Path) -> None:
     from dahri_core.config import load_config, write_default_config

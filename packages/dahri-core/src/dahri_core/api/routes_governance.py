@@ -138,7 +138,9 @@ def _build_governance_response(state: DahriAppState) -> GovernanceResponse:
         if paused_managed_path(expanded, state.config):
             root_statuses.append(
                 ManagedRootStatus(
-                    path=str(expanded), exists=expanded.is_dir(), file_count=0, screenshots_only=True,
+                    path=str(expanded), exists=expanded.is_dir(), file_count=0,
+                    screenshots_only=expanded in state.config.w1_screenshot_only_roots,
+                    organization_paused=True,
                 )
             )
             continue
@@ -148,6 +150,7 @@ def _build_governance_response(state: DahriAppState) -> GovernanceResponse:
                 for p_str in state.platform._entries
                 if state.policy.is_under_root(Path(p_str), expanded)
                 and Path(p_str).suffix.lower() in SCAN_EXTS
+                and allowed_capture_scope(Path(p_str), state.config)
             )
             exists = expanded.is_dir() or fake_count > 0
             disk_count = 0
@@ -284,6 +287,11 @@ async def patch_governance(
         seen: set[str] = set()
         for raw_root in req.w1_managed_roots:
             canon = state.policy.validate_managed_root(raw_root)
+            if canon not in state.config.w1_managed_roots and paused_managed_path(canon, state.config):
+                raise PolicyDeniedError(
+                    "다운로드 폴더와 스크린샷 전용 폴더는 파일 정리에 연결할 수 없어요.",
+                    param="w1_managed_roots",
+                )
             key = str(canon)
             if key not in seen:
                 seen.add(key)

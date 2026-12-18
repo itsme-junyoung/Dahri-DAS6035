@@ -40,7 +40,7 @@ const BASE_HEALTH_MISSING_MODEL: HealthResponse = {
 
 const BASE_GOVERNANCE: GovernanceResponse = {
   w1_managed_roots: [
-    { path: "/Users/tester/Desktop", exists: true, file_count: 5, screenshots_only: false },
+    { path: "/Users/tester/Desktop", exists: true, file_count: 5, screenshots_only: false, organization_paused: false },
   ],
   canonical_destinations: {
     courses: "~/Documents/Dahri/Courses",

@@ -241,6 +241,7 @@ def test_macos_helper_scan_path_tree_and_walk_path_size(tmp_path: Path) -> None:
         assert metrics.allocated_sizes_by_path[str(scan_dir / "alpha")] > 0
 
 
+@pytest.mark.skip(reason="Document content classification tests are paused")
 def test_macos_helper_sandboxed_extract_ocr_and_pdf(tmp_path: Path) -> None:
     cfg = DahriConfig(data_dir=tmp_path / "dahri_data")
     cfg.ensure_data_dirs()

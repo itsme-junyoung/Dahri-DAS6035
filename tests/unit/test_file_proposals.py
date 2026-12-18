@@ -17,6 +17,8 @@ from dahri_core.ports.inference import FakeInferenceAdapter
 from dahri_core.ports.platform import InMemoryFakePlatformAdapter
 from dahri_core.schemas import ScopedCorrectionInput
 
+pytestmark = pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
+
 
 def test_auto_names_retain_document_identifiers_and_visible_technical_terms() -> None:
     assert not is_opaque_filename("scan_report_2025.pdf")

@@ -48,7 +48,11 @@ from dahri_core.schemas import (
 )
 from dahri_core.steward.contracts import parse_utc_iso
 from dahri_core.steward.copy_ko import josa
-from dahri_core.steward.personal_files import _name_matches, allowed_capture_scope
+from dahri_core.steward.personal_files import (
+    _name_matches,
+    allowed_capture_scope,
+    paused_managed_path,
+)
 from dahri_core.storage.exclusions import SF_DATALESS, is_sacred_protected
 
 if TYPE_CHECKING:
@@ -67,6 +71,8 @@ def _roots(state: DahriAppState) -> set[Path]:
     roots = set()
     for root in state.config.w1_managed_roots:
         root = root.expanduser()
+        if paused_managed_path(root, state.config):
+            continue
         try:
             if root.is_dir() and state.policy.validate_managed_root(str(root)) == root:
                 roots.add(root)
@@ -460,8 +466,6 @@ def _candidates(state: DahriAppState) -> list[_Move]:
             kind: Kind = "files"
             if _name_matches(str(path)):
                 kind = "screenshots"
-            elif path.parent.name.casefold() in ("downloads", "다운로드"):
-                kind = "downloads"
             subtype, topic = classify_screenshot_subtype(path.name, row["ocr_text"], path.suffix)
             if subtype == "ephemeral_otp":
                 continue

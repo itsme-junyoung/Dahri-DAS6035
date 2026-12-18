@@ -28,10 +28,13 @@ from dahri_core.schemas import (
 )
 from dahri_core.steward.contracts import FakeClock
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "darwin" or not os.getenv("DAHRI_HELPER_BIN"),
-    reason="requires an isolated macOS helper",
-)
+pytestmark = [
+    pytest.mark.skip(reason="Document classification and screenshot organization tests are paused"),
+    pytest.mark.skipif(
+        sys.platform != "darwin" or not os.getenv("DAHRI_HELPER_BIN"),
+        reason="requires an isolated macOS helper",
+    ),
+]
 
 
 @pytest.fixture

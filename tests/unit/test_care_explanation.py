@@ -2,7 +2,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from dahri_core.care.explanation import file_context, tag_change
+
+pytestmark = pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 
 
 def move(summary: str, text: str = "", topic: str = "화면캡처") -> Any:

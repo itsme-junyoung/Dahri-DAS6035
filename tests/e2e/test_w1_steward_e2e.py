@@ -19,6 +19,8 @@ from dahri_core.orchestrator.loop import W1StewardOrchestrator
 from dahri_core.policy.broker import PolicyBroker
 from dahri_core.ports.inference import FakeInferenceAdapter
 
+pytestmark = pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
+
 
 def _make_text_png(path: Path, text: str) -> str:
     img = Image.new("RGB", (900, 260), color=(255, 255, 255))

@@ -85,7 +85,7 @@ const SUBCODE_MAP: Record<string, Omit<FriendlyErrorKo, "code" | "subcode">> = {
   E_SACRED_FENCE: {
     title: "보호하는 폴더나 파일은 따리가 건드리지 않아요",
     cause: "시스템 폴더, 개발 프로젝트(.git), 비밀번호 파일은 자동으로 보호해요.",
-    actionHint: "스크린샷이나 문서가 모이는 개인 폴더를 골라 주세요.",
+    actionHint: "다운로드 폴더와 스크린샷 전용 폴더를 제외한 개인 폴더를 골라 주세요.",
     safetyNote: "보호하는 폴더와 파일은 전혀 건드리지 않았어요.",
   },
   E_MODEL_PULL_IN_PROGRESS: {

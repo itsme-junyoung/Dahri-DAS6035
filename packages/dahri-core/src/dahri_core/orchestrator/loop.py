@@ -58,7 +58,7 @@ from dahri_core.orchestrator.router import (
 )
 from dahri_core.perception.camel_extractor import CaMeLExtractor
 from dahri_core.perception.cascade import PerceptionCascade, ResizeFn
-from dahri_core.policy.broker import PolicyBroker
+from dahri_core.policy.broker import W1_OPS, PolicyBroker
 from dahri_core.ports.inference import DestinationPlanner, InferenceAdapter
 from dahri_core.ports.memory_rule import MemoryRulePort, NoOpMemoryRuleAdapter
 from dahri_core.ports.platform import InMemoryFakePlatformAdapter, PlatformAdapter
@@ -1258,7 +1258,7 @@ class W1StewardOrchestrator:
         # Do not pass private agent state to the OCR/index pipeline on stale W1 roots.
         private = agent_data_roots()
         if any(not allowed_capture_scope(path, self.config) for path in paths):
-            raise PolicyDeniedError("이 폴더에서는 스크린샷만 분류해요.", param="paths")
+            raise PolicyDeniedError("다운로드 폴더와 스크린샷은 파일 정리에서 제외해요.", param="paths")
         if any(in_agent_data(path, private) for path in paths):
             raise PolicyDeniedError("코딩 도구 데이터는 파일 분류 대상에서 제외해요.", param="paths")
 
@@ -1910,6 +1910,11 @@ class W1StewardOrchestrator:
         items: list[InboxBatchSummary] = []
         for r in rows:
             plan_obj = ActionBatchPlan.model_validate_json(str(r["plan_json"]))
+            if r["status"] in {"AWAITING_ANSWER", "AWAITING_APPROVAL", "AUTO_READY"} and any(
+                action.op in W1_OPS and not allowed_capture_scope(Path(action.source_path), self.config)
+                for action in plan_obj.actions
+            ):
+                continue
             items.append(
                 InboxBatchSummary(
                     batch_id=str(r["batch_id"]),
@@ -2022,6 +2027,7 @@ class W1StewardOrchestrator:
             if f_row is not None:
                 paths = [Path(str(f_row["current_path"]))]
 
+        self._check_capture_scope(paths)
         with self.db.write_transaction() as conn:
             conn.execute(
                 "UPDATE action_batches SET status = 'REJECTED' WHERE batch_id = ?",

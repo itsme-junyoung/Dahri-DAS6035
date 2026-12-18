@@ -714,7 +714,7 @@ class ConversationEngine:
     def _selection(self, body: ConversationRequest, command: str) -> ConversationResponse:
         card = self._current_insight(body)
         if card is None or card.payload.personal_topic != "screenshots_pending":
-            return _reply("스크린샷 분류 알림을 열고 사진을 골라 주세요.")
+            return _reply("스크린샷 자동 정리는 중단했어요.")
         rows = self._eligible_items(self.state, card.id)
         all_keys = [row.key for row in rows]
         keys = all_keys if body.selected_keys is None else body.selected_keys

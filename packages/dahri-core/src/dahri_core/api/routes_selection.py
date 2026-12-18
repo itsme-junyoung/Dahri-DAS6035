@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
+from dahri_core import product_scope
 from dahri_core.api.app import DahriAppState, require_auth
 from dahri_core.errors import (
     SUBCODE_NOT_FOUND,
@@ -129,7 +130,7 @@ def _review(
     if len(set(body.item_keys)) != len(body.item_keys):
         raise ValidationDahriError("같은 파일은 한 번만 고를 수 있어요.", param="item_keys")
     insight = state.steward_service.store.get_insight(insight_id)
-    if not insight or insight.payload.personal_topic != "screenshots_pending":
+    if not product_scope.SCREENSHOTS or not insight or insight.payload.personal_topic != "screenshots_pending":
         raise _changed()
     rows = state.steward_service.review_personal(insight_id).items
     available = {i.key: i for i in rows}

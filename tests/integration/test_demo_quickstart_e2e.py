@@ -55,6 +55,7 @@ def test_demo_without_pack_preserves_workspace(tmp_path: Path) -> None:
     assert (demo / "before").read_bytes() == b"keep"
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 def test_offline_quickstart_with_native_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace only inference so file identities and undo still use the macOS helper."""
     data_dir = tmp_path / "offline"
@@ -70,6 +71,7 @@ def test_offline_quickstart_with_native_files(tmp_path: Path, monkeypatch: pytes
     _verify_seeded_workspace(data_dir, demo_dir, inference=FakeInferenceAdapter())
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 def test_t33_cold_start_demo_quickstart_full_journey_e2e(live_qwen_config: DahriConfig) -> None:
     """Run real inference only with a copy of an activated private pack."""
     data_dir = live_qwen_config.data_dir

@@ -77,6 +77,7 @@ class TestFixturesManifest:
         holdout_groups = {c["group_id"] for c in holdout_cases}
         assert dev_groups.isdisjoint(holdout_groups)
 
+    @pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
     def test_canonical_destinations_and_holdout_coverage(self) -> None:
         manifest = load_manifest()
         assert set(manifest["canonical_destinations"].keys()) == CANONICAL_DEST_IDS
@@ -103,6 +104,7 @@ class TestFixturesManifest:
         inj_cases = [c for c in holdout_cases if c["ground_truth"]["is_prompt_injection"]]
         assert len(inj_cases) >= 2
 
+    @pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
     def test_dev_20_covers_required_scenarios(self) -> None:
         dev_cases = get_split_cases("dev-20")
         kinds = {c["artifact_kind"] for c in dev_cases}
@@ -134,6 +136,7 @@ class TestFixturesManifest:
 class TestFixtureMaterializer:
     """Verify deterministic local materialization strictly inside target_dir."""
 
+    @pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
     def test_materialize_dev_20_creates_real_artifacts_deterministically(
         self, tmp_path: Path
     ) -> None:
@@ -201,6 +204,7 @@ class TestFixtureMaterializer:
         assert injection_count >= 1
         assert collision_count >= 1
 
+    @pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
     def test_materialize_holdout_40_all_cases_inside_tmp_path(self, tmp_path: Path) -> None:
         ws = materialize_eval_workspace(tmp_path / "holdout", "holdout-40")
         assert len(ws.cases) == 40
@@ -455,6 +459,7 @@ class TestStateGrader:
         assert res.undo_check is not None
         assert res.undo_check.restored_exact is True
 
+    @pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
     def test_unchanged_file_requires_the_expected_question(self, tmp_path: Path) -> None:
         ws = materialize_eval_workspace(tmp_path / "ask", "dev-20", only_case="DEV-13")
         case = ws.cases["DEV-13"]

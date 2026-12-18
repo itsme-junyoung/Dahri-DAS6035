@@ -244,8 +244,8 @@ const MOCK_MEMORIES: MemoryListResponse = {
 
 const MOCK_GOVERNANCE: GovernanceResponse = {
   w1_managed_roots: [
-    { path: "/Users/example/Desktop/Screenshots", exists: true, file_count: 12, screenshots_only: false },
-    { path: "/Users/example/Downloads/Inbox", exists: false, file_count: 0, screenshots_only: false },
+    { path: "/Users/example/Desktop/Screenshots", exists: true, file_count: 12, screenshots_only: false, organization_paused: false },
+    { path: "/Users/example/Downloads/Inbox", exists: false, file_count: 0, screenshots_only: false, organization_paused: false },
   ],
   canonical_destinations: {
     courses: "/Users/example/Documents/Dahri/Courses",
@@ -332,7 +332,7 @@ describe("Wave 2 #24 (16e) — Human-First Ledger History, Scoped Memories, When
               path: p,
               exists: true,
               file_count: 3,
-              screenshots_only: false,
+              screenshots_only: false, organization_paused: false,
             })),
           };
         }

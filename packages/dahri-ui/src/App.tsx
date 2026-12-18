@@ -1239,7 +1239,7 @@ function AppShell({
           session={conversation}
           state={homeState}
           inbox={inboxRead ? inboxItems : []}
-          roots={governanceRead ? governance?.w1_managed_roots ?? [] : []}
+          roots={governanceRead ? governance?.w1_managed_roots?.filter(root => !root.organization_paused) ?? [] : []}
           destinations={governance?.canonical_destinations ?? {}}
           showPhotos={showPhotos}
           refreshSeq={stewardRefreshSeq}
@@ -1398,7 +1398,7 @@ function AppShell({
           onChanged={refreshSteward} onOpenStorage={() => navigateView("storage")}
           onOpenStorageTab={(tab, subtab) => navigateView("storage", { storageTab: tab, storageSubTab: subtab })}
           onOpenNotificationSettings={() => openSettings("notifications")}
-          hasFileFolders={governance ? governance.w1_managed_roots.some((root) => root.exists) : undefined}
+          hasFileFolders={governance ? governance.w1_managed_roots.some((root) => root.exists && !root.organization_paused) : undefined}
           hasDiagnosticFolders={governance ? !!governance.w3_diagnostic_roots?.some((root) => root.exists) : undefined}
           onOpenSetup={() => { setOnboardingOpen(true); setOnboardingDismissed(false); navigateView("inbox", { planId: null }); }}
           findingFiles={scanning} onFindFiles={() => void handleTriggerScan()}

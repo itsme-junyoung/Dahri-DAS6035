@@ -134,7 +134,7 @@ def _rule(row: sqlite3.Row) -> CareRule:
     return CareRule.model_validate(_fields(row))
 
 
-_RULES = """SELECT r.*,i.payload_json FROM mac_care_rules r
+_RULES = """SELECT r.*,i.kind,i.payload_json FROM mac_care_rules r
             JOIN mac_care_items i ON r.source_id=i.id WHERE r.enabled=1"""
 
 
@@ -145,7 +145,6 @@ class MacCare:
         self.svc = state.steward_service
         self.providers: dict[Kind, Provider] = {
             "screenshots": files,
-            "downloads": files,
             "files": files,
             "installer": installers,
             "project": projects,
@@ -199,7 +198,7 @@ class MacCare:
                            ORDER BY CASE WHEN i.status='pending' AND i.payload_json ->> 'revision' LIKE 'edit-%'
                                          THEN i.updated_at END DESC, i.updated_at, i.rowid LIMIT 50"""
                     )
-                    if (item := _board_item(r, sample))
+                    if r["kind"] in self.providers and (item := _board_item(r, sample))
                     and (allow_screenshots or item.kind != "screenshots" or item.status != "pending")
                 ]
                 if active
@@ -215,7 +214,7 @@ class MacCare:
                        ORDER BY i.updated_at DESC, i.rowid DESC LIMIT 20"""
                 )
             ]
-            rules = [_rule(r) for r in conn.execute(_RULES + " ORDER BY r.next_due")]
+            rules = [_rule(r) for r in conn.execute(_RULES + " ORDER BY r.next_due") if r["kind"] in self.providers]
         activity, notice = self._activity if active else ([], "")
         if not self.svc.steward_config.enabled:
             notice = "자동 점검이 꺼져 있어요. 설정에서 다시 켜 주세요."
@@ -255,7 +254,9 @@ class MacCare:
             params = (item_id, kind)
         with self.db.read_connection() as conn:
             row = conn.execute(query, params).fetchone()
-        return self._item(row) if row is not None else None
+        if row is None or (row["status"] == "pending" and row["kind"] not in self.providers):
+            return None
+        return self._item(row)
 
     def get_item(self, item_id: str) -> CareItem | None:
         """Fetch any MacCareItem by id for read-only Q&A without failing on disabled/stale state."""
@@ -277,7 +278,9 @@ class MacCare:
             if row is None:
                 raise _changed()
             if row["status"] == "pending" and (
-                not self.svc.steward_config.enabled or self.state.config is not self._config
+                row["kind"] not in self.providers
+                or not self.svc.steward_config.enabled
+                or self.state.config is not self._config
             ):
                 raise _changed()
             return row
@@ -314,7 +317,7 @@ class MacCare:
             item = self._item(row)
             if (
                 not self.svc.steward_config.enabled
-                or (item.kind == "screenshots" and not product_scope.SCREENSHOTS)
+                or item.kind not in self.providers
                 or item.status != "done"
                 or item.automatic
                 or (mode == "auto" and (not item.can_auto or item.kind in ("installer", "project")))
@@ -395,7 +398,7 @@ class MacCare:
             raise _changed()
         offer = Proposal.model_validate_json(row[0])
         reviewed = None
-        if accept and offer.kind == "screenshots" and not product_scope.SCREENSHOTS:
+        if offer.kind not in self.providers:
             raise _changed()
         if accept and offer.kind == "project":
             if offer.id != item_id or offer.scope != row["scope"] or row["automatic"]:
@@ -515,10 +518,10 @@ class MacCare:
                 and now < self._last_tick + timedelta(minutes=15)
             ):
                 with self.db.read_connection() as conn:
-                    if not conn.execute(
-                        "SELECT 1 FROM mac_care_rules WHERE enabled=1 AND next_due<=?",
-                        (to_utc_iso(now),),
-                    ).fetchone():
+                    if not any(
+                        r["kind"] in self.providers
+                        for r in conn.execute(_RULES + " AND r.next_due<=?", (to_utc_iso(now),))
+                    ):
                         return
 
             previous = self.board()
@@ -527,7 +530,8 @@ class MacCare:
             self._notice = ""
             for provider in dict.fromkeys(self.providers.values()):
                 try:
-                    found.extend(await provider.discover(self.state, scan=True))
+                    offers = await provider.discover(self.state, scan=True)
+                    found.extend(p for p in offers if self.providers.get(p.kind) is provider)
                     checked.update(k for k, v in self.providers.items() if v is provider)
                 except Exception as exc:
                     self.svc.log("WARNING", "care_check", type(exc).__name__)
@@ -569,7 +573,9 @@ class MacCare:
             for item in conn.execute(
                 "SELECT id,kind,scope,payload_json FROM mac_care_items WHERE status='pending'"
             ).fetchall():
-                if item["id"] in live and item["kind"] in ("files", "downloads", "screenshots", "project"):
+                if item["kind"] not in self.providers:
+                    continue
+                if item["id"] in live and item["kind"] in ("files", "screenshots", "project"):
                     # Refresh presentation fields on pre-upgrade previews with the same proof.
                     refreshed = live[item["id"]]
                     if refreshed.kind == "project":
@@ -583,7 +589,7 @@ class MacCare:
                 elif item["id"] not in live and (item["kind"] in checked or self._notice):
                     awaiting.add(item["scope"])
                     conn.execute("DELETE FROM mac_care_items WHERE id=?", (item["id"],))
-            rules = {r["scope"]: r for r in conn.execute(_RULES)}
+            rules = {r["scope"]: r for r in conn.execute(_RULES) if r["kind"] in self.providers}
             due: set[str] = set()
             for scope, rule in rules.items():
                 if not scheduled or rule["next_due"] > stamp:

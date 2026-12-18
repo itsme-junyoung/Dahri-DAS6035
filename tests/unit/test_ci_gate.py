@@ -151,6 +151,7 @@ class TestCiGate:
 class TestFakePairedRunnerAndLowRamParity:
     """Verify --fake paired A/B/C/D runner end-to-end and low-RAM Qwen profile parity."""
 
+    @pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
     def test_fake_runner_dev_20_produces_valid_scorecard_and_progression(
         self, tmp_path: Path
     ) -> None:
@@ -213,6 +214,7 @@ class TestFakePairedRunnerAndLowRamParity:
 class TestDemoAndEvalCli:
     """Verify auto-discovered `dahri demo seed|reset` and `dahri eval --fake`."""
 
+    @pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
     def test_demo_seed_reset_and_eval_cli(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

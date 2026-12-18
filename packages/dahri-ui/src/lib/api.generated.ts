@@ -3916,6 +3916,11 @@ export interface components {
              * @default false
              */
             screenshots_only: boolean;
+            /**
+             * Organization Paused
+             * @default false
+             */
+            organization_paused: boolean;
         };
         /** MemoryDeleteResponse */
         MemoryDeleteResponse: {

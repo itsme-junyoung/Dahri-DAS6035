@@ -379,7 +379,8 @@ function Completed({ item, care, manage }: DecisionProps & { item: CareItem }) {
   const justSaved = rule && step === "once";
   const summary = rule && periods[rule.days] + (rule.mode === "auto" ?
     " 조건에 맞는 파일을 옮겨요." : " 확인한 뒤 먼저 물어요.");
-  const canAuto = item.can_auto && item.kind !== "installer" && item.kind !== "project";
+  const retired = item.kind === "downloads" || item.kind === "screenshots";
+  const canAuto = item.can_auto && item.kind === "files";
 
   function save(mode: CareRule["mode"]) {
     if (mode === "auto" && (!canAuto || step !== "auto")) return;
@@ -423,7 +424,7 @@ function Completed({ item, care, manage }: DecisionProps & { item: CareItem }) {
       {rule && <span>복원하면 이 작업의 반복도 중지해요.</span>}
     </div>}
     {!rule && step === "failed" && <p role="alert">반복 설정을 확인하지 못했어요.</p>}
-    {!rule && !item.rule_id && step === "done" && !item.automatic ? <>
+    {retired ? null : !rule && !item.rule_id && step === "done" && !item.automatic ? <>
       <p>다음에도 이렇게 정리할까요?</p>
       <div className="cleanup-actions">
         <button className="talk-primary" disabled={care.busy} onClick={() => setStep("repeat")}>반복 설정</button>

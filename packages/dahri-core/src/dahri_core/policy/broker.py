@@ -700,7 +700,7 @@ class PolicyBroker:
             from dahri_core.steward.personal_files import allowed_capture_scope
 
             if not allowed_capture_scope(path, self.config):
-                return "E_SACRED_FENCE: 스크린샷 정리를 중단했어요."
+                return "E_SACRED_FENCE: 다운로드 폴더와 스크린샷은 파일 정리에서 제외해요."
         if in_agent_data(path):
             return "E_SACRED_FENCE: coding tool data"
         norm = _norm_path(path)

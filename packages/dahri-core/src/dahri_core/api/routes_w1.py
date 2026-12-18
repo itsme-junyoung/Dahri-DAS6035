@@ -101,7 +101,7 @@ def _collect_scan_paths(config: DahriConfig, req: ScanRequest | None) -> list[Pa
         if any(Path(p).expanduser().is_symlink() for p in req.paths):
             raise PolicyDeniedError("바로가기는 정리할 수 없어요.", param="paths")
         if any(not allowed_capture_scope(Path(p), config) for p in req.paths):
-            raise PolicyDeniedError("스크린샷과 스크린샷 전용 폴더의 정리는 중단했어요.", param="paths")
+            raise PolicyDeniedError("다운로드 폴더와 스크린샷은 파일 정리에서 제외해요.", param="paths")
         return [_assert_inside_managed_roots(Path(p), managed_roots) for p in req.paths]
     roots = (
         [_assert_inside_managed_roots(Path(r), managed_roots) for r in req.roots]
@@ -336,10 +336,6 @@ async def get_inbox(
     status: Annotated[str | None, Query()] = None,
 ) -> list[dict[str, Any]]:
     items = state.orchestrator.list_inbox(status=status)
-    if not product_scope.SCREENSHOTS:
-        items = [item for item in items if all(
-            allowed_capture_scope(Path(action.source_path), state.config) for action in item.plan.actions
-        )]
     if not items:
         return []
 

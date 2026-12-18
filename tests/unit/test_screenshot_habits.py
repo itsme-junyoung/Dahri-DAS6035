@@ -16,6 +16,8 @@ from dahri_core.ports.platform import InMemoryFakePlatformAdapter
 from dahri_core.schemas import CanonicalDestId
 from dahri_core.steward.screenshot_habits import screenshot_habits
 
+pytestmark = pytest.mark.skip(reason="Screenshot organization tests are paused")
+
 
 def _stage(
     cfg: DahriConfig,

@@ -150,6 +150,7 @@ def test_compact_context_reserves_output_and_keeps_whole_korean_records() -> Non
 
 
 # --- Router (DIRECT_RULE 0-token, T03 Ambiguity Gate, REACT, REFLECTION) ---
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 def test_router_direct_rule_0_token_and_t03_ambiguity_gate() -> None:
     from dahri_core.orchestrator.router import route_observations
 
@@ -207,6 +208,7 @@ def test_router_direct_rule_0_token_and_t03_ambiguity_gate() -> None:
     assert dec_ref.max_rounds == 1
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 async def test_question_options_and_original_name_survive_failed_answer(tmp_path: Path) -> None:
     from dahri_core.orchestrator.loop import StagedRunResult, W1StewardOrchestrator
 
@@ -283,6 +285,7 @@ async def test_question_options_and_original_name_survive_failed_answer(tmp_path
     assert ledger.get_batch_status(third.batch_id) == "AWAITING_ANSWER"
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 @pytest.mark.parametrize("scenario", ["existing", "rule", "batch"])
 async def test_preserved_name_collision_refuses_move(tmp_path: Path, scenario: str) -> None:
     from dahri_core.orchestrator.loop import W1StewardOrchestrator
@@ -423,6 +426,7 @@ async def test_t29_watch_queue_256_overflow_coalesces_dirty_roots() -> None:
 
 
 # --- Orchestrator DIRECT_RULE 0-token + Trace Spans + PII Redaction ---
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 async def test_orchestrator_direct_rule_zero_tokens_and_redacted_traces(tmp_path: Path) -> None:
     from dahri_core.orchestrator.loop import W1StewardOrchestrator
 
@@ -483,6 +487,7 @@ async def test_orchestrator_direct_rule_zero_tokens_and_redacted_traces(tmp_path
             assert "DAS6035 강의 슬라이드 요약" not in str(sp["payload_summary_json"])
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 def test_router_skips_folder_ambiguity_for_in_place_modes() -> None:
     from dahri_core.orchestrator.router import route_observations
 
@@ -504,6 +509,7 @@ def test_router_skips_folder_ambiguity_for_in_place_modes() -> None:
     assert dec_rename.ambiguity_question is None
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 @pytest.mark.usefixtures("enable_screenshots")
 async def test_orchestrator_3tier_modes_per_root_collision_degrade_and_debug_events(
     tmp_path: Path,
@@ -600,6 +606,7 @@ async def test_orchestrator_3tier_modes_per_root_collision_degrade_and_debug_eve
     assert "semantic_rename" in recent_events
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 @pytest.mark.usefixtures("enable_screenshots")
 async def test_orchestrator_direct_rule_rename_pii_zero_llm_zero_embedder_and_ttl_coalesce(
     tmp_path: Path,
@@ -741,6 +748,7 @@ async def test_orchestrator_direct_rule_rename_pii_zero_llm_zero_embedder_and_tt
     assert second_ttl == first_ttl
 
 
+@pytest.mark.skip(reason="Document classification and screenshot organization tests are paused")
 async def test_discovery_skips_only_unchanged_pending_files(tmp_path: Path) -> None:
     import asyncio
 

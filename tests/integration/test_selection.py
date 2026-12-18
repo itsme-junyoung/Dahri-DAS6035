@@ -21,7 +21,10 @@ from dahri_core.steward.contracts import to_utc_iso
 from dahri_core.steward.copy_ko import project_insight_item
 from dahri_core.steward.personal import personal_candidate
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="Native DahriHelperCLI")
+pytestmark = [
+    pytest.mark.skip(reason="Screenshot organization tests are paused"),
+    pytest.mark.skipif(sys.platform != "darwin", reason="Native DahriHelperCLI"),
+]
 INSIGHT = "/api/v1/steward/insights/ins-screens"
 PREVIEW = f"{INSIGHT}/selection/preview"
 COMMIT = f"{INSIGHT}/selection/commit"

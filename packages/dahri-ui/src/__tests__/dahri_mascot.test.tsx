@@ -29,7 +29,7 @@ const MOCK_HEALTH: HealthResponse = {
 };
 
 const MOCK_GOVERNANCE: GovernanceResponse = {
-  w1_managed_roots: [{ path: "/Users/example/Desktop", exists: true, file_count: 4, screenshots_only: false }],
+  w1_managed_roots: [{ path: "/Users/example/Desktop", exists: true, file_count: 4, screenshots_only: false, organization_paused: false }],
   canonical_destinations: {
     courses: "~/Documents/Dahri/Courses",
     dev_errors: "~/Documents/Dahri/Dev-Errors",

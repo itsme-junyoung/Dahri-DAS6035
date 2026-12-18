@@ -337,7 +337,7 @@ export function FirstRunOnboardingCard({
                             className="font-mono-tabular text-[12.5px] min-w-[64px] text-right"
                             style={{ color: "var(--ink-secondary)" }}
                           >
-                            {root.screenshots_only ? "정리 중단 · 파일" : "파일"} {root.file_count.toLocaleString("ko-KR")}개
+                            {root.organization_paused ? "정리 중단 · 파일" : "파일"} {root.file_count.toLocaleString("ko-KR")}개
                           </span>
                         </span>
                       </li>

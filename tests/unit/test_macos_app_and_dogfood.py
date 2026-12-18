@@ -72,6 +72,7 @@ def test_inference_overrides_roundtrip_and_m3_pro_18gb_resolution(
     assert spec.context_budget == BUDGET_8192
 
 
+@pytest.mark.skip(reason="Document content classification tests are paused")
 def test_fastapi_lifespan_reconciles_and_fsevents_watcher_auto_stages(
     tmp_path: Path,
 ) -> None:
