@@ -331,6 +331,10 @@ class StewardStore(Protocol):
         synthetic_only: bool = False,
     ) -> list[RawSample]: ...
 
+    def growth_series(
+        self, subject_id: str, since: datetime, now: datetime
+    ) -> list[tuple[str, int]]: ...
+
     def query_series(
         self,
         subject_id: str,

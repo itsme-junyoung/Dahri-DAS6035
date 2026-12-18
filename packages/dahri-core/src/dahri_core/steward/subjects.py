@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,10 +19,11 @@ from dahri_core.schemas import CleanupRecipeId, SacredFences
 from dahri_core.steward.agent_paths import agent_data_roots, agent_directories, in_agent_data
 from dahri_core.steward.contracts import WatchSubjectDef
 from dahri_core.steward.copy_ko import BUILTIN_SUBJECT_LABELS_KO
-from dahri_core.storage.exclusions import is_sacred_protected
+from dahri_core.storage.exclusions import SF_DATALESS, is_sacred_protected
 
 VOLUME_ROOT_ID = "volume:root"
 DOCKER_APP_ID = "app:docker"
+WORKTREE_PREFIX = "path:agent_worktrees_"
 
 # Catalog default cadence (minutes) relative to `StewardConfig.sample_interval_minutes == 30`.
 _BASE_SAMPLE_INTERVAL_MINUTES = 30
@@ -156,6 +158,36 @@ def is_forbidden_subject_root(
     )
 
 
+def worktree_subject_id(
+    path: Path, fences: SacredFences, home: Path | None, *, observed: os.stat_result | None = None
+) -> str | None:
+    """Allow only the terminal worktrees marker for an aggregate reading.
+
+    Check ancestors independently so a nested workspace cannot reopen a protected tree.
+    The actual walk keeps all original exclusions, including nested worktrees.
+    """
+    if path.name != "worktrees" or str(path) != os.path.realpath(path):
+        return None
+    if is_forbidden_subject_root(str(path.parent), fences=fences, home=home):
+        return None
+    terminal = f"{path.parent.name}/worktrees"
+    root_fences = fences
+    if terminal in (".claude/worktrees", ".codex/worktrees"):
+        segments = tuple(seg for seg in fences.blocked_path_segments if seg != terminal)
+        root_fences = fences.model_copy(update={"blocked_path_segments": segments})
+    if is_forbidden_subject_root(str(path), fences=root_fences, home=home):
+        return None
+    try:
+        st = observed if observed is not None else path.lstat()
+    except OSError:
+        return None
+    if not stat.S_ISDIR(st.st_mode) or getattr(st, "st_flags", 0) & SF_DATALESS:
+        return None
+    # Re-creating a worktree container at the same path starts a new history.
+    identity = (path, st.st_dev, st.st_ino, getattr(st, "st_birthtime_ns", 0))
+    return WORKTREE_PREFIX + hashlib.sha256(repr(identity).encode()).hexdigest()[:24]
+
+
 def _union(
     existing: tuple[CleanupRecipeId, ...], extra: Iterable[CleanupRecipeId]
 ) -> tuple[CleanupRecipeId, ...]:
@@ -229,6 +261,7 @@ def build_watch_subjects(
 
     private_roots = agent_data_roots(base_home)
     seen_agents: set[str] = set()
+    worktrees: dict[Path, str] = {}
     for slug, label, path in agent_directories(base_home):
         real = os.path.realpath(path)
         # Do not enroll a data directory that redirects into a different location.
@@ -249,6 +282,8 @@ def build_watch_subjects(
         if not isdir(real):
             continue
         seen_agents.add(real)
+        if slug.partition("_")[0] in ("codex", "claude"):
+            worktrees[path / "worktrees"] = f"{label} 작업 폴더"
         subjects.append(
             WatchSubjectDef(
                 subject_id=f"path:agent_{slug}",
@@ -326,6 +361,28 @@ def build_watch_subjects(
                 interval_minutes=scaled_interval_minutes(30, sample_minutes),
             )
         )
+    for project in config.w3_diagnostic_roots:
+        root = project.expanduser()
+        if str(root) not in user_recipes and str(root) not in builtin_by_real:
+            continue
+        worktrees.setdefault(
+            root / ".claude/worktrees",
+            f"{root.name} · Claude Code 작업 폴더",
+        )
+    for path, label in worktrees.items():
+        worktree_id = worktree_subject_id(path, fences, base_home)
+        if worktree_id is not None:
+            subjects.append(
+                WatchSubjectDef(
+                    subject_id=worktree_id,
+                    label_ko=label,
+                    kind="path",
+                    path=path,
+                    parent_subject_id=VOLUME_ROOT_ID,
+                    recipe_ids=(),
+                    interval_minutes=scaled_interval_minutes(60, sample_minutes),
+                )
+            )
     return subjects
 
 
