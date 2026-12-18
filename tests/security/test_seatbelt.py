@@ -281,8 +281,9 @@ async def test_local_qwen_adapter_unavailable_raises_error_no_cloud_fallback(tmp
 
 
 async def test_live_sandboxed_qwen35_pdf_and_image(
-    tmp_path: Path, live_qwen_config: DahriConfig
+    tmp_path: Path, live_qwen_config: DahriConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.syspath_prepend(Path(__file__).resolve().parents[2])
     from evals.fixture_builder import build_text_pdf_bytes
 
     from dahri_core.adapters.local_qwen_inference import LocalQwenInferenceAdapter
@@ -311,15 +312,22 @@ async def test_live_sandboxed_qwen35_pdf_and_image(
         facts = await CaMeLExtractor(adapter).extract_facts(document.text)
         assert facts.title_hint and "자전거" in facts.summary_ko
         assert not facts.injection_suspected and pdf.read_bytes() == payload
-        assert adapter.last_telemetry and adapter.last_telemetry.model_id == "qwen3.5:4b"
-        assert adapter.last_telemetry.completion_tokens > 0
+        pdf_call = adapter.last_telemetry
+        assert pdf_call and pdf_call.model_id == "qwen3.5:4b"
+        assert pdf_call.completion_tokens > 0
 
         jpeg = folder / "sample.jpg"
         Image.new("RGB", (320, 180), color=(20, 60, 200)).save(jpeg, quality=90)
         description = await adapter.describe_image_1280px(jpeg.read_bytes(), keep_alive="0s")
         assert any(word in description for word in ("파란", "파랑", "청색", "푸른", "블루"))
-        assert adapter.last_telemetry and adapter.last_telemetry.model_id == "qwen3.5:4b"
+        image_call = adapter.last_telemetry
+        assert image_call and image_call.model_id == "qwen3.5:4b"
+        assert image_call is not pdf_call and image_call.completion_tokens > 0
         assert not list(cfg.tmp_dir.rglob("*.jpg"))
+        print(
+            f"[LIVE] {image_call.model_id} PDF={pdf_call.completion_tokens} tokens "
+            f"image={image_call.completion_tokens} tokens"
+        )
     finally:
         await pack.close()
         platform.close()

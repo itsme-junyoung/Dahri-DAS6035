@@ -22,7 +22,10 @@ from evals.fixture_builder import build_image_only_pdf_bytes, build_text_pdf_byt
 
 
 @pytest.mark.skipif(not os.getenv("DAHRI_HELPER_BIN"), reason="requires isolated macOS helper")
-async def test_scanned_pdf_first_page_native_ocr_and_resize(tmp_path: Path) -> None:
+@pytest.mark.parametrize("pressure", ["normal", "warn"])
+async def test_scanned_pdf_first_page_native_ocr_and_resize(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pressure: str
+) -> None:
     class CheckImage(FakeInferenceAdapter):
         async def describe_image_1280px(self, resized_jpeg: bytes, *, keep_alive: str) -> str:
             with Image.open(io.BytesIO(resized_jpeg)) as image:
@@ -34,17 +37,23 @@ async def test_scanned_pdf_first_page_native_ocr_and_resize(tmp_path: Path) -> N
     original = build_image_only_pdf_bytes({"width": 1500, "lines": ["COMPUTER SCIENCE"]})
     path.write_bytes(original)
     with MacOSPlatformAdapter(config=cfg) as platform:
+        host = InMemoryFakePlatformAdapter().probe_host_governor()
+        state = host.model_copy(update={"memory_pressure": pressure})
+        monkeypatch.setattr(platform, "probe_host_governor", lambda: state)
         cascade = PerceptionCascade(
             platform=platform, inference=CheckImage(), config=cfg, double_stat_ms=0
         )
         obs = await cascade.perceive(path)
-    assert "COMPUTER" in obs.ocr_text and obs.vlm_summary == "lecture"
+    assert "COMPUTER" in obs.ocr_text
+    assert obs.vlm_summary == ("lecture" if pressure == "normal" else "")
     assert path.read_bytes() == original
     assert not list(cfg.tmp_dir.rglob("*.jpg"))
 
 
 @pytest.mark.skipif(not os.getenv("DAHRI_HELPER_BIN"), reason="requires isolated macOS helper")
-async def test_scanned_otp_and_short_pdf_in_same_batch(tmp_path: Path) -> None:
+async def test_scanned_otp_and_short_pdf_in_same_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     cfg = DahriConfig(data_dir=tmp_path / "data")
     sensitive = tmp_path / "sensitive.pdf"
     sensitive.write_bytes(build_image_only_pdf_bytes({"lines": ["인증번호 482910"]}))
@@ -52,6 +61,8 @@ async def test_scanned_otp_and_short_pdf_in_same_batch(tmp_path: Path) -> None:
     short.write_bytes(build_text_pdf_bytes(["Example"]))
     model = FakeInferenceAdapter()
     with MacOSPlatformAdapter(config=cfg) as platform:
+        # Keep native OCR and rendering, but isolate the PII decision from host load.
+        monkeypatch.setattr(platform, "probe_host_governor", InMemoryFakePlatformAdapter().probe_host_governor)
         batch = PerceptionCascade(platform=platform, inference=model, config=cfg, double_stat_ms=0)
         private, ordinary = await batch.perceive_batch([sensitive, short])
     assert private.contains_pii and private.ttl_hint_hours == 24 and not private.vlm_summary

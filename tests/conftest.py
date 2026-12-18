@@ -1,7 +1,9 @@
 """Shared opt-ins and isolated live inference fixtures."""
 
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 
@@ -17,14 +19,16 @@ def enable_screenshots(monkeypatch):
 
 
 @pytest.fixture
-def live_qwen_config(tmp_path: Path) -> DahriConfig:
+def live_qwen_config(tmp_path: Path) -> Iterator[DahriConfig]:
     """Only copy the private engine and weights, never the user's state or keys."""
     source = load_config()
     pack = OptionalChat(source)
     if source.conversation_provider != "local" or not pack.installed:
         pytest.skip("Live inference requires an activated private Qwen3.5 4B pack")
-    cfg = load_config(tmp_path / "dahri-live")
-    local = OptionalChat(cfg)
-    shutil.copytree(pack.engine, local.engine)
-    shutil.copytree(pack.models, local.models)
-    return update_chat_provider(cfg, "local")
+    # pytest retains tmp_path across runs. Release the multi-GB copies even on failure.
+    with TemporaryDirectory(dir=tmp_path, prefix="dahri-live-") as data_dir:
+        cfg = load_config(Path(data_dir))
+        local = OptionalChat(cfg)
+        shutil.copytree(pack.engine, local.engine)
+        shutil.copytree(pack.models, local.models)
+        yield update_chat_provider(cfg, "local")

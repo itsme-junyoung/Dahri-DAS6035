@@ -67,7 +67,7 @@ def test_offline_quickstart_with_native_files(tmp_path: Path, monkeypatch: pytes
     assert result.exit_code == 0, result.exception
     seeded = json.loads(result.output)
     assert seeded["staged_batches"] >= 1 and seeded["indexed_files"] >= 1
-    _verify_seeded_workspace(data_dir, demo_dir)
+    _verify_seeded_workspace(data_dir, demo_dir, inference=FakeInferenceAdapter())
 
 
 def test_t33_cold_start_demo_quickstart_full_journey_e2e(live_qwen_config: DahriConfig) -> None:
@@ -107,10 +107,25 @@ def test_t33_cold_start_demo_quickstart_full_journey_e2e(live_qwen_config: Dahri
     codesign_check = next(c for c in doc_payload["checks"] if c["check_id"] == "codesign_identity")
     assert codesign_check["detail"]["tier"] in {"ad_hoc", "self_signed", "apple_developer_hook"}
 
+    # Installation and indexing alone don't establish that a worker returned tokens.
+    with Database(live_qwen_config.db_path).read_connection() as conn:
+        plans = [
+            json.loads(row[0])
+            for row in conn.execute("SELECT payload_summary_json FROM trace_spans WHERE phase = 'PLAN'")
+        ]
+    assert any(plan.get("ttft_ms") is not None for plan in plans), plans
+    assert not any(plan.get("demo_fallback") for plan in plans), plans
+    print(f"[LIVE] qwen3.5:4b ttft_ms={[plan.get('ttft_ms') for plan in plans]}")
     _verify_seeded_workspace(data_dir, demo_dir, tthw_sec=tthw_sec)
 
 
-def _verify_seeded_workspace(data_dir: Path, demo_dir: Path, *, tthw_sec: float | None = None) -> None:
+def _verify_seeded_workspace(
+    data_dir: Path,
+    demo_dir: Path,
+    *,
+    inference: FakeInferenceAdapter | None = None,
+    tthw_sec: float | None = None,
+) -> None:
     # Mount FastAPI over the same isolated workspace that the CLI seeded.
     cfg = load_config(data_dir=data_dir)
     db = Database(cfg.db_path)
@@ -119,7 +134,7 @@ def _verify_seeded_workspace(data_dir: Path, demo_dir: Path, *, tthw_sec: float 
         config=cfg,
         db=db,
         platform=platform,
-        inference=FakeInferenceAdapter(),
+        inference=inference,
     )
     session_token = json.loads(cfg.session_path.read_text(encoding="utf-8"))["token"]
     bearer_headers = {"Authorization": f"Bearer {session_token}"}
