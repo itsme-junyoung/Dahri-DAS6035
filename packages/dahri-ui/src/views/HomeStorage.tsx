@@ -1,12 +1,12 @@
-import { ChevronDown, ChevronRight, HardDrive, TrendingUp } from "lucide-react";
+import { ChartColumn, ChevronDown, ChevronRight, HardDrive, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
-import { DahriApiError, getGrowthSuggestions, previewCleanNow, runCleanNow } from "../lib/apiClient";
+import { DahriApiError, getStorageProposals, previewCleanNow, previewTools, reviewWorktrees, runCleanNow, runTool } from "../lib/apiClient";
 import { formatBytesSummaryKo } from "../lib/format";
-import type { CleanNowPreview, CleanNowResult, GrowthSuggestions } from "../lib/types";
+import type { CleanNowPreview, CleanNowResult, StorageProposals, ToolPreview, ToolResult, WorktreeSummary } from "../lib/types";
 import type { PersonalHomeProps } from "./PersonalHome";
 import "./HomeStorage.css";
 
-type Props = Pick<PersonalHomeProps, "refreshSeq" | "onOpenStorageTab"> & {
+type Props = Pick<PersonalHomeProps, "refreshSeq" | "onOpenStorageTab" | "onHistory"> & {
   disabled: boolean;
   compact: boolean;
   setBusy: (busy: boolean) => void;
@@ -22,14 +22,22 @@ function size(bytes: number) {
   return formatBytesSummaryKo(bytes, "iec");
 }
 
+function spaceChange(delta: number | null | undefined) {
+  return delta == null || !Number.isFinite(delta) ? "미확인"
+    : (delta < 0 ? "−" : delta > 0 ? "+" : "") + size(Math.abs(delta));
+}
+
 function CleanResult({ result }: { result: CleanNowResult }) {
   const { deleted_count, deleted_bytes, skipped_count, free_delta_bytes: delta } = result;
   return <>
-    {deleted_count === 0 ? <strong>{skipped_count}개 모두 건너뛰었습니다.</strong> : <>
+    {deleted_count === 0 && !result.unrestored_files && !result.unrestored_stores ? <strong>{skipped_count}개 모두 건너뛰었습니다.</strong> : <>
       <strong>{deleted_count}개 삭제 · {size(deleted_bytes)}</strong>
       {skipped_count > 0 && <span> · {skipped_count}개 건너뜀</span>}
     </>}
-    <p>여유 공간 변화 {delta == null || !Number.isFinite(delta) ? "미확인" : (delta < 0 ? "−" : delta > 0 ? "+" : "") + size(Math.abs(delta))}</p>
+    <p>여유 공간 변화 {spaceChange(delta)}</p>
+    {!!result.interrupted_stores && <p className="cache-note">정리 도중 중단된 캐시 저장소 {result.interrupted_stores}개</p>}
+    {!!result.unrestored_files && <p className="cache-note">원래 이름으로 복구하지 못한 파일 {result.unrestored_files}개</p>}
+    {!!result.unrestored_stores && <p className="cache-note">원래 위치로 복구하지 못한 저장소 {result.unrestored_stores}개</p>}
   </>;
 }
 
@@ -80,18 +88,42 @@ function useCacheCleanup(setBusy: Props["setBusy"]) {
   return { state, token, preview, amount, run, check: () => setState({ phase: "checking" }) };
 }
 
+const categories: Record<string, string> = {
+  browser: "브라우저", desktop: "데스크톱 앱", graphics: "그래픽 및 코드",
+  package: "패키지 다운로드", developer: "개발 도구", system: "시스템 사용자 캐시",
+};
+
+function CacheGroups({ groups, disabled, check }: Pick<CleanNowPreview, "groups"> & { disabled: boolean; check: () => void }) {
+  const rows = new Map<string, typeof groups>();
+  for (const group of groups) {
+    const key = group.category ?? "package";
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key)!.push(group);
+  }
+  return <details className="cache-groups">
+    <summary>정리 항목 · {groups.reduce((n, group) => n + group.count, 0)}개</summary>
+    {[...rows].map(([key, items]) => <div key={key}>
+      <b>{categories[key] ?? key} · {size(items.reduce((n, item) => n + item.bytes, 0))}</b>
+      {items.map(group => <span key={group.label}>{group.label} {group.count}개 · {size(group.bytes)}</span>)}
+    </div>)}
+    <p>앱을 종료한 뒤 다시 점검하면 해당 앱의 캐시도 확인합니다.</p>
+    <button disabled={disabled} onClick={check}>다시 점검</button>
+  </details>;
+}
+
 function CacheCleanup({ cache, disabled }: { cache: ReturnType<typeof useCacheCleanup>; disabled: boolean }) {
   const { state, token, preview, amount, run, check } = cache;
   return <section aria-label="캐시 정리" aria-live="polite">
     <HardDrive size={20} aria-hidden="true" />
     <div>
+      <h2>지금 정리</h2>
       {state.phase === "checking" && <p>캐시를 점검합니다.</p>}
       {state.phase === "running" && <p>캐시를 정리합니다.</p>}
       {state.phase === "failed" && <p>{state.message}</p>}
       {state.phase === "done" && <CleanResult result={state.result} />}
       {preview && (token ? <>
         <strong className="cache-amount">{amount}</strong> 캐시 정리 가능
-        <p className="cache-groups">{preview.groups.map(group => <span key={group.label}>{group.label} {group.count}개</span>)}</p>
+        <CacheGroups groups={preview.groups} disabled={disabled} check={check} />
         <p id="clean-now-warning">다시 만들 수 있는 캐시만 삭제합니다. 되돌릴 수 없습니다.</p>
       </> : <p>{preview.partial ? "확인한 범위에 정리할 캐시가 없습니다." : "지금 정리할 캐시가 없습니다."}</p>)}
       {preview?.partial && <p className="cache-note">일부 캐시만 점검했습니다.</p>}
@@ -112,78 +144,195 @@ function readDeferred(): string[] {
   return [];
 }
 
-const measured = new Intl.DateTimeFormat("ko-KR", {
-  month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
-
-function useGrowth(refreshSeq: number) {
-  const [growth, setGrowth] = useState<GrowthSuggestions | null>();
+function useProposals(refreshSeq: number) {
+  const [proposals, setProposals] = useState<StorageProposals | null>();
   const [attempt, setAttempt] = useState(0);
   const [deferred, setDeferred] = useState(readDeferred);
   const [selected, setSelected] = useState<string>();
   useEffect(() => {
     const controller = new AbortController();
-    void getGrowthSuggestions(controller.signal).then(data => {
+    void getStorageProposals(controller.signal).then(data => {
       if (controller.signal.aborted) return;
       if (!Array.isArray(data?.items) || data.items.some(row =>
-        !Number.isFinite(Date.parse(row.previous_at)) || !Number.isFinite(Date.parse(row.measured_at)))) {
-        throw new Error("Invalid growth measurements");
+        !row.id || !row.summary || !Array.isArray(row.evidence))) {
+        throw new Error("Invalid proposal");
       }
-      setGrowth(data);
+      setProposals(data);
     }).catch(() => {
-      if (!controller.signal.aborted) setGrowth(null);
+      if (!controller.signal.aborted) setProposals(null);
     });
     return () => controller.abort();
   }, [refreshSeq, attempt]);
 
-  const items = growth?.items?.filter(row => !deferred.includes(row.id)) ?? [];
+  const items = proposals?.items?.filter(row => !deferred.includes(row.id)) ?? [];
   const index = Math.max(0, items.findIndex(row => row.id === selected));
   const item = items[index];
   const defer = () => {
-    const ids = [...deferred.slice(-99), item.id];
+    const ids = [...deferred, item.id];
     setDeferred(ids);
     try { window.localStorage.setItem(storageKey, JSON.stringify(ids)); }
     catch { /* Keep this session's selection. */ }
   };
-  const retry = () => { setGrowth(undefined); setAttempt(value => value + 1); };
+  const retry = () => { setProposals(undefined); setAttempt(value => value + 1); };
   const next = () => setSelected(items[(index + 1) % items.length].id);
-  return { item, defer, index, total: items.length, next, retry, failed: growth === null };
+  return { item, defer, index, total: items.length, next, retry, loading: proposals === undefined, failed: proposals === null };
 }
 
-export function HomeStorage({ compact, disabled, refreshSeq, setBusy, onOpenStorageTab }: Props) {
+const toolScope = {
+  npm: "다운로드 캐시 전체 · 다시 다운로드할 수 있습니다.",
+  go: "빌드 캐시 전체 · 다음 빌드가 길어질 수 있습니다.",
+  uv: "사용하지 않는 캐시 · 패키지를 다시 받을 수 있습니다.",
+  pnpm: "참조되지 않는 패키지 · 다음 설치 때 다시 받을 수 있습니다.",
+};
+
+function ToolCleanup({ disabled, setBusy, onChecking }: Pick<Props, "disabled" | "setBusy"> & { onChecking: (active: boolean) => void }) {
+  const [preview, setPreview] = useState<ToolPreview | null>();
+  const [result, setResult] = useState<ToolResult | null>();
+  const [running, setRunning] = useState("");
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    onChecking(true);
+    void previewTools(controller.signal).then(data => {
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(data.items) || data.items.some(row => !Object.hasOwn(toolScope, row.tool)
+          || !row.token || !Number.isSafeInteger(row.bytes) || row.bytes <= 0)) throw new Error();
+      setPreview(data);
+    }).catch(() => { if (!controller.signal.aborted) setPreview(null); })
+      .finally(() => { if (!controller.signal.aborted) onChecking(false); });
+    return () => { controller.abort(); onChecking(false); };
+  }, [revision, onChecking]);
+
+  async function run({ tool, token }: ToolPreview["items"][number]) {
+    setBusy(true);
+    setRunning(tool);
+    try {
+      const data = await runTool(token);
+      setResult(data?.tool === tool ? data : null);
+    } catch { setResult(null); }
+    finally { setBusy(false); setRunning(""); }
+  }
+
+  const retry = () => { setPreview(undefined); setResult(undefined); setRevision(n => n + 1); };
+  if (running) return <p role="status">{running} 캐시를 정리합니다.</p>;
+  if (result !== undefined || !preview?.items.length) return <div role="status">
+    <p>{result !== undefined
+      ? result?.outcome === "completed" ? `${result.tool} 명령 완료 · 여유 공간 변화 ${spaceChange(result.free_delta_bytes)}`
+        : result?.outcome === "skipped" ? "사용 중이거나 점검한 범위가 달라 건너뛰었습니다." : "도구 실행 결과를 확인하지 못했습니다."
+      : preview === undefined ? "도구 캐시를 점검합니다." : !preview ? "점검하지 못했습니다."
+        : preview.partial ? "사용 중이거나 범위를 확인하지 못한 도구는 제외했습니다." : "정리할 도구 캐시가 없습니다."}</p>
+    {preview !== undefined && <button disabled={disabled} onClick={retry}>도구 다시 점검</button>}
+  </div>;
+  return <>
+    <p>각 도구가 직접 정리합니다. 사용량 중 일부만 줄어들 수 있으며 되돌릴 수 없습니다.</p>
+    {preview.items.map(item => <div key={item.tool} className="tool-row">
+      <div><b>{item.tool} · {size(item.bytes)} 사용 중</b><p id={"scope-" + item.tool}>{toolScope[item.tool]}</p></div>
+      <button disabled={disabled} aria-describedby={"scope-" + item.tool} onClick={() => void run(item)}>{item.tool} 정리</button>
+    </div>)}
+    {preview.partial && <p>사용 중이거나 범위를 확인하지 못한 도구는 제외했습니다.</p>}
+  </>;
+}
+
+const statuses: Record<string, string> = {
+  dirty: "미커밋 변경", busy: "사용 중", locked: "잠김", protected: "보호됨",
+  unknown: "미확인", unmerged: "미병합", recent: "병합된 최근 커밋", review: "기준 브랜치에 반영된 검토 대상",
+};
+
+function WorktreeCounts({ id }: { id: string }) {
+  const [data, setData] = useState<WorktreeSummary | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void reviewWorktrees(id, controller.signal).then(summary => {
+      if (!controller.signal.aborted) setData(summary);
+    }).catch(() => { if (!controller.signal.aborted) setData(null); });
+    return () => controller.abort();
+  }, [id]);
+  if (data === undefined) return <p>연결한 작업 폴더를 확인합니다.</p>;
+  if (!data?.counts) return <p>Git 상태를 확인하지 못해 용량만 표시합니다.</p>;
+  const counts = Object.entries(data.counts).filter(([, count]) => count > 0);
+  return <>
+    <p>{counts.length ? counts.map(([key, count]) => `${statuses[key] ?? "미확인"} ${count}개`).join(" · ")
+      : "연결을 확인한 작업 폴더가 없습니다."}</p>
+    {data.partial && <p>일부 작업 폴더만 확인했습니다.</p>}
+    <p>Git 기록만 확인했습니다. 작업 종료 여부는 알 수 없습니다.</p>
+  </>;
+}
+
+type Proposal = StorageProposals["items"][number];
+
+function Evidence({ item, disabled, onOpenStorageTab, onHistory }: { item: Proposal }
+  & Pick<Props, "disabled" | "onOpenStorageTab" | "onHistory">) {
+  const { destination, kind } = item;
+  const [action, open] = (() : [string, () => void] => {
+    if (destination === "history") return ["정리 내역 보기", () => onHistory()];
+    if (destination === "installers") return ["설치 파일 보기", () => onOpenStorageTab?.("cleanup", "installers")];
+    if (kind === "large") return ["AI 모델 보기", () => onOpenStorageTab?.("cleanup", "ai_weights")];
+    if (kind === "project") return ["진단 결과 보기", () => onOpenStorageTab?.("overview", undefined, "candidates")];
+    return [kind === "growth" ? "용량 변화 보기" : "개발 활동 보기",
+      () => onOpenStorageTab?.("overview", undefined, "developer-activity")];
+  })();
+  return <div className="storage-evidence">
+    {item.evidence.map((text, i) => <p key={i}>{text}</p>)}
+    {destination === "worktrees" && <WorktreeCounts id={item.id} />}
+    <button disabled={disabled} onClick={open}>{action}<ChevronRight size={13} /></button>
+  </div>;
+}
+
+export function HomeStorage(props: Props) {
+  const { compact, disabled, refreshSeq, setBusy, onOpenStorageTab, onHistory } = props;
   const cache = useCacheCleanup(setBusy);
-  const { item, defer, next, index, total, failed, retry } = useGrowth(refreshSeq);
+  const { item, defer, next, index, total, loading, failed, retry } = useProposals(refreshSeq);
   const [expanded, setExpanded] = useState(false);
+  const [tools, setTools] = useState(false);
+  const [checkingTools, setCheckingTools] = useState(false);
+  const [review, setReview] = useState<string>();
   const open = !compact || expanded;
   return <div className="home-storage">
     {compact && <button className="storage-toggle" disabled={disabled} aria-expanded={open}
       onClick={() => setExpanded(!expanded)}>
       <HardDrive size={16} aria-hidden="true" />캐시 정리 {cache.amount}
-      {item && <span>{item.label} +{size(item.delta_bytes)}</span>}
+      {item && <span>제안 {total}건</span>}
       <ChevronDown size={16} aria-hidden="true" />
     </button>}
-    {open && <CacheCleanup cache={cache} disabled={disabled} />}
-    {open && failed && <section aria-label="따리의 제안">
-      <TrendingUp size={20} aria-hidden="true" />
-      <p>사용량 변화를 확인하지 못했습니다.</p>
-      <button disabled={disabled} onClick={retry}>사용량 다시 확인</button>
-    </section>}
-    {open && item && <section aria-label="따리의 제안">
-      <TrendingUp size={20} aria-hidden="true" />
-      <div>
-        <strong>{item.label}</strong> <span className="growth-delta">+{size(item.delta_bytes)}</span>
-        <p>{measured.format(new Date(item.previous_at))} – {measured.format(new Date(item.measured_at))} · 현재 {size(item.current_bytes)}</p>
-        <p>{item.advice}</p>
-        {total > 1 && <button className="growth-next" disabled={disabled} onClick={next}>
-          다음 제안 ({index + 1}/{total})<ChevronRight size={13} aria-hidden="true" />
-        </button>}
+    {open && <>
+      <CacheCleanup cache={cache} disabled={disabled || checkingTools} />
+      <div className="storage-tools">
+        <button disabled={disabled || cache.state.phase === "checking"} aria-expanded={tools} onClick={() => setTools(!tools)}>
+          개발 도구 캐시<ChevronDown size={14} aria-hidden="true" />
+        </button>
+        {tools && <ToolCleanup disabled={disabled || cache.state.phase === "checking"} setBusy={setBusy} onChecking={setCheckingTools} />}
       </div>
-      <div className="growth-actions">
-        {onOpenStorageTab && <button disabled={disabled} onClick={() => onOpenStorageTab("overview")}>
-          저장 공간 분석<ChevronRight size={14} aria-hidden="true" />
-        </button>}
-        <button disabled={disabled} onClick={defer}>이번 제안 보류</button>
-      </div>
-    </section>}
+      <section aria-label="따리의 제안">
+        <TrendingUp size={20} aria-hidden="true" />
+        <div>
+          <h2>따리의 제안</h2>
+          {failed ? <><p>제안을 불러오지 못했습니다.</p><button disabled={disabled} onClick={retry}>제안 다시 확인</button></>
+            : loading ? <p>제안을 확인합니다.</p> : !item ? <p>지금 검토할 제안이 없습니다.</p> : <>
+              <strong>{item.summary}</strong>
+              {review === item.id && <Evidence key={item.id} {...props} item={item} />}
+              {total > 1 && <button className="growth-next" disabled={disabled} onClick={() => { setReview(undefined); next(); }}>
+                다음 제안 ({index + 1}/{total})<ChevronRight size={13} aria-hidden="true" />
+              </button>}
+            </>}
+        </div>
+        {item && <div className="growth-actions">
+          <button disabled={disabled} aria-expanded={review === item.id}
+            onClick={() => setReview(review === item.id ? undefined : item.id)}>{review === item.id ? "접기" : "검토하기"}</button>
+          <button disabled={disabled} onClick={() => { setReview(undefined); defer(); }}>나중에</button>
+        </div>}
+      </section>
+      <section aria-label="저장 공간 분석">
+        <ChartColumn size={20} aria-hidden="true" />
+        <div className="storage-links">
+          <h2>저장 공간 분석</h2>
+          {onOpenStorageTab && <>
+            <button disabled={disabled} onClick={() => onOpenStorageTab("overview", undefined, "candidates")}>큰 파일과 폴더</button>
+            <button disabled={disabled} onClick={() => onOpenStorageTab("overview", undefined, "developer-activity")}>최근 용량 변화</button>
+            <button disabled={disabled} onClick={() => onOpenStorageTab("apps")}>앱별 저장 공간</button>
+          </>}
+          <button disabled={disabled} onClick={() => onHistory()}>정리 내역과 복원</button>
+        </div>
+      </section>
+    </>}
   </div>;
 }

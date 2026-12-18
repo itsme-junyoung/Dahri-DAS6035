@@ -365,6 +365,17 @@ def test_repeat_evidence_tracks_distinct_verified_moves_after_restart(moved):
     restarted = CacheObserver(Database(config.db_path), platform=InMemoryFakePlatformAdapter(), runner=FakeCommandRunner())
     group, = restarted.collect(config, now, refresh=True)
     row, = follow.recent(restarted, config, now)
+    from dahri_core.steward.storage_proposals import recurring_proposals
+
+    proposal, = recurring_proposals(restarted, config, now)
+    assert proposal.destination == "history" and "2번" in proposal.summary
+    assert "100%" in str(proposal.evidence) and "90%" in str(proposal.evidence)
+    assert not recurring_proposals(restarted, config.model_copy(update={"w3_diagnostic_roots": []}), now)
+    with obs.db.write_transaction() as conn:
+        conn.execute("UPDATE undo_ledger SET pre_path=? WHERE entry_id='e'", (str(other),))
+    assert not recurring_proposals(restarted, config, now)
+    with obs.db.write_transaction() as conn:
+        conn.execute("UPDATE undo_ledger SET pre_path=? WHERE entry_id='e'", (str(path),))
     assert row.key == key and row.regrowth_count_30d == 2
     assert row.regenerated_at == to_utc_iso(now)
     by_path = {i.path: i for i in group.items}
@@ -379,6 +390,7 @@ def test_repeat_evidence_tracks_distinct_verified_moves_after_restart(moved):
     with obs.db.write_transaction() as conn:
         conn.execute("UPDATE undo_ledger SET state='ROLLED_BACK' WHERE entry_id='e'")
     assert follow.recent(restarted, config, now)[0].regrowth_count_30d == 1
+    assert not recurring_proposals(restarted, config, now)
     with obs.db.write_transaction() as conn:
         conn.execute("UPDATE undo_ledger SET state='ROLLED_BACK' WHERE entry_id='e2'")
     follow.disconnect(obs.db, restarted, config.model_copy(update={"w3_diagnostic_roots": []}))

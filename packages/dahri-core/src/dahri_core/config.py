@@ -1003,6 +1003,8 @@ def update_governance_config(
     with _CONFIG_LOCK:
         current = load_config(data_dir)
         payload = current.model_dump()
+        # Preserve which fences were explicitly set when revalidating onboarding changes.
+        payload["sacred_fences"] = current.sacred_fences
         changed = False
         if w1_managed_roots is not None:
             payload["w1_managed_roots"] = [_expand(p) for p in w1_managed_roots]

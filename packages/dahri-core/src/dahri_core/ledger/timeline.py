@@ -489,6 +489,8 @@ def query_ledger_timeline(
                 MAX(m.executed_at) AS executed_at,
                 MAX(CASE WHEN m.action_id = 'clean_now' AND json_valid(m.detail_json)
                     THEN m.detail_json END) AS clean_now_result,
+                MAX(CASE WHEN m.action_id = 'tool_cache' AND json_valid(m.detail_json)
+                    THEN m.detail_json END) AS tool_result,
                 COUNT(*) AS item_count,
                 CASE WHEN b.batch_id IS NOT NULL THEN 1 ELSE 0 END AS has_action_batch
             FROM maintenance_audit_log m
@@ -556,12 +558,25 @@ def query_ledger_timeline(
             exec_iso = _safe_iso(str(ar["executed_at"]))
             title = _build_audit_title(domain, target_paths, action_ids, outcome)
             item_count = int(ar["item_count"] or 0)
+            if ar["tool_result"]:
+                result = json.loads(ar["tool_result"])
+                label = {"completed": "명령 완료", "skipped": "건너뜀", "unknown": "결과 미확인"}
+                title = f"{result['tool']} 캐시 정리 · {label[result['outcome']]}"
+                if (delta := result["free_delta_bytes"]) is not None:
+                    title += f" · 여유 공간 변화 {format_bytes_ko(delta, iec=True)}"
+                target_paths = []
             if ar["clean_now_result"]:
                 result = json.loads(ar["clean_now_result"])
                 item_count = int(result["deleted_count"])
                 title = f"지금 정리 · {item_count}개 삭제"
                 if result["skipped_count"]:
                     title += f" · {result['skipped_count']}개 건너뜀"
+                if result.get("interrupted_stores"):
+                    title += f" · 중단 {result['interrupted_stores']}곳"
+                if result.get("unrestored_files"):
+                    title += f" · 파일 {result['unrestored_files']}개 복구 실패"
+                if result.get("unrestored_stores"):
+                    title += f" · 원래 위치로 복구 실패 {result['unrestored_stores']}곳"
                 delta = result["free_delta_bytes"]
                 change = format_bytes_ko(delta, iec=True)
                 if delta is not None and delta > 0:

@@ -15,19 +15,21 @@ function home(responses: Record<string, unknown>) {
     governance: { onboarding_completed: true, w1_managed_roots: [] },
     "conversation/provider": { provider: "off", configured: false },
     "steward/status": { enabled: true, scheduler_running: true, unread_insight_count: 0 },
-    "steward/growth": { items: [] },
+    "steward/storage-proposals": { items: [] },
     care: { items: [], recent: [], rules: [] },
     ...responses,
   };
   const writes: unknown[] = [];
+  const reads: string[] = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = url.split("?")[0].replace("/api/v1/", "");
     if (init.method !== "GET") writes.push([init.method, path, init.body && JSON.parse(String(init.body))]);
+    if (init.method === "GET") reads.push(path);
     const value = await data[path];
     return value instanceof Response ? value.clone() : Response.json(value ?? []);
   });
   render(<App enableSse={false} />);
-  return { data, writes };
+  return { data, writes, reads };
 }
 
 beforeEach(() => { window.history.replaceState({}, "", "/"); });
@@ -42,6 +44,7 @@ it("shows the irreversible cache scope before one click and reports skipped file
   const clean = await screen.findByRole("button", { name: "지금 정리" });
   const card = within(screen.getByRole("region", { name: "캐시 정리" }));
   expect(card.getByText("1.5 GiB")).toBeVisible();
+  fireEvent.click(card.getByText(/정리 항목/));
   expect(card.getByText(/Homebrew/)).toHaveTextContent("2개");
   expect(card.getByText(/Cargo/)).toHaveTextContent("1개");
   expect(clean).toHaveAccessibleDescription(/되돌릴 수 없습니다/);
@@ -83,28 +86,32 @@ it("requires a fresh check after expiry, distinguishing incomplete checks, error
 it("keeps protected growth out of cleanable bytes, hides only this observation and opens storage for review", async () => {
   const storage = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) });
-  const item = {
-    id: "work-1", kind: "worktrees", label: "Codex 작업 폴더",
-    previous_at: "2026-12-15T09:00:00Z", measured_at: "2026-12-18T09:00:00Z",
-    current_bytes: 4 * 1024 ** 3, delta_bytes: 2 * 1024 ** 3,
-    advice: "작업 폴더는 보호합니다. 변경 사항과 병합 여부를 확인하세요.",
-  };
-  const { writes } = home({
+  const item = { id: "work-1", kind: "worktrees", destination: "worktrees",
+    summary: "Codex 작업 폴더 사용량이 2 GiB 늘었습니다.", evidence: ["12. 15. 2 GiB → 12. 18. 4 GiB"] };
+  const { writes, reads } = home({
     [preview]: { groups, token: "for-cache-only", partial: false },
-    "steward/growth": { items: [item, { ...item, id: "work-2", label: "Claude 작업 폴더" }] },
+    "steward/storage-proposals": { items: [item, { ...item, id: "work-2", summary: "Claude 작업 폴더" }] },
+    "steward/growth": { items: [{ id: "docker", label: "Docker", delta_bytes: 1024 ** 3,
+      advice: "빌드 캐시를 검토하세요.", current_bytes: 2 * 1024 ** 3,
+      previous_at: "2026-12-15T09:00:00Z", measured_at: "2026-12-18T09:00:00Z" }] },
+    "steward/storage-proposals/work-1/worktrees": { counts: { dirty: 2, review: 5 }, partial: true },
   });
-  const growth = within(await screen.findByRole("region", { name: "따리의 제안" }));
-  expect(growth.getByText(/Codex 작업 폴더/)).toBeVisible();
-  expect(growth.getByText(/12\. 15\./)).toHaveTextContent("12. 18.");
-  expect(growth.getByText(/현재 4.0 GiB/)).toBeVisible();
-  expect(growth.getByText("+2.0 GiB")).toBeVisible();
-  expect(growth.getByText(item.advice)).toBeVisible();
+  await screen.findByText(/Codex 작업 폴더/);
+  const growth = within(screen.getByRole("region", { name: "따리의 제안" }));
+  expect(reads.some(x => x.endsWith("/worktrees"))).toBe(false);
   expect(within(screen.getByRole("region", { name: "캐시 정리" })).getByText("1.5 GiB")).toBeVisible();
-  fireEvent.click(growth.getByRole("button", { name: "이번 제안 보류" }));
+  fireEvent.click(growth.getByRole("button", { name: "검토하기" }));
+  expect(growth.getByText(/12\. 15\./)).toHaveTextContent("12. 18.");
+  expect(await growth.findByText(/미커밋 변경 2개/)).toBeVisible();
+  expect(growth.getByText(/일부 작업 폴더/)).toBeVisible();
+  fireEvent.click(growth.getByRole("button", { name: "나중에" }));
   expect(growth.queryByText(/Codex 작업 폴더/)).toBeNull();
+  expect(growth.queryByText(/미커밋/)).toBeNull();
   expect(growth.getByText(/Claude 작업 폴더/)).toBeVisible();
-  fireEvent.click(growth.getByRole("button", { name: "저장 공간 분석" }));
+  fireEvent.click(screen.getByRole("button", { name: "최근 용량 변화" }));
+  expect(window.location.search).toContain("section=developer-activity");
   expect(window.location.pathname).toBe("/storage");
+  expect(await screen.findByText("빌드 캐시를 검토하세요.")).toBeVisible();
   expect(writes).toEqual([]);
   fireEvent.click(screen.getByTestId("nav-home"));
   expect(await screen.findByText(/Claude 작업 폴더/)).toBeVisible();
@@ -122,15 +129,10 @@ it("does not claim success when all files were skipped or the disk change is unk
 });
 
 it("retains the active review and lets users inspect growth without deferring another suggestion", async () => {
-  const item = {
-    id: "one", label: "다운로드", kind: "storage",
-    previous_at: "2026-12-15T09:00:00Z", measured_at: "2026-12-18T09:00:00Z",
-    current_bytes: 4 * 1024 ** 3, delta_bytes: 2 * 1024 ** 3,
-    advice: "저장 공간 분석에서 늘어난 항목을 확인하세요.",
-  };
+  const item = { id: "one", summary: "다운로드", kind: "growth", evidence: ["1 GiB 증가"], destination: "usage" };
   const { writes } = home({
     [preview]: { groups, token: "available", partial: false },
-    "steward/growth": { items: [item, { ...item, id: "two", label: "프로젝트" }] },
+    "steward/storage-proposals": { items: [item, { ...item, id: "two", summary: "프로젝트" }] },
     care: { items: [{
       id: "offer", kind: "screenshots", count: 1, title: "스크린샷을 옮길까요?",
       details: ["수업.png"], status: "pending", updated_at: "2026-12-18T09:00:00Z",
@@ -150,15 +152,15 @@ it("keeps a lost result unknown, retries only the growth read and never sends th
   const { writes, data } = home({
     [preview]: { groups, token: "one-use", partial: false },
     [run]: new Response("", { status: 503 }),
-    "steward/growth": new Response("", { status: 503 }),
+    "steward/storage-proposals": new Response("", { status: 503 }),
     conversation: { kind: "reply", text: "확인했습니다." },
   });
-  expect(await screen.findByText("사용량 변화를 확인하지 못했습니다.")).toBeVisible();
-  data["steward/growth"] = { items: [] };
-  fireEvent.click(screen.getByRole("button", { name: "사용량 다시 확인" }));
+  expect(await screen.findByText("제안을 불러오지 못했습니다.")).toBeVisible();
+  data["steward/storage-proposals"] = { items: [] };
+  fireEvent.click(screen.getByRole("button", { name: "제안 다시 확인" }));
   fireEvent.click(screen.getByRole("button", { name: "지금 정리" }));
   expect(await screen.findByText("정리 결과를 확인하지 못했습니다.")).toBeVisible();
-  expect(screen.queryByText("사용량 변화를 확인하지 못했습니다.")).toBeNull();
+  expect(screen.queryByText("제안을 불러오지 못했습니다.")).toBeNull();
   expect(screen.queryByRole("button", { name: "지금 정리" })).toBeNull();
   fireEvent.change(screen.getByRole("textbox", { name: "따리에게 부탁하기" }), { target: { value: "안녕" } });
   fireEvent.click(screen.getByRole("button", { name: "보내기" }));
@@ -176,4 +178,45 @@ it("does not offer deletion when the preview cannot establish the amount and fil
   expect(await screen.findByText("캐시를 점검하지 못했습니다.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "지금 정리" })).toBeNull();
   expect(writes).toEqual([]);
+});
+
+it("keeps tool occupancy and execution independent of one-click files", async () => {
+  const path = "maintenance/clean-now/tools";
+  const { writes, reads } = home({
+    [preview]: { groups, token: "file-only", partial: false },
+    [path]: { items: [{ tool: "npm", token: "npm-only", bytes: 8 * 1024 ** 3 }], partial: false },
+    [path + "/run"]: { tool: "npm", outcome: "completed", free_delta_bytes: null },
+  });
+  expect(await screen.findByText("1.5 GiB")).toBeVisible();
+  expect(reads).not.toContain(path);
+  fireEvent.click(screen.getByRole("button", { name: "개발 도구 캐시" }));
+  const clean = await screen.findByRole("button", { name: "npm 정리" });
+  expect(screen.getByText(/8.0 GiB 사용 중/)).toBeVisible();
+  expect(writes).toEqual([]);
+  fireEvent.click(clean);
+  fireEvent.click(clean);
+  expect(await screen.findByText(/npm 명령 완료/)).toHaveTextContent("여유 공간 변화 미확인");
+  expect(writes).toEqual([["POST", path + "/run", { token: "npm-only" }]]);
+});
+
+it("opens the proposal's destination and exposes restoration separately", async () => {
+  home({
+    [preview]: { groups: [], token: null, partial: false },
+    "steward/storage-proposals": { items: [{ id: "i", kind: "large", destination: "installers",
+      summary: "설치 파일", evidence: ["측정한 크기 1 GiB"] }] },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "검토하기" }));
+  expect(screen.getByRole("button", { name: "정리 내역과 복원" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "설치 파일 보기" }));
+  expect(window.location.search).toContain("subtab=installers");
+});
+
+it("distinguishes a failed restore from skipping an untouched cache", async () => {
+  home({
+    [preview]: { groups, token: "restore", partial: false },
+    [run]: { deleted_count: 0, deleted_bytes: 0, skipped_count: 2, unrestored_files: 1, free_delta_bytes: 0 },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "지금 정리" }));
+  expect(await screen.findByText(/원래 이름으로 복구하지 못한 파일 1개/)).toBeVisible();
+  expect(screen.queryByText(/모두 건너뛰었습니다/)).toBeNull();
 });

@@ -16,7 +16,7 @@ import zlib
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -34,9 +34,11 @@ from dahri_core.storage.exclusions import (
 
 if TYPE_CHECKING:
     from dahri_core.api.app import DahriAppState
+    from dahri_core.schemas import SacredFences
 
 
 class CleanNowGroup(BaseModel):
+    category: str = "package"
     label: str
     count: int
     bytes: int
@@ -58,6 +60,9 @@ class CleanNowResult(BaseModel):
     deleted_bytes: int
     skipped_count: int
     free_delta_bytes: int | None
+    interrupted_stores: int = 0
+    unrestored_stores: int = 0
+    unrestored_files: int = 0
 
 
 @dataclass(frozen=True)
@@ -120,14 +125,14 @@ class File:
     changed: int
 
     @classmethod
-    def read(cls, directory: int, name: str) -> File:
+    def read(cls, directory: int, name: str, *, recent: bool = False) -> File:
         info = os.stat(name, dir_fd=directory, follow_symlinks=False)
         if (
             not stat.S_ISREG(info.st_mode)
             or info.st_nlink != 1
             or info.st_uid != os.getuid()
             or info.st_size <= 0
-            or info.st_mtime > time.time() - AGE_SECONDS
+            or (not recent and info.st_mtime > time.time() - AGE_SECONDS)
             or getattr(info, "st_flags", 0) & SF_DATALESS
         ):
             raise ValueError
@@ -140,6 +145,7 @@ class Entry:
     commands: tuple[str, ...]
     directory: Path
     files: tuple[File, ...]
+    proofs: tuple[tuple[Path, File], ...] = field(default=(), kw_only=True)
 
     @property
     def key(self) -> str:
@@ -214,10 +220,10 @@ def _matches(fd: int, file: File, source: Source, deadline: float) -> bool:
         os.close(handle)
 
 
-def _protected(state: DahriAppState, path: Path) -> bool:
+def _protected(state: DahriAppState, path: Path, *, fences: SacredFences | None = None) -> bool:
     cfg = state.config
     return bool(
-        is_sacred_protected(path, cfg.sacred_fences)
+        is_sacred_protected(path, fences or cfg.sacred_fences)
         or is_protected_cache_path(path)
         or path.is_relative_to(cfg.data_dir)
         or matches_upcoming_deadline(path, cfg.deadlines)[0]
@@ -288,18 +294,41 @@ def _scan(state: DahriAppState) -> tuple[list[Entry], bool]:
             visit(source, root)
         except OverflowError:
             return entries, True
-    return entries, partial
+    from dahri_core.maintenance.download_caches import scan_downloads
+
+    downloads, incomplete = scan_downloads(
+        state, probe, deadline, MAX_ENTRIES - inspected, MAX_FILES - len(entries)
+    )
+    return entries + downloads, partial or incomplete
 
 
 def preview(state: DahriAppState) -> CleanNowPreview:
+    from dahri_core.maintenance import app_caches
+
     entries, partial = _scan(state)
+    stores, incomplete = app_caches.scan(state)
+    partial |= incomplete
+    categories = {
+        "Quick Look": "system",
+        "zsh": "system",
+        "pyenv": "developer",
+        "rbenv": "developer",
+        "rustup": "developer",
+        "Arduino": "developer",
+    }
+    for store in stores:
+        categories[store.label] = store.category
     counts: Counter[str] = Counter()
     sizes: Counter[str] = Counter()
+    entries.extend(stores)
     for entry in entries:
         counts[entry.label] += len(entry.files)
         sizes[entry.label] += sum(f.size for f in entry.files)
     groups = [
-        CleanNowGroup(label=key, count=count, bytes=sizes[key]) for key, count in counts.items()
+        CleanNowGroup(
+            label=key, category=categories.get(key, "package"), count=count, bytes=sizes[key]
+        )
+        for key, count in counts.items()
     ]
     token = None
     if entries:
@@ -332,24 +361,33 @@ def _rename_exclusive(fd: int, old: str, new: str) -> None:
         raise OSError(code, os.strerror(code))
 
 
-def _delete_verified(fd: int, file: File) -> None:
+class RestoreFailed(OSError):
+    """The claimed file could not be returned to its original name."""
+
+
+def _delete_verified(fd: int, file: File, *, recent: bool = False) -> None:
     # A writer can replace the public name between lstat and unlink. Claim it first
     # and verify the claimed inode; a replacement must never be unlinked.
-    if File.read(fd, file.name) != file:
+    if File.read(fd, file.name, recent=recent) != file:
         raise ValueError
     temporary = ".dahri-clean-" + secrets.token_hex(16)
     _rename_exclusive(fd, file.name, temporary)
     try:
-        claimed = File.read(fd, temporary)
+        claimed = File.read(fd, temporary, recent=recent)
         if claimed != replace(file, name=temporary, changed=claimed.changed):
             raise ValueError
         os.unlink(temporary, dir_fd=fd)
     except (OSError, ValueError):
-        _rename_exclusive(fd, temporary, file.name)
+        try:
+            _rename_exclusive(fd, temporary, file.name)
+        except OSError as exc:
+            raise RestoreFailed from exc
         raise
 
 
 def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
+    from dahri_core.maintenance import app_caches
+
     plan, _, secret = request.token.partition(".")
     claimed = state.maintenance_plans.claim_approval_token(
         plan_id=plan,
@@ -361,7 +399,8 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
         raise PolicyDeniedError("홈에서 정리할 캐시를 다시 확인해 주세요.")
     allowed = set(payload["instant_v1"])
     entries, _ = _scan(state)
-    count = size = 0
+    stores, _ = app_caches.scan(state)
+    count = size = unrestored_files = 0
     # The scan can take seconds. Never rely on the pre-scan open-file list here.
     probe = state.handle_guard.probe(force=True)
     before = _free()
@@ -379,20 +418,43 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
         ):
             continue
         try:
-            with _folder(entry.directory, state.config.sacred_fences.workspace_marker_files) as fd:
+            # Recheck every retained copy or install record after the last handle probe.
+            markers = state.config.sacred_fences.workspace_marker_files
+            for path, proof in entry.proofs:
+                if str(path) in probe.open_paths or _protected(state, path):
+                    raise ValueError
+                with _folder(path.parent, markers) as proof_fd:
+                    if File.read(proof_fd, path.name) != proof:
+                        raise ValueError
+            with _folder(entry.directory, markers) as fd:
                 if any(File.read(fd, f.name) != f for f in entry.files):
                     continue
                 for file in entry.files:
                     _delete_verified(fd, file)
                     count += 1
                     size += file.size
+        except RestoreFailed:
+            unrestored_files += 1
         except (OSError, ValueError):
             continue
+    interrupted = unrestored = 0
+    for store in stores:
+        if store.key in allowed:
+            if time.monotonic() - probe.captured_at_monotonic > 1:
+                probe = state.handle_guard.probe(force=True)
+            removal = app_caches.remove(state, store, probe)
+            count += removal.count
+            size += removal.size
+            interrupted += removal.interrupted
+            unrestored += removal.unrestored
     after = _free()
     result = CleanNowResult(
         deleted_count=count,
+        interrupted_stores=interrupted,
+        unrestored_stores=unrestored,
         deleted_bytes=size,
-        skipped_count=payload["count"] - count,
+        unrestored_files=unrestored_files,
+        skipped_count=payload["count"] - count - unrestored_files,
         free_delta_bytes=after - before if before is not None and after is not None else None,
     )
     state.maintenance_plans.record_audit_entry(
@@ -400,7 +462,11 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
         domain="clean",
         action_id="clean_now",
         target_path="지금 정리",
-        outcome="applied" if count else "skipped",
+        outcome="attention"
+        if interrupted or unrestored or unrestored_files
+        else "applied"
+        if count
+        else "skipped",
         detail=result.model_dump(),
     )
     publish_maintenance_ledger_committed(state, domain="clean", plan_id=plan)

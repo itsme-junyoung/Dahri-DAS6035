@@ -503,6 +503,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maintenance/clean-now/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Tool Caches */
+        get: operations["preview_tool_caches_api_v1_maintenance_clean_now_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance/clean-now/tools/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Tool Cache */
+        post: operations["run_tool_cache_api_v1_maintenance_clean_now_tools_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/maintenance/clean/plan": {
         parameters: {
             query?: never;
@@ -1504,6 +1538,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/steward/storage-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Storage Proposals */
+        get: operations["get_storage_proposals_api_v1_steward_storage_proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/steward/storage-proposals/{id}/worktrees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Proposal Worktrees */
+        get: operations["get_proposal_worktrees_api_v1_steward_storage_proposals__id__worktrees_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversation/provider": {
         parameters: {
             query?: never;
@@ -2407,6 +2475,11 @@ export interface components {
         };
         /** CleanNowGroup */
         CleanNowGroup: {
+            /**
+             * Category
+             * @default package
+             */
+            category: string;
             /** Label */
             label: string;
             /** Count */
@@ -2433,6 +2506,21 @@ export interface components {
             skipped_count: number;
             /** Free Delta Bytes */
             free_delta_bytes: number | null;
+            /**
+             * Interrupted Stores
+             * @default 0
+             */
+            interrupted_stores: number;
+            /**
+             * Unrestored Stores
+             * @default 0
+             */
+            unrestored_stores: number;
+            /**
+             * Unrestored Files
+             * @default 0
+             */
+            unrestored_files: number;
         };
         /** CleanNowRun */
         CleanNowRun: {
@@ -5318,6 +5406,30 @@ export interface components {
              */
             app_remnants_count: number;
         };
+        /** StorageProposal */
+        StorageProposal: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "growth" | "worktrees" | "regrowth" | "project" | "environment" | "large";
+            /** Summary */
+            summary: string;
+            /** Evidence */
+            evidence: string[];
+            /**
+             * Destination
+             * @enum {string}
+             */
+            destination: "usage" | "worktrees" | "history" | "diagnostics" | "installers";
+        };
+        /** StorageProposals */
+        StorageProposals: {
+            /** Items */
+            items: components["schemas"]["StorageProposal"][];
+        };
         /** StorageSamplePoint */
         StorageSamplePoint: {
             /** Measured At */
@@ -5619,6 +5731,40 @@ export interface components {
             /** Growth Share */
             growth_share?: number | null;
         };
+        /** ToolPreview */
+        ToolPreview: {
+            /** Items */
+            items: components["schemas"]["ToolStore"][];
+            /** Partial */
+            partial: boolean;
+        };
+        /** ToolResult */
+        ToolResult: {
+            /**
+             * Tool
+             * @enum {string}
+             */
+            tool: "npm" | "go" | "uv" | "pnpm";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "completed" | "skipped" | "unknown";
+            /** Free Delta Bytes */
+            free_delta_bytes?: number | null;
+        };
+        /** ToolStore */
+        ToolStore: {
+            /**
+             * Tool
+             * @enum {string}
+             */
+            tool: "npm" | "go" | "uv" | "pnpm";
+            /** Token */
+            token: string;
+            /** Bytes */
+            bytes: number;
+        };
         /** UninstallExecuteRequest */
         UninstallExecuteRequest: {
             /** Plan Id */
@@ -5799,6 +5945,15 @@ export interface components {
              * @enum {string}
              */
             status: "primary" | "locked" | "protected" | "busy" | "dirty" | "unmerged" | "recent" | "review" | "unknown";
+        };
+        /** WorktreeSummary */
+        WorktreeSummary: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            } | null;
+            /** Partial */
+            partial: boolean;
         };
     };
     responses: never;
@@ -6738,6 +6893,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CleanNowResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_tool_caches_api_v1_maintenance_clean_now_tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolPreview"];
+                };
+            };
+        };
+    };
+    run_tool_cache_api_v1_maintenance_clean_now_tools_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanNowRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolResult"];
                 };
             };
             /** @description Validation Error */
@@ -8564,6 +8772,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GrowthSuggestions"];
+                };
+            };
+        };
+    };
+    get_storage_proposals_api_v1_steward_storage_proposals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageProposals"];
+                };
+            };
+        };
+    };
+    get_proposal_worktrees_api_v1_steward_storage_proposals__id__worktrees_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorktreeSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
