@@ -10,12 +10,12 @@ import type {
   TraceRunSummary,
 } from "../lib/types";
 
-const MOCK_HEALTH_WORKSTATION: HealthResponse = {
+const MOCK_HEALTH_BALANCED: HealthResponse = {
   status: "ok",
-  active_profile: "workstation-qwen38-q4",
+  active_profile: "balanced-qwen-8b-q4",
   omlx_ok: true,
   ollama_ok: true,
-  models_loaded: ["Qwen3.8-27B-Uncensored-oQ4e-mtp", "bge-m3"],
+  models_loaded: ["qwen3-vl:8b", "bge-m3"],
   ttft_ms: 412,
   mole_version: "1.75.0",
   vector_enabled: true,
@@ -140,7 +140,7 @@ const MOCK_TRACES: TraceRunSummary[] = [
     status: "VERIFIED",
     routing_pattern: "DIRECT_1TURN",
     recovery_stage: "NONE",
-    active_profile: "workstation-qwen38-q4",
+    active_profile: "balanced-qwen-8b-q4",
     total_latency_ms: 820,
     span_count: 2,
     prefix_cache_hit_pct: 94.2,
@@ -151,7 +151,7 @@ const MOCK_TRACES: TraceRunSummary[] = [
 
 const MOCK_TRACE_DETAIL: TraceRunDetail = {
   run_id: "R-001",
-  active_profile: "workstation-qwen38-q4",
+  active_profile: "balanced-qwen-8b-q4",
   ttft_ms: 412,
   spans: [
     {
@@ -171,7 +171,7 @@ const MOCK_TRACE_DETAIL: TraceRunDetail = {
       prefix_cache_hit_pct: 94.2,
       latency_ms: 510,
       payload_summary: {
-        active_profile: "workstation-qwen38-q4",
+        active_profile: "balanced-qwen-8b-q4",
         cached_tokens: 1507,
         ttft_ms: 412,
       },
@@ -186,7 +186,7 @@ function createMockFetch(overrides?: {
   traces?: TraceRunSummary[];
   traceDetail?: TraceRunDetail;
 }) {
-  const health = overrides?.health ?? MOCK_HEALTH_WORKSTATION;
+  const health = overrides?.health ?? MOCK_HEALTH_BALANCED;
   const inbox = overrides?.inbox ?? MOCK_INBOX;
   const traces = overrides?.traces ?? MOCK_TRACES;
   const traceDetail = overrides?.traceDetail ?? MOCK_TRACE_DETAIL;
@@ -381,7 +381,7 @@ describe("Dahri Control Center — Keyboard Guards, Inbox CSRF & Qwen ModelProfi
     // 2. Low-RAM compact-qwen-4b-q4 (num_ctx=4096)
     const compactFetch = createMockFetch({
       health: {
-        ...MOCK_HEALTH_WORKSTATION,
+        ...MOCK_HEALTH_BALANCED,
         active_profile: "compact-qwen-4b-q4",
       },
       traces: [
@@ -416,7 +416,7 @@ describe("Dahri Control Center — Keyboard Guards, Inbox CSRF & Qwen ModelProfi
     // 3. Edge edge-qwen-2b-q4 (ANE OCR + lexical_only)
     const edgeFetch = createMockFetch({
       health: {
-        ...MOCK_HEALTH_WORKSTATION,
+        ...MOCK_HEALTH_BALANCED,
         active_profile: "edge-qwen-2b-q4",
         vector_enabled: false,
       },

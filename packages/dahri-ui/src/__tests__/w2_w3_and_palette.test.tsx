@@ -16,10 +16,10 @@ import { StorageAuditView } from "../views/StorageAuditView";
 
 const MOCK_HEALTH: HealthResponse = {
   status: "ok",
-  active_profile: "workstation-qwen38-q4",
+  active_profile: "compact-qwen-4b-q4",
   omlx_ok: true,
   ollama_ok: true,
-  models_loaded: ["Qwen3.8-27B-Uncensored-oQ4e-mtp", "bge-m3"],
+  models_loaded: ["qwen3.5:4b", "bge-m3"],
   ttft_ms: 380,
   mole_version: "1.75.0",
   vector_enabled: true,
@@ -150,7 +150,7 @@ const MOCK_SCORECARD: EvalScorecardSummary = {
   split: "holdout-40",
   k_trials: 3,
   gate_outcome: "AUTO_PASS",
-  active_profile: "workstation-qwen38-q4",
+  active_profile: "compact-qwen-4b-q4",
   paired_tasks: 40,
   baseline_only_pass: 0,
   candidate_only_pass: 14,

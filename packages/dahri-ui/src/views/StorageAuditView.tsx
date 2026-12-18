@@ -2192,7 +2192,7 @@ export function StorageAuditView({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <ModelProfileBadge
                         profileId={scorecard.active_profile}
-                        health={health}
+                        health={scorecard.active_profile ? health : null}
                         variant="compact"
                       />
                       <span

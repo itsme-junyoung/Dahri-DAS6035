@@ -657,7 +657,7 @@ function installWorkspaceFetchMock(overrides?: Record<string, () => Response>) {
       return new Response(
         JSON.stringify({
           status: "ok",
-          active_profile: "workstation-qwen38-q4",
+          active_profile: "compact-qwen-4b-q4",
           omlx_ok: true,
           ollama_ok: true,
           models_loaded: [],
@@ -825,7 +825,7 @@ function installWorkspaceFetchMock(overrides?: Record<string, () => Response>) {
           split: "holdout-40",
           k_trials: 3,
           gate_outcome: "AUTO_PASS",
-          active_profile: "workstation-qwen38-q4",
+          active_profile: "compact-qwen-4b-q4",
           paired_tasks: 0,
           baseline_only_pass: 0,
           candidate_only_pass: 0,

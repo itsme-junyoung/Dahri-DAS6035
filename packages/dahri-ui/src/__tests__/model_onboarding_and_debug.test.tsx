@@ -116,7 +116,7 @@ const SAMPLE_DEBUG_ENTRIES: DebugLogEntry[] = [
     level: "INFO",
     subsystem: "inference",
     event: "extract_done",
-    message: "Qwen3.8 extract complete",
+    message: "Qwen3.5 extract complete",
     duration_ms: 1996.0,
     fields: { prefix_cache_hit_pct: 59.75 },
   },

@@ -350,7 +350,7 @@ function normalizeProfiles(raw: unknown): ProfilesListResponse {
     active_profile:
       typeof rec.active_profile === "string"
         ? (rec.active_profile as ModelProfileId)
-        : "workstation-qwen38-q4",
+        : "compact-qwen-4b-q4",
     backend_ready: Boolean(rec.backend_ready),
     active_spec:
       rec.active_spec && typeof rec.active_spec === "object"

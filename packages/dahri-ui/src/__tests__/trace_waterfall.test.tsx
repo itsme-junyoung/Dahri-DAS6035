@@ -11,10 +11,10 @@ import { TraceContextView } from "../views/TraceContextView";
 
 const MOCK_HEALTH: HealthResponse = {
   status: "ok",
-  active_profile: "workstation-qwen38-q4",
+  active_profile: "compact-qwen-4b-q4",
   omlx_ok: true,
   ollama_ok: true,
-  models_loaded: ["Qwen3.8-27B-Uncensored-oQ4e-mtp", "bge-m3"],
+  models_loaded: ["qwen3.5:4b", "bge-m3"],
   ttft_ms: 340,
   mole_version: "1.75.0",
   vector_enabled: true,
@@ -40,7 +40,7 @@ const IDLE_RUN: TraceRunSummary = {
   status: "VERIFIED",
   routing_pattern: "DIRECT_1TURN",
   recovery_stage: "NONE",
-  active_profile: "workstation-qwen38-q4",
+  active_profile: "compact-qwen-4b-q4",
   total_latency_ms: 1000,
   span_count: 3,
   prefix_cache_hit_pct: 91.5,
@@ -70,7 +70,7 @@ const IDLE_DETAIL: TraceRunDetail = {
   trigger_kind: "fsevents",
   subject_label: "DAS6035_lecture_week12.png 외 2건",
   created_at: "2026-12-07T02:15:00Z",
-  active_profile: "workstation-qwen38-q4",
+  active_profile: "compact-qwen-4b-q4",
   ttft_ms: 340,
   spans: [
     {
@@ -110,7 +110,7 @@ const IDLE_DETAIL: TraceRunDetail = {
       prefix_cache_hit_pct: 91.5,
       latency_ms: 650,
       payload_summary: {
-        active_profile: "workstation-qwen38-q4",
+        active_profile: "compact-qwen-4b-q4",
         cached_tokens: 1428,
         ttft_ms: 340,
         plan_id: "P-TR-100",
@@ -206,7 +206,7 @@ const ERROR_RUN: TraceRunSummary = {
   status: "FAILED",
   routing_pattern: "DIRECT_1TURN",
   recovery_stage: "ESCALATE",
-  active_profile: "workstation-qwen38-q4",
+  active_profile: "compact-qwen-4b-q4",
   total_latency_ms: 250,
   span_count: 1,
   prefix_cache_hit_pct: 0,
@@ -220,7 +220,7 @@ const ERROR_DETAIL: TraceRunDetail = {
   trigger_kind: "manual",
   subject_label: "secret_key.pem 차단됨",
   created_at: "2026-12-07T02:25:00Z",
-  active_profile: "workstation-qwen38-q4",
+  active_profile: "compact-qwen-4b-q4",
   ttft_ms: null,
   spans: [
     {

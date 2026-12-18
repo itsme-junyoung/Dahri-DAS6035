@@ -18,10 +18,10 @@ import { StorageAuditView } from "../views/StorageAuditView";
 
 const MOCK_HEALTH: HealthResponse = {
   status: "ok",
-  active_profile: "workstation-qwen38-q4",
+  active_profile: "compact-qwen-4b-q4",
   omlx_ok: true,
   ollama_ok: true,
-  models_loaded: ["Qwen3.8-27B-Uncensored-oQ4e-mtp", "bge-m3"],
+  models_loaded: ["qwen3.5:4b", "bge-m3"],
   ttft_ms: 280,
   mole_version: "1.75.0",
   vector_enabled: true,
@@ -590,7 +590,7 @@ describe("Issue #47 (Wave 2D) — 3-Tier Organization Modes, Stem-Safe Inline Re
         );
       }
       if (url.includes("/api/v1/eval/scorecard")) {
-        return new Response(JSON.stringify({ split: "holdout-40", k_trials: 3, gate_outcome: "NOT_RUN", active_profile: "workstation-qwen38-q4", paired_tasks: 0, baseline_only_pass: 0, candidate_only_pass: 0, reference_version: "v1", candidate_version: "v1", systems: {}, updated_at: "2026-12-08T00:00:00Z" }), { status: 200 });
+        return new Response(JSON.stringify({ split: "holdout-40", k_trials: 3, gate_outcome: "NOT_RUN", active_profile: "compact-qwen-4b-q4", paired_tasks: 0, baseline_only_pass: 0, candidate_only_pass: 0, reference_version: "v1", candidate_version: "v1", systems: {}, updated_at: "2026-12-08T00:00:00Z" }), { status: 200 });
       }
       return new Response(JSON.stringify(BASE_GOVERNANCE), { status: 200 });
     });
@@ -727,7 +727,7 @@ describe("Issue #47 (Wave 2D) — 3-Tier Organization Modes, Stem-Safe Inline Re
             split: "holdout-40",
             k_trials: 3,
             gate_outcome: "NOT_RUN",
-            active_profile: "workstation-qwen38-q4",
+            active_profile: "compact-qwen-4b-q4",
             paired_tasks: 0,
             baseline_only_pass: 0,
             candidate_only_pass: 0,
