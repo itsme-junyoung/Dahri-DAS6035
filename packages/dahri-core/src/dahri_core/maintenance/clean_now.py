@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from dahri_core.errors import PolicyDeniedError, ValidationDahriError
 from dahri_core.maintenance.cache_notes import Exclusion, Notes
 from dahri_core.maintenance.plans import publish_maintenance_ledger_committed
+from dahri_core.maintenance.registry_cache import public_pypi
 from dahri_core.ports.platform import SF_DATALESS
 from dahri_core.steward.agent_paths import overlaps_agent_data
 from dahri_core.storage.exclusions import (
@@ -35,6 +36,7 @@ from dahri_core.storage.exclusions import (
 
 if TYPE_CHECKING:
     from dahri_core.api.app import DahriAppState
+    from dahri_core.maintenance import app_caches
     from dahri_core.schemas import SacredFences
 
 
@@ -211,11 +213,27 @@ def _complete_archive(handle: int, deadline: float) -> bool:
         return total % 512 == 0 and tail == bytes(1024)
 
 
-def _matches(fd: int, file: File, source: Source, deadline: float) -> bool:
+def _matches(fd: int, files: tuple[File, ...], source: Source, deadline: float) -> bool:
+    file = files[0]
     handle = os.open(file.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
     try:
         if os.fstat(handle).st_ino != file.inode:
             return False
+        if source.pip_pair:
+            body = files[1]
+            if file.size > 64 * 1024 or body.size > 4 * 1024**2:
+                return False
+            metadata = os.read(handle, file.size + 1)
+            if len(metadata) != file.size or not metadata.startswith(source.headers):
+                return False
+            data = os.open(body.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+            try:
+                if os.fstat(data).st_ino != body.inode:
+                    return False
+                content = os.read(data, body.size + 1)
+                return len(content) == body.size and public_pypi(file.name, metadata, content)
+            finally:
+                os.close(data)
         if file.name.endswith((".tar.gz", ".crate")):
             try:
                 return _complete_archive(handle, deadline)
@@ -299,7 +317,7 @@ def _scan(state: DahriAppState, notes: Notes) -> tuple[list[Entry], bool]:
                                 ),
                             )
                             continue
-                        if _matches(fd, files[0], source, deadline):
+                        if _matches(fd, files, source, deadline):
                             entries.append(Entry(source.label, source.commands, folder, files))
                         else:
                             notes.add(source.label, "format")
@@ -332,18 +350,26 @@ def _scan(state: DahriAppState, notes: Notes) -> tuple[list[Entry], bool]:
     return entries + downloads, partial or incomplete
 
 
-def preview(state: DahriAppState, *, app: str | None = None) -> CleanNowPreview:
-    from dahri_core.maintenance import app_caches, clang_cache, python_cache
+def _scope_entries(
+    state: DahriAppState, app: str | None, notes: Notes | None
+) -> tuple[list[Entry], list[app_caches.Store], bool]:
+    from dahri_core.maintenance import app_caches
 
-    notes = Notes()
+    entries: list[Entry] = []
+    partial = False
     if app is None:
-        entries, partial = _scan(state, notes)
-        stores, incomplete = app_caches.scan(state, notes)
+        entries, partial = _scan(state, notes or Notes())
     else:
         state.handle_guard.probe(force=True)
-        entries, partial = [], False
-        stores, incomplete = app_caches.scan(state, notes, app=app)
-    partial |= incomplete or notes.partial
+    stores, incomplete = app_caches.scan(state, notes, app=app)
+    return entries, stores, partial or incomplete or bool(notes and notes.partial)
+
+
+def preview(state: DahriAppState, *, app: str | None = None) -> CleanNowPreview:
+    from dahri_core.maintenance import clang_cache, python_cache
+
+    notes = Notes()
+    entries, stores, partial = _scope_entries(state, app, notes)
     categories = {
         "macOS 도움말 색인": "system",
         "Quick Look": "system",
@@ -359,7 +385,9 @@ def preview(state: DahriAppState, *, app: str | None = None) -> CleanNowPreview:
     sizes: Counter[str] = Counter()
     entries.extend(stores)
     for entry in entries:
-        if isinstance(entry, (clang_cache.Context, clang_cache.SwiftReference, python_cache.Bytecode)):
+        if isinstance(
+            entry, (clang_cache.Context, clang_cache.SwiftReference, python_cache.Bytecode)
+        ):
             categories[entry.label] = "compiler"
         counts[entry.label] += len(entry.files)
         sizes[entry.label] += sum(f.size for f in entry.files)
@@ -439,14 +467,7 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
     allowed = set(payload["instant_v1"])
     from dahri_core.maintenance import clang_cache, python_cache
 
-    app = payload.get("app")
-    if app is None:
-        entries, _ = _scan(state, Notes())
-        stores, _ = app_caches.scan(state)
-    else:
-        state.handle_guard.probe(force=True)
-        entries = []
-        stores, _ = app_caches.scan(state, app=app)
+    entries, stores, _ = _scope_entries(state, payload.get("app"), None)
     counts: Counter[str] = Counter()
     sizes: Counter[str] = Counter()
 
@@ -466,7 +487,9 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
             probe = state.handle_guard.probe(force=True)
         if probe.state != "direct" or not probe.complete:
             break
-        if isinstance(entry, (clang_cache.Context, clang_cache.SwiftReference, python_cache.Bytecode)):
+        if isinstance(
+            entry, (clang_cache.Context, clang_cache.SwiftReference, python_cache.Bytecode)
+        ):
             provider = python_cache if isinstance(entry, python_cache.Bytecode) else clang_cache
             removal = provider.remove(state, entry, probe)
             record_deletion(entry.label, removal.count, removal.size)

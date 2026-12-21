@@ -258,9 +258,11 @@ def _candidate(state: DahriAppState) -> Iterator[tuple[int, clean.File, str, str
                 stamp = _bundle(file, archive)
     _verify_signature()
     # Re-probe after the expensive byte comparisons, with our descriptors closed.
+    if stamp != _bundle(file):
+        raise ValueError
     _idle(state)
     with _staged(state) as (fd, current):
-        if staged != current or stamp != _bundle(file):
+        if staged != current:
             raise ValueError
         key = hashlib.sha256(os.fsencode(repr((staged, stamp, digest)))).hexdigest()
         yield fd, file, version, key

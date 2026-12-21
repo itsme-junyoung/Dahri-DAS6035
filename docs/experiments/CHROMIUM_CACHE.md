@@ -4,10 +4,11 @@
 
 ## 형식과 승인 조건
 
-- [Chromium의 파일 구조](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_entry_format.h)와 [버전 상수](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_backend_version.h)에 따라 HTTP 저장소 안에서만 v5 `_0`과 v9 `_s` 쌍을 허용한다. 파일명 해시, 동일한 키와 헤더의 키 해시, 빈 본문 스트림, HTTP 206 메타데이터와 CRC, 키 SHA-256을 확인한다.
+- [Chromium의 파일 구조](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_entry_format.h)와 [버전 상수](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_backend_version.h)에 따라 HTTP 저장소 안에서만 v5 `_0`과 v9 `_s` 쌍을 허용한다. 파일명 해시, 동일한 키와 [PersistentHash](https://github.com/chromium/chromium/blob/main/base/hash/hash.cc) 재계산값, 빈 본문 스트림, HTTP 206 메타데이터와 CRC, 키 SHA-256을 확인한다.
+- [응답 정보 Pickle](https://github.com/chromium/chromium/blob/main/net/http/http_response_info.cc)은 두 앱에서 직접 재현한 HTTP/1.1 v3 구조만 지원한다. 플래그 `0x80040003`과 추가 플래그 `6`, 시각 세 개, 헤더 길이·정렬, 실제 첫 줄의 206 상태, Content-Range와 전체 Content-Length, 주소·포트와 [직접 연결](https://github.com/chromium/chromium/blob/main/net/base/proxy_chain.cc) 필드를 끝까지 확인한다. 인증서나 다른 프록시 필드가 있는 형식, 알 수 없는 플래그, `_s`가 빠진 빈 본문 206 항목은 보존한다.
 - [부분 데이터 읽기와 쓰기](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_synchronous_entry.cc)의 범위 헤더를 따라 끝까지 검사한다. 헤더 뒤의 데이터는 최대 256 KiB씩 읽는다. 저장 순서가 달라도 허용한다. 범위가 겹치거나 전체 크기를 넘거나 CRC를 확인할 수 없으면 해당 저장소 전체를 보존한다. 별도 `_1` 스트림과 결합된 `_s`도 이 시험 범위 밖이다.
 - [GetDiskUsage](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_entry_impl.cc)와 [색인 크기 단위](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_index.cc)를 따른다. 색인의 전체 키 집합과 CRC를 확인한다. 부분 데이터는 연결된 항목의 사용량에 포함해 256 B 단위로 대조한다. 이 값은 사용자에게 보여 주는 실제 파일 크기와 다르다.
-- 저장소별 열거 한도는 175,000개다. 2,048개마다 다음 검사 시간을 배정한다. 처음 열거와 각 묶음은 3초, 전체 검사는 저장소당 25초 이내로 제한한다. 제한을 넘으면 점검 미완료로 남기고 다음 저장소로 진행한다. 미리보기와 실행 직전의 전체 재검증에 같은 기준을 적용한다.
+- 저장소별 첫 검사에서 25,000개나 3초를 넘기면 나머지 앱부터 점검한다. 같은 요청에서 미뤄 둔 저장소의 점유와 잠금을 다시 확인하고 2,048개씩 검사한다. 두 번째 검사는 열거 9초, 묶음당 6초, 저장소 크기에 따라 전체 25~90초와 350,000개로 제한한다. 마지막 한계를 넘으면 해당 저장소는 점검 미완료로 남긴다. 검사 한도 때문에 반복 알림이나 백그라운드 재시도를 하지 않는다. 미리보기와 실행 직전의 전체 재검증에 같은 기준을 적용한다.
 
 ## 격리 시험 순서
 
@@ -31,3 +32,5 @@ DAHRI_TEST_LARGE_CACHE=1 uv run pytest tests/unit/test_app_caches.py
 ```
 
 시험용 프로세스·열린 파일 목록과 임시 홈을 사용한다. 실제 파일 62,645개가 든 합성 Chrome HTTP 저장소와 3개가 든 VS Code 저장소를 함께 만들고 API로 점검·실행한다. 기본 실행은 작은 저장소로 묶음 경계만 확인한다. 추가로 한도 초과, 잠금, 앱 재실행, 파일 교체, 색인·키·범위 손상, 제3의 파일 유입과 중단 내역을 확인한다.
+
+두 파일에 같은 잘못된 해시를 넣은 경우와 Pickle 버전·플래그·추가 플래그·헤더 길이·상태 위치·프록시 길이를 바꾸고 CRC를 다시 계산한 경우, 반대로 `_s`만 빠진 경우를 각각 시험한다. 두 앱에서 재생성된 실제 표본의 키 해시와 색인 청구량 37,120 B도 대조했다.

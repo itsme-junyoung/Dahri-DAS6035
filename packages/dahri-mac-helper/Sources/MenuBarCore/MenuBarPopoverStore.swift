@@ -56,6 +56,7 @@ public final class MenuBarPopoverStore {
         didSet { notifyMascotIfChanged() }
     }
     public private(set) var cacheOwner: CacheOwner?
+    public private(set) var pendingCacheOwner: CacheOwner?
     public private(set) var cacheExclusions: [CacheExclusionDTO] = []
     private var cacheToken: String?
     private var cacheGeneration = 0
@@ -521,8 +522,19 @@ extension MenuBarPopoverStore {
     }
 
     public func focusCache(_ owner: CacheOwner) {
-        guard !cachePhase.running else { return }
+        // A notification must not dismiss an unresolved receipt.
+        switch cachePhase {
+        case .running, .failed(_, true):
+            pendingCacheOwner = owner
+            return
+        case let .done(result) where (result.unrestored_files ?? 0) > 0 ||
+            (result.unrestored_stores ?? 0) > 0 || (result.interrupted_stores ?? 0) > 0:
+            pendingCacheOwner = owner
+            return
+        default: break
+        }
         discardCachePreview()
+        pendingCacheOwner = nil
         cacheOwner = owner
         cachePhase = .idle
     }
@@ -533,6 +545,10 @@ extension MenuBarPopoverStore {
         case .checking, .running: return
         case .idle: break
         default: guard recheck else { return }
+        }
+        if recheck, let owner = pendingCacheOwner {
+            pendingCacheOwner = nil
+            cacheOwner = owner
         }
         cacheGeneration += 1
         let generation = cacheGeneration

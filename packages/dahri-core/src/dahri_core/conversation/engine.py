@@ -32,7 +32,7 @@ from dahri_core.errors import (
     LocalInferenceUnavailableError,
 )
 from dahri_core.index.korean_tokens import normalize_nfc
-from dahri_core.ledger.timeline import query_ledger_timeline
+from dahri_core.ledger.timeline import latest_cache_attempt, query_ledger_timeline
 from dahri_core.models.manager import ModelPullState
 from dahri_core.models.optional_chat import CHAT_MODEL
 from dahri_core.schemas import (
@@ -194,7 +194,7 @@ _RECEIPT_FOLLOWUP_RE = re.compile(
     r"(?:어|어요|나요|니|지|죠|습니까)"
 )
 _RESULT_RE = re.compile(
-    r"(?:아까|방금|조금전)?(?:선택한|고른|승인한|그|이)?"
+    r"(?:아까|방금|조금전|최근(?=캐시)|지난번(?=캐시))?(?:선택한|고른|승인한|그|이)?"
     r"(?:(?:사진|스크린샷|파일|작업|빌드캐시|캐시|임시보관|복원대기함|폴더|제안)들?[은는을를이가]?)?"
     r"(?:다|전부|모두)?(?:잘|제대로|정상적으로)?"
     r"(?:어떻게(?:됐|되었|되|진행됐|진행되었)|옮겼|옮긴거|옮겨졌|비웠|비워졌|되돌렸|"
@@ -895,10 +895,14 @@ class ConversationEngine:
 
     @staticmethod
     def _timeline_item_result(item: LedgerTimelineItem) -> ConversationResponse:
-        """Render one verified cross-ledger timeline entry in natural Korean 해요체."""
+        """Report the recorded outcome, including incomplete attempts."""
         title = item.title_ko
         if item.status in ("ROLLED_BACK", "restored"):
             return _reply(f"가장 최근에 진행한 '{title}' 작업은 원래 위치로 되돌렸어요.")
+        if item.status == "attention" or item.outcome == "attention":
+            return _reply(f"{title}\n정리 내역을 확인해 주세요.")
+        if item.status == "skipped" or item.outcome == "skipped":
+            return _reply(f"{title}\n다시 점검해 주세요.")
         if item.status in ("FAILED", "failed"):
             return _reply(
                 f"가장 최근에 시도한 '{title}' 작업을 마치지 못했어요. 정리 내역에서 상태를 확인해 주세요."
@@ -969,6 +973,9 @@ class ConversationEngine:
                 and body.care_item_id is None
                 and hasattr(self.state, "db")
             ):
+                if "캐시" in command and "빌드캐시" not in command:
+                    attempt = latest_cache_attempt(self.state.db)
+                    return self._timeline_item_result(attempt) if attempt else _reply(_NO_RECEIPT)
                 timeline = query_ledger_timeline(
                     self.state.db, limit=10, include_sandbox=False, completed_only=True,
                     ledger=getattr(self.state, "ledger", None),
@@ -977,8 +984,7 @@ class ConversationEngine:
                     (
                         it
                         for it in timeline.items
-                        if it.category in ("cache_build", "dev_tools")
-                        or it.source != "action_batches"
+                        if it.category == "cache_build" and it.domain != "clean"
                     ),
                     None,
                 )

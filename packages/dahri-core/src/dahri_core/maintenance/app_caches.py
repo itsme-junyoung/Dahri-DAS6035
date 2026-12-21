@@ -49,7 +49,8 @@ HTTP = "Cache/Cache_Data"
 LOCKS = ("SingletonLock", "SingletonSocket", "SingletonCookie", ".lock")
 MAX_MEMBERS = 25000
 # Bound memory per snapshot, without charging this store to the next profile.
-STORE_MAX_MEMBERS = 175_000
+FIRST_PASS_MEMBERS = 25_000
+STORE_MAX_MEMBERS = 350_000
 BATCH_SIZE = 2048
 
 
@@ -235,11 +236,22 @@ def _entry_key(fd: int, file: clean.File, http: bool, digest: str) -> bytes:
     return key
 
 
-def _entry(fd: int, file: clean.File, http: bool) -> None:
+def _entry(fd: int, file: clean.File, http: bool, *, paired: bool = False) -> None:
     key = _entry_key(fd, file, http, file.name[:16])
     if file.size < 48 + len(key):
         raise ValueError
-    if _read(fd, file, 8, file.size - 24) != struct.pack("<Q", 0xF4FA6F45970D41D8):
+    eof = struct.pack("<Q", 0xF4FA6F45970D41D8)
+    if _read(fd, file, 8, file.size - 24) != eof:
+        raise ValueError
+    # A missing sparse file must not turn an empty-body 206 into an ordinary hit.
+    if (
+        http
+        and file.name.endswith("_0")
+        and not paired
+        and file.size > 72 + len(key)
+        and _read(fd, file, 8, 24 + len(key)) == eof
+        and (file.size > 1024**2 or chromium_sparse.requires_sparse(_read(fd, file, file.size)))
+    ):
         raise ValueError
 
 
@@ -334,11 +346,13 @@ def _snapshot(
     commands: tuple[str, ...],
     *,
     claimed: Path | None = None,
+    extended: bool = True,
 ) -> Store:
     fences = _scope(state)
     markers = fences.workspace_marker_files + LOCKS
     started = time.monotonic()
-    budget = Budget(started + 3, remaining=STORE_MAX_MEMBERS)
+    members = STORE_MAX_MEMBERS if extended else min(FIRST_PASS_MEMBERS, STORE_MAX_MEMBERS)
+    budget = Budget(started + (9 if extended else 3), remaining=members)
     _validate_path(state, fences, path)
     root = claimed or path
     files: list[clean.File] = []
@@ -357,6 +371,7 @@ def _snapshot(
         hashes = {n[:16] for n in names if re.fullmatch(r"[a-f0-9]{16}_0", n)}
         child_fences = _member_fences(fences, path, names)
         sparse: dict[str, int] = {}
+        deadline = started + (min(90, 25 + len(names) / 4500) if extended else 3)
         for i, name in enumerate(names):
             # Renew a short slice only after a complete batch. Cap the total as
             # well, so a slow store cannot stall all other apps indefinitely.
@@ -364,7 +379,7 @@ def _snapshot(
             if now >= budget.deadline:
                 raise TimeoutError
             if i % BATCH_SIZE == 0:
-                budget.deadline = min(started + 25, now + 3)
+                budget.deadline = min(deadline, now + (6 if extended else 3))
             if clean._protected(state, path / name, fences=child_fences):
                 raise Protected
             file = clean.File.read(fd, name, recent=True)
@@ -376,7 +391,8 @@ def _snapshot(
                 if file.size != 24 or _read(fd, file, 12) != struct.pack("<QI", SIMPLE_MAGIC, 9):
                     raise ValueError
             elif re.fullmatch(r"[a-f0-9]{16}_[01]", name) and name[:16] in hashes:
-                _entry(fd, file, path.name == "Cache_Data")
+                paired = i + 1 < len(names) and names[i + 1] == name[:16] + "_s"
+                _entry(fd, file, path.name == "Cache_Data", paired=paired)
             elif path.name == "Cache_Data" and re.fullmatch(r"[a-f0-9]{16}_s", name):
                 # In sorted order _0 must immediately precede _s. An extra
                 # _1 means an unsupported third stream for this response.
@@ -433,6 +449,15 @@ def _profile_status(profile: Path, workspace: tuple[str, ...]) -> Reason | None:
     return None
 
 
+@dataclass(frozen=True)
+class _Candidate:
+    owner: str
+    path: Path
+    label: str
+    category: str
+    commands: tuple[str, ...]
+
+
 def scan(
     state: DahriAppState, notes: Notes | None = None, *, app: str | None = None
 ) -> tuple[list[Store], bool]:
@@ -442,6 +467,46 @@ def scan(
     probe = None
     fences = _scope(state)
     workspace = fences.workspace_marker_files
+    deferred: list[_Candidate] = []
+
+    def inspect(item: _Candidate, reason: Reason | None, *, extended: bool = False) -> None:
+        nonlocal partial
+        try:
+            if extended:
+                fresh = state.handle_guard.probe(force=True)
+                if not fresh.complete or fresh.state != "direct":
+                    raise TimeoutError
+                if _owner_busy(fresh, item.commands, item.path, workspace):
+                    reason = "busy"
+                else:
+                    reason = _profile_status(item.path, workspace)
+            if reason:
+                _validate_path(state, fences, item.path)
+                excluded.setdefault((item.owner, reason), []).append(item.path)
+                return
+            stores.append(
+                _snapshot(
+                    state, item.path, item.label, item.category, item.commands, extended=extended
+                )
+            )
+        except FileNotFoundError:
+            if os.path.lexists(item.path) or extended:
+                partial = True
+                if notes is not None:
+                    notes.add(item.owner, "incomplete")
+        except Protected:
+            excluded.setdefault((item.owner, "protected"), []).append(item.path)
+        except ValueError:
+            excluded.setdefault((item.owner, "format"), []).append(item.path)
+        except OSError as exc:
+            # Yield to all remaining profiles before using the bounded second pass.
+            if isinstance(exc, TimeoutError) and not extended:
+                deferred.append(item)
+                return
+            partial = True
+            if notes is not None:
+                notes.add(item.owner, "incomplete")
+
     for owner_name, commands, root, category, paths in _roots(Path.home() / "Library"):
         if app is not None and owner_name != app:
             continue
@@ -470,33 +535,14 @@ def scan(
                 for relative in candidates:
                     path = profile / relative
                     kind = "코드" if relative in CODE else "HTTP" if relative == HTTP else "그래픽"
-                    try:
-                        if reason:
-                            _validate_path(state, fences, path)
-                            excluded.setdefault((owner_name, reason), []).append(path)
-                            continue
-                        stores.append(
-                            _snapshot(
-                                state,
-                                path,
-                                f"{owner_name} · {kind}",
-                                category if relative == HTTP else "graphics",
-                                commands,
-                            )
-                        )
-                    except FileNotFoundError:
-                        if os.path.lexists(path):
-                            partial = True
-                            if notes is not None:
-                                notes.add(owner_name, "incomplete")
-                    except Protected:
-                        excluded.setdefault((owner_name, "protected"), []).append(path)
-                    except ValueError:
-                        excluded.setdefault((owner_name, "format"), []).append(path)
-                    except OSError:
-                        partial = True
-                        if notes is not None:
-                            notes.add(owner_name, "incomplete")
+                    item = _Candidate(
+                        owner_name,
+                        path,
+                        f"{owner_name} · {kind}",
+                        category if relative == HTTP else "graphics",
+                        commands,
+                    )
+                    inspect(item, reason)
         except FileNotFoundError:
             continue
         except ValueError:
@@ -506,6 +552,8 @@ def scan(
             partial = True
             if notes is not None:
                 notes.add(owner_name, "incomplete")
+    for item in deferred:
+        inspect(item, None, extended=True)
     if notes is not None:
         # Keep each optional measurement independent of other apps.
         for (owner_name, reason), roots in sorted(excluded.items(), key=lambda pair: len(pair[1])):

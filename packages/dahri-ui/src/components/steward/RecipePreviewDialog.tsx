@@ -139,6 +139,7 @@ export function RecipePreviewDialog({ target, onClose, onNotify, onOpenLedger, o
           {preview.available
             ? <p className="tnum">{preview.preview_summary_ko}</p>
             : <p role="status">{preview.unavailable_reason_ko || "지금은 정리할 수 없습니다."}</p>}
+          {preview.available && preview.reversible && <p className="text-xs steward-secondary">{preview.reversibility_note_ko}</p>}
           {preview.available && !preview.reversible && (
             <div
               role="note"
@@ -167,7 +168,6 @@ export function RecipePreviewDialog({ target, onClose, onNotify, onOpenLedger, o
             <span className="min-w-0 break-all">{item.label}</span>
             {item.bytes != null && <span className="tnum whitespace-nowrap steward-secondary">{formatBytesSummaryKo(item.bytes, "iec")}</span>}
           </li>)}</ul>
-          {preview?.reversible && <p className="mt-2 text-xs steward-secondary">{preview.reversibility_note_ko}</p>}
         </section>}
         {!personalItems && (quarantine || isSimctlRuntime) && candidates.length > 0 && (
           <fieldset

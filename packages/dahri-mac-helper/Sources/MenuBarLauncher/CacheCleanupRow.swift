@@ -88,7 +88,7 @@ struct CacheCleanupRow: View {
     }
 
     private var recheck: some View {
-        Button("다시 점검") {
+        Button(store.pendingCacheOwner.map { $0.rawValue + " 점검" } ?? "다시 점검") {
             expanded = false
             Task { await store.previewCache(recheck: true) }
         }.disabled(blocked)

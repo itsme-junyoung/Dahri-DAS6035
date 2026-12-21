@@ -215,3 +215,18 @@ def test_restoration_failure_never_reports_success(client, staged, monkeypatch):
     assert result["unrestored_files"] == 1 and result["free_delta_bytes"] is None
     entry = client.get("/api/v1/ledger/timeline?limit=1").json()["items"][0]
     assert entry["outcome"] == "attention" and "복구 실패" in entry["title_ko"]
+
+
+def test_backup_during_final_bundle_walk_blocks_deletion(client, staged, monkeypatch):
+    request = {"token": client.get(URL).json()["token"]}
+    bundle = update._bundle
+
+    def race(file, archive=None):
+        stamp = bundle(file, archive)
+        if archive is None:
+            (staged.parents[2] / "backup").mkdir()
+        return stamp
+
+    monkeypatch.setattr(update, "_bundle", race)
+    result = client.post(URL + "/run", json=request).json()
+    assert result["skipped_count"] == 1 and staged.exists()

@@ -34,6 +34,8 @@ from dahri_core.maintenance.protection import (
     is_protected_cache_name,
 )
 from dahri_core.maintenance.schemas import (
+    REGRET_TIER_LABEL_KO,
+    REGRET_TIER_RECOVERABILITY_KO,
     CleanPlanRequest,
     CleanPlanResponse,
     ExplanationTuple,
@@ -54,20 +56,6 @@ from dahri_core.storage.quarantine_plan import build_quarantine_plan
 
 if TYPE_CHECKING:
     from dahri_core.api.app import DahriAppState
-
-_REGRET_TIER_RECOVERABILITY_KO: dict[RegretTier, str] = {
-    0: "대기함을 비우기 전까지 정리 내역에서 복원할 수 있습니다.",
-    1: "다음 실행이 잠시 느려질 수 있습니다.",
-    2: "다음 설치나 빌드에 시간이 걸릴 수 있습니다.",
-    3: "필요한 항목인지 먼저 확인하세요.",
-}
-
-_REGRET_TIER_LABEL_KO: dict[RegretTier, str] = {
-    0: "영향 적음",
-    1: "짧은 지연",
-    2: "시간 소요",
-    3: "주의 필요",
-}
 
 _DEFAULT_WALK_TIMEOUT_S = 2.0
 _DEFAULT_WALK_MAX_ENTRIES = 50_000
@@ -604,14 +592,14 @@ def _make_protected_item(
             source_rule=spec.spec_id,
             size_bytes=size_bytes,
             regret_tier=spec.regret_tier,
-            recoverability=_REGRET_TIER_RECOVERABILITY_KO[spec.regret_tier],
+            recoverability=REGRET_TIER_RECOVERABILITY_KO[spec.regret_tier],
             why_safe=spec.why_safe_ko,
             why_kept_if_filtered=reason_ko,
         ),
         expected_stat=expected_stat,
         protected_reason=reason_ko,
         metadata={
-            "regret_label_ko": _REGRET_TIER_LABEL_KO[spec.regret_tier],
+            "regret_label_ko": REGRET_TIER_LABEL_KO[spec.regret_tier],
             **(metadata or {}),
         },
     )
@@ -848,7 +836,7 @@ def plan_clean_caches(
                 item_churn_score = churn_scores.get(norm_key, 0.0)
                 is_churn_demoted = norm_key in regen_paths or item_churn_score > 0.0
                 cand_metadata: dict[str, Any] = {
-                    "regret_label_ko": _REGRET_TIER_LABEL_KO[spec.regret_tier],
+                    "regret_label_ko": REGRET_TIER_LABEL_KO[spec.regret_tier],
                     "app_tokens": list(spec.app_tokens),
                 }
                 if is_churn_demoted:
@@ -874,7 +862,7 @@ def plan_clean_caches(
                             source_rule=spec.spec_id,
                             size_bytes=size_bytes,
                             regret_tier=spec.regret_tier,
-                            recoverability=_REGRET_TIER_RECOVERABILITY_KO[spec.regret_tier],
+                            recoverability=REGRET_TIER_RECOVERABILITY_KO[spec.regret_tier],
                             why_safe=spec.why_safe_ko,
                         ),
                         expected_stat=stat_id,

@@ -389,16 +389,35 @@ def test_unverified_retired_entries_hold_the_whole_claude_store(client: TestClie
     assert (target / "index").exists() and (other / "index").exists()
 
 
-def sparse_http(relative: str = PROFILE + "/Cache/Cache_Data") -> Path:
+def test_sparse_key_hash_matches_chromium_reference_for_each_tail_length() -> None:
+    from dahri_core.maintenance import chromium_sparse
+
+    key = b"1/0/https://example.test/media"
+    # Reference output from Chromium's C SuperFastHash, independently of the validator.
+    for size, expected in enumerate((0x349B4A84, 0xEC1ED457, 0xFB9D9768, 0xF74C8EE2), start=27):
+        assert chromium_sparse._persistent_hash(key[:size]) == expected
+
+
+def sparse_http(relative: str = PROFILE + "/Cache/Cache_Data", *, bad_field: str = "") -> Path:
     """Model Chrome's disjoint, out-of-order Range requests in a synthetic profile."""
     key = b"1/0/https://example.test/media"
     root = simple(relative, key)
     dense = next(root.glob("*_0"))
     eof = 0xF4FA6F45970D41D8
-    meta = b"HTTP/1.1 206 Partial Content\0content-range: bytes 16-19/64\0\0"
+    # Independently calculated with Chromium's base::PersistentHash implementation.
+    fingerprint = 12345 if bad_field == "hash" else 0xF74C8EE2
+    headers = b"HTTP/1.1 206 Partial Content\0content-range: bytes 16-19/64\0Content-Length: 64\0\0"
+    if bad_field == "status":
+        headers = b"other data " + headers
+    meta = bytearray(struct.pack("<IIqqqI", 0x80040003, 6, 10, 20, 20, len(headers)))
+    meta.extend(headers + bytes(-len(headers) % 4))
+    meta.extend(struct.pack("<I9s3xHHiii", 9, b"127.0.0.1", 8080, 0, 1, -1, 0))
+    offsets = {"version": 0, "flags": 2, "extra": 4, "length": 32, "proxy": -4}
+    if bad_field in offsets:
+        meta[offsets[bad_field]] ^= 1
     meta = struct.pack("<I", len(meta)) + meta
     dense.write_bytes(
-        struct.pack("<QIIII", MAGIC, 5, len(key), 12345, 0)
+        struct.pack("<QIIII", MAGIC, 5, len(key), fingerprint, 0)
         + key
         + struct.pack("<QIIII", eof, 1, 0, 0, 0)
         + meta
@@ -406,7 +425,7 @@ def sparse_http(relative: str = PROFILE + "/Cache/Cache_Data") -> Path:
         + struct.pack("<QIIII", eof, 3, zlib.crc32(meta), len(meta), 0)
     )
     sparse = dense.with_name(dense.name[:-1] + "s")
-    data = struct.pack("<QIIII", MAGIC, 9, len(key), 12345, 0) + key
+    data = struct.pack("<QIIII", MAGIC, 9, len(key), fingerprint, 0) + key
     for start, body in ((16, b"ABCD"), (0, b"EFGH")):
         data += struct.pack("<QQQII", 0xEB97BF016553676B, start, len(body), zlib.crc32(body), 0)
         data += body
@@ -417,6 +436,27 @@ def sparse_http(relative: str = PROFILE + "/Cache/Cache_Data") -> Path:
     struct.pack_into("<Q", payload, 48, 512)
     index.write_bytes(struct.pack("<II", len(payload), zlib.crc32(payload)) + payload)
     return sparse
+
+
+@pytest.mark.parametrize(
+    "field", ["hash", "version", "flags", "extra", "length", "status", "proxy"]
+)
+def test_sparse_rejects_invalid_headers_even_with_matching_crcs(
+    client: TestClient, field: str
+) -> None:
+    sparse = sparse_http(bad_field=field)
+    preview = client.get(API + "/preview").json()
+    assert not preview["token"] and sparse.exists()
+
+
+def test_sparse_body_missing_rejects_its_206_companion(client: TestClient) -> None:
+    sparse = sparse_http()
+    token = client.get(API + "/preview").json()["token"]
+    assert token
+    sparse.unlink()
+    assert client.get(API + "/preview").json()["token"] is None
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert not result["deleted_count"] and next(sparse.parent.glob("*_0")).exists()
 
 
 def test_sparse_requires_http_and_applies_only_to_the_requested_app(client: TestClient) -> None:
@@ -592,3 +632,17 @@ def test_locked_app_without_a_measured_store_still_waits_for_unlock(client: Test
     preview = client.get(API + "/preview", params={"app": "Chrome"}).json()
     assert not preview["token"]
     assert [(r["reason"], r["occupied_bytes"]) for r in preview["exclusions"]] == [("locked", 0)]
+
+
+def test_large_store_yields_to_small_store_and_finishes_same_request(client, monkeypatch):
+    from dahri_core.maintenance import app_caches
+
+    big = sparse_http()
+    small = simple("Application Support/Code/Code Cache/js")
+    monkeypatch.setattr(app_caches, "FIRST_PASS_MEMBERS", 4, raising=False)
+    preview = client.get(API + "/preview").json()
+    assert [g["label"] for g in preview["groups"]] == ["VS Code · 코드", "Chrome · HTTP"]
+    assert not preview["partial"]
+    result = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert result["deleted_count"] == 7
+    assert not small.exists() and not big.exists()

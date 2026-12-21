@@ -744,9 +744,9 @@ export function StorageCleanupPanel({
         <div className="dahri-cleanup-item-list">
           {loadingPlan && !plan ? (
             <div className="p-5 text-[13px]" style={{ color: "var(--ink-muted)" }}>
-              정리할 수 있는 항목을 살펴보고 있어요…
+              정리 항목 점검 중
             </div>
-          ) : items.length === 0 ? (
+          ) : items.length === 0 && !errorInfo && plan?.data.scan_status === "complete" ? (
             <div className="p-5 text-[13px]" style={{ color: "var(--ink-muted)" }}>
               정리할 항목이 없습니다.
             </div>

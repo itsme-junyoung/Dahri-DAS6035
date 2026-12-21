@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel
 
-from dahri_core.maintenance import app_caches
+from dahri_core.maintenance import app_caches, clean_now
 from dahri_core.maintenance.cache_notes import Notes
 from dahri_core.steward.budget import in_quiet_hours, local_midnight_utc
 from dahri_core.steward.contracts import to_utc_iso
@@ -53,6 +53,14 @@ def _reserve(state: DahriAppState, app: CacheApp, fingerprint: str) -> str | Non
                WHERE id GLOB 'cache-*' AND delivered_at IS NULL AND created_at < ?""",
             (to_utc_iso(now - timedelta(minutes=5)),),
         )
+        # A cancelled request may have reserved the banner without displaying it.
+        # Reuse the same notification identifier, subject to current settings.
+        if conn.execute(
+            """SELECT 1 FROM steward_notification_deliveries
+               WHERE id=? AND delivered_at IS NULL""",
+            (delivery,),
+        ).fetchone():
+            return delivery
         if conn.execute(
             """SELECT 1 FROM steward_notification_deliveries
                WHERE id=? OR (id GLOB ? AND coalesce(delivered_at, created_at) >= ?)""",
@@ -88,17 +96,29 @@ def after_exit(state: DahriAppState, app: CacheApp, notify: bool) -> Recheck:
     if busy():
         return Recheck(retry=True)
     notes = Notes()
-    stores, incomplete = app_caches.scan(state, notes, app=app)
+    stores, _ = app_caches.scan(state, notes, app=app)
     if any(row.reason in ("busy", "locked") for row in notes.rows):
         return Recheck(retry=True)
     amount = sum(file.size for store in stores for file in store.files)
     if not amount or not notify:
-        return Recheck(retry=incomplete or notes.partial)
+        return Recheck()
     # Group counts and sizes describe the result the user sees. A rewritten index
     # with identical totals should not trigger a second banner.
-    summary = sorted((s.label, len(s.files), sum(f.size for f in s.files)) for s in stores)
+    summary = (sum(len(store.files) for store in stores), amount)
     fingerprint = hashlib.sha256(repr(summary).encode()).hexdigest()[:24]
     markers = state.config.sacred_fences.workspace_marker_files
-    if busy() or any(app_caches._profile_status(root, markers) for _, root in roots):
+    if busy():
         return Recheck(retry=True)
+    # Check every ancestor of the actual store, including Default/Profile N and
+    # its corresponding Application Support profile, after the slow scan.
+    try:
+        for store in stores:
+            reason = app_caches._profile_status(store.directory, markers)
+            if reason:
+                return Recheck(retry=reason == "locked")
+            with clean_now._folder(store.directory, markers + app_caches.LOCKS) as fd:
+                if app_caches._identity(fd) != store.identity:
+                    return Recheck(retry=True)
+    except (OSError, ValueError):
+        return Recheck()
     return Recheck(delivery_id=_reserve(state, app, fingerprint), bytes=amount)

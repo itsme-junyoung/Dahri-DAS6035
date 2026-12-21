@@ -95,3 +95,44 @@ def test_daily_cap_and_disabled_notifications(client: TestClient) -> None:
     )
     assert reserve("Chrome")
     assert not reserve("VS Code")
+
+
+def test_late_profile_lock_and_unconfirmed_notification(client, monkeypatch):
+    from dahri_core.maintenance import app_caches
+    from dahri_core.steward.contracts import FakeClock
+
+    state = client.app.state.dahri
+    state.steward_service.clock = FakeClock(datetime(2026, 12, 21, 12, tzinfo=UTC))
+    store = simple(CODE)
+    lock = store.parents[1] / "SingletonLock"
+    scan = app_caches.scan
+
+    def lock_after_scan(*args, **kwargs):
+        result = scan(*args, **kwargs)
+        lock.touch()
+        return result
+
+    def recheck():
+        return client.post(API + "/recheck?app=Chrome&notify=true").json()
+
+    monkeypatch.setattr(app_caches, "scan", lock_after_scan)
+    assert recheck()["retry"]
+    monkeypatch.setattr(app_caches, "scan", scan)
+    lock.unlink()
+    first = recheck()
+    assert first["delivery_id"]
+    # A cancelled request didn't acknowledge the delivery. Reuse its id on retry.
+    assert recheck()["delivery_id"] == first["delivery_id"]
+    assert client.post(
+        "/api/v1/steward/notifications/" + first["delivery_id"] + "/delivered"
+    ).is_success
+    assert recheck()["delivery_id"] is None
+    assert store.exists()
+
+
+def test_partial_scan_is_not_an_unbounded_retry(client, monkeypatch):
+    from dahri_core.maintenance import app_caches
+
+    simple(CODE)
+    monkeypatch.setattr(app_caches, "STORE_MAX_MEMBERS", 1)
+    assert not client.post(API + "/recheck?app=Chrome&notify=true").json()["retry"]

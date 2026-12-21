@@ -34,6 +34,8 @@ from dahri_core.maintenance.path_validator import (
 from dahri_core.maintenance.plans import publish_maintenance_ledger_committed
 from dahri_core.maintenance.protection import is_protected_cache_name
 from dahri_core.maintenance.schemas import (
+    REGRET_TIER_LABEL_KO,
+    REGRET_TIER_RECOVERABILITY_KO,
     ExplanationTuple,
     MaintenanceCandidateItem,
     MaintenanceExecuteRequest,
@@ -195,20 +197,6 @@ _DOTNET_SUFFIXES: tuple[str, ...] = (".csproj", ".fsproj", ".vbproj")
 _SKIP_WALK_DIRS: frozenset[str] = frozenset(
     {".git", ".Trash", "Library", "Applications", "Movies", "Music", "Pictures"}
 )
-
-_REGRET_TIER_RECOVERABILITY_KO: dict[RegretTier, str] = {
-    0: "대기함을 비우기 전까지 정리 내역에서 복원할 수 있습니다.",
-    1: "다음 실행이 잠시 느려질 수 있습니다.",
-    2: "다음 설치나 빌드에 시간이 걸릴 수 있습니다.",
-    3: "필요한 항목인지 먼저 확인하세요.",
-}
-
-_REGRET_TIER_LABEL_KO: dict[RegretTier, str] = {
-    0: "영향 적음",
-    1: "짧은 지연",
-    2: "시간 소요",
-    3: "주의 필요",
-}
 
 
 @dataclass(frozen=True)
@@ -1046,13 +1034,13 @@ def plan_purge_artifacts(
                     source_rule=cand.source_rule,
                     size_bytes=size_bytes,
                     regret_tier=2,
-                    recoverability=_REGRET_TIER_RECOVERABILITY_KO[2],
+                    recoverability=REGRET_TIER_RECOVERABILITY_KO[2],
                     why_safe=cand.why_safe_ko,
                     why_kept_if_filtered=reason_ko,
                 ),
                 expected_stat=stat_id,
                 protected_reason=reason_ko,
-                metadata={"regret_label_ko": _REGRET_TIER_LABEL_KO[2]},
+                metadata={"regret_label_ko": REGRET_TIER_LABEL_KO[2]},
             )
         )
 
@@ -1109,7 +1097,7 @@ def plan_purge_artifacts(
         is_paused = target in paused
         is_churn_demoted = is_paused or repeats > 0 or item_churn_score > 0.0
         cand_metadata: dict[str, Any] = {
-            "regret_label_ko": _REGRET_TIER_LABEL_KO[regret_tier],
+            "regret_label_ko": REGRET_TIER_LABEL_KO[regret_tier],
             "app_tokens": list(cand.app_tokens),
             "recent_within_7d": False,
             "project_proof": decision.proof,
@@ -1138,7 +1126,7 @@ def plan_purge_artifacts(
                     source_rule=cand.source_rule,
                     size_bytes=size_bytes,
                     regret_tier=regret_tier,
-                    recoverability=_REGRET_TIER_RECOVERABILITY_KO[regret_tier],
+                    recoverability=REGRET_TIER_RECOVERABILITY_KO[regret_tier],
                     why_safe=cand.why_safe_ko,
                 ),
                 expected_stat=stat_id,

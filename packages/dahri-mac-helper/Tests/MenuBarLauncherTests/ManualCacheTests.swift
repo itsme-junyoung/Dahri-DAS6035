@@ -94,6 +94,13 @@ struct ManualCacheTests {
         guard case .failed(_, true) = store.cachePhase else {
             Issue.record("Unconfirmed deletion must not be a success"); return
         }
+        store.focusCache(.code)
+        await store.previewCache()
+        guard case .failed(_, true) = store.cachePhase else {
+            Issue.record("A notification hid the unconfirmed result"); return
+        }
+        await store.previewCache(recheck: true)
+        #expect(store.cacheOwner == .code)
         #expect(client.snapshot().cacheTokens.count == 1)
     }
 }

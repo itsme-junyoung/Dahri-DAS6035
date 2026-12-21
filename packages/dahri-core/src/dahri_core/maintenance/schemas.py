@@ -22,6 +22,21 @@ MaintenanceScope = Literal[
     "ai_weight",
 ]
 RegretTier = Literal[0, 1, 2, 3]
+
+REGRET_TIER_RECOVERABILITY_KO: dict[RegretTier, str] = {
+    0: "대기함을 비우기 전까지 정리 내역에서 복원할 수 있습니다.",
+    1: "다음 실행이 잠시 느려질 수 있습니다.",
+    2: "다음 설치나 빌드에 시간이 걸릴 수 있습니다.",
+    3: "필요한 항목인지 먼저 확인하세요.",
+}
+
+REGRET_TIER_LABEL_KO: dict[RegretTier, str] = {
+    0: "영향 적음",
+    1: "짧은 지연",
+    2: "시간 소요",
+    3: "주의 필요",
+}
+
 ScanStatus = Literal["complete", "partial", "unavailable"]
 OptimizeOutcome = Literal[
     "applied", "unchanged", "skipped", "unavailable", "attention", "failed"

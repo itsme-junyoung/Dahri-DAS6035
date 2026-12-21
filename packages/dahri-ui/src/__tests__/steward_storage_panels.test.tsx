@@ -57,6 +57,7 @@ describe("정리 미리보기", () => {
     await user.click(opener);
     const dialog = await screen.findByRole("dialog");
     const cancel = within(dialog).getByRole("button", { name: "취소" });
+    expect(within(dialog).getByText("되돌릴 수 있어요.")).toBeInTheDocument();
     const submit = within(dialog).getByRole("button", { name: "복원 대기함으로 옮기기" });
     expect(cancel).toHaveFocus();
     expect(submit).toBeEnabled();

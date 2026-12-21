@@ -20,6 +20,7 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
     private var askedForPermission = false
     private var mayAskForPermission = false
     private var submitted = Set<String>()
+    private var pendingCacheAcks = Set<String>()
     private(set) var handledLaunchAction = false
 
     init?(
@@ -136,20 +137,41 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
             if check.retry { return false }
             guard allowed, let id = check.delivery_id, check.bytes > 0,
                   !Task.isCancelled, isClosed(owner) else { return true }
+            // A delivery may have reached Notification Center before the daemon
+            // recorded it. Recover the same ID without presenting a second banner.
+            let delivered = await center.deliveredNotifications()
+            let pending = await center.pendingNotificationRequests()
+            guard !Task.isCancelled, isClosed(owner) else { return true }
+            if pendingCacheAcks.contains(id) || delivered.contains(where: { $0.request.identifier == id })
+                || pending.contains(where: { $0.identifier == id }) {
+                await acknowledgeCache(id)
+                return true
+            }
             let content = UNMutableNotificationContent()
             content.title = owner.rawValue
             content.body = "캐시 \(cacheSize(check.bytes))가 확인됐습니다."
             content.categoryIdentifier = "CACHE"
             content.userInfo = ["cacheOwner": owner.rawValue]
             try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
-            try await client.markNotificationDelivered(id)
+            await acknowledgeCache(id)
         } catch LoopbackError.httpStatus(409), LoopbackError.api(409, _), LoopbackError.unreachable(_) {
             return false
         } catch { return true }
         return true
     }
 
+    private func acknowledgeCache(_ id: String) async {
+        pendingCacheAcks.insert(id)
+        do {
+            try await client.markNotificationDelivered(id)
+        } catch LoopbackError.api(statusCode: 404, _), LoopbackError.httpStatus(404) {
+            // The reservation expired. A later scan may issue a new one.
+        } catch { return }
+        pendingCacheAcks.remove(id)
+    }
+
     private func poll() async {
+        for id in pendingCacheAcks { await acknowledgeCache(id) }
         guard let status = await refreshStatus(), status.enabled else { return }
         let permission = await authorization(allowPrompt: mayAskForPermission)
         guard permission == .authorized || permission == .provisional, !Task.isCancelled,
