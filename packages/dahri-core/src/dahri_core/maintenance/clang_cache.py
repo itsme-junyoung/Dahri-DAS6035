@@ -416,7 +416,7 @@ def _references(
         if not name.endswith(".swiftmodule"):
             continue
         if name.startswith("PackageDescription-"):
-            notes.add("Swift", "unsupported")
+            notes.add("Swift PackageDescription", "protected")
             continue
         candidates.append(name)
     if not candidates:

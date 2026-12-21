@@ -31,7 +31,7 @@ def test_pending_update_distinguished_from_settings_and_generated_data(client):
     assert not data["token"] and not data["groups"]
     reasons = {r["label"]: r["reason"] for r in data["exclusions"]}
     assert reasons["Ollama"] == "update"
-    assert reasons["macOS 도움말 설정"] == "settings"
+    assert reasons["macOS 도움말"] == "settings"
     assert reasons["macOS 도움말 색인"] == "unverified"
     assert all(p.exists() for p in (archive, settings, index))
 
