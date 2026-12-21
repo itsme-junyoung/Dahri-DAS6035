@@ -136,3 +136,40 @@ def test_partial_scan_is_not_an_unbounded_retry(client, monkeypatch):
     simple(CODE)
     monkeypatch.setattr(app_caches, "STORE_MAX_MEMBERS", 1)
     assert not client.post(API + "/recheck?app=Chrome&notify=true").json()["retry"]
+
+
+def test_pending_banner_respects_reduced_budget(client: TestClient) -> None:
+    from dahri_core.steward.contracts import FakeClock
+
+    state = client.app.state.dahri
+    service = state.steward_service
+    service.clock = FakeClock(datetime(2026, 12, 21, 12, tzinfo=UTC))
+    simple(CODE)
+    simple("Application Support/Code/Code Cache/js")
+
+    def limit(n: int) -> None:
+        updated = state.config.steward.model_copy(update={"daily_notification_cap": n})
+        service.apply_config(state.config.model_copy(update={"steward": updated}))
+
+    def reserve(app: str) -> str | None:
+        params = {"app": app, "notify": True}
+        return client.post(API + "/recheck", params=params).json()["delivery_id"]
+
+    limit(3)
+    delivered = reserve("VS Code")
+    assert delivered
+    assert client.post("/api/v1/steward/notifications/" + delivered + "/delivered").is_success
+    assert reserve("Chrome")
+    limit(1)
+    assert reserve("Chrome") is None
+
+
+def test_incomplete_probe_never_schedules_endless_lock_checks(client, monkeypatch):
+    guard = client.app.state.dahri.handle_guard
+    monkeypatch.setattr(
+        guard,
+        "probe",
+        lambda **_: HandleProbeResult("unknown", frozenset(), frozenset(), time.monotonic(), False),
+    )
+    data = client.post(API + "/recheck?app=Chrome&notify=true").json()
+    assert not data["retry"] and not data["delivery_id"]

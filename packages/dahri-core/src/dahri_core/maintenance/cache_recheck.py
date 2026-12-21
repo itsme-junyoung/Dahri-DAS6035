@@ -53,6 +53,13 @@ def _reserve(state: DahriAppState, app: CacheApp, fingerprint: str) -> str | Non
                WHERE id GLOB 'cache-*' AND delivered_at IS NULL AND created_at < ?""",
             (to_utc_iso(now - timedelta(minutes=5)),),
         )
+        used = conn.execute(
+            """SELECT count(*) FROM steward_notification_deliveries
+               WHERE is_synthetic=0 AND id != ? AND coalesce(delivered_at,created_at) >= ?""",
+            (delivery, midnight),
+        ).fetchone()[0]
+        if used >= cfg.daily_notification_cap:
+            return None
         # A cancelled request may have reserved the banner without displaying it.
         # Reuse the same notification identifier, subject to current settings.
         if conn.execute(
@@ -66,13 +73,6 @@ def _reserve(state: DahriAppState, app: CacheApp, fingerprint: str) -> str | Non
                WHERE id=? OR (id GLOB ? AND coalesce(delivered_at, created_at) >= ?)""",
             (delivery, prefix + "*", cutoff),
         ).fetchone():
-            return None
-        used = conn.execute(
-            """SELECT count(*) FROM steward_notification_deliveries
-               WHERE is_synthetic=0 AND coalesce(delivered_at,created_at) >= ?""",
-            (midnight,),
-        ).fetchone()[0]
-        if used >= cfg.daily_notification_cap:
             return None
         conn.execute(
             """INSERT INTO steward_notification_deliveries
@@ -89,12 +89,16 @@ def after_exit(state: DahriAppState, app: CacheApp, notify: bool) -> Recheck:
         if label == app
     ]
 
-    def busy() -> bool:
+    def blocked() -> Recheck | None:
         probe = state.handle_guard.probe(force=True)
-        return any(app_caches._busy(probe, commands, root) for commands, root in roots)
+        if not probe.complete or probe.state != "direct":
+            return Recheck()
+        if any(app_caches._busy(probe, commands, root) for commands, root in roots):
+            return Recheck(retry=True)
+        return None
 
-    if busy():
-        return Recheck(retry=True)
+    if pause := blocked():
+        return pause
     notes = Notes()
     stores, _ = app_caches.scan(state, notes, app=app)
     if any(row.reason in ("busy", "locked") for row in notes.rows):
@@ -107,8 +111,8 @@ def after_exit(state: DahriAppState, app: CacheApp, notify: bool) -> Recheck:
     summary = (sum(len(store.files) for store in stores), amount)
     fingerprint = hashlib.sha256(repr(summary).encode()).hexdigest()[:24]
     markers = state.config.sacred_fences.workspace_marker_files
-    if busy():
-        return Recheck(retry=True)
+    if pause := blocked():
+        return pause
     # Check every ancestor of the actual store, including Default/Profile N and
     # its corresponding Application Support profile, after the slow scan.
     try:
