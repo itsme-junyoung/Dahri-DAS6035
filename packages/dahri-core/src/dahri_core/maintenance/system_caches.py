@@ -23,7 +23,6 @@ if TYPE_CHECKING:
 
 INDEX = "macOS 도움말 색인"
 HELP = "macOS 도움말"
-SETTINGS = "macOS 도움말 설정"
 
 
 def _updates(root: Path, markers: tuple[str, ...], notes: Notes, deadline: float) -> None:
@@ -72,7 +71,7 @@ def scan(state: DahriAppState, probe: HandleProbeResult, notes: Notes) -> list[c
             for name in ("CSHelpIndex.plist", "HSTS.plist", "HelpCache.plist"):
                 try:
                     info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-                    notes.add(SETTINGS, "settings", info.st_blocks * 512)
+                    notes.add(HELP, "settings", info.st_blocks * 512)
                 except FileNotFoundError:
                     continue
         responses = occupied([root / "fsCachedData"], deadline)

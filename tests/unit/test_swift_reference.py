@@ -66,6 +66,9 @@ def test_confirmed_references_rebuild_after_home_cleanup(client: TestClient, cac
     binary.write_bytes(bytes.fromhex("e29ca80e01080000") + bytes(4096))
     preview = client.get(API + "/preview")
     assert str(cache) not in preview.text and "swiftmodule" not in preview.text
+    assert ("Swift PackageDescription", "protected") in {
+        (row["label"], row["reason"]) for row in preview.json()["exclusions"]
+    }
     size = sum(map(len, refs.values()))
     assert preview.json()["groups"] == [
         {"label": "Swift", "category": "compiler", "count": len(refs), "bytes": size}
