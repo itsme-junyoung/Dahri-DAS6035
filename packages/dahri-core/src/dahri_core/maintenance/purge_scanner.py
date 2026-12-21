@@ -197,15 +197,15 @@ _SKIP_WALK_DIRS: frozenset[str] = frozenset(
 )
 
 _REGRET_TIER_RECOVERABILITY_KO: dict[RegretTier, str] = {
-    0: "바로 재생성 · 복원 대기함에서 되돌릴 수 있어요",
-    1: "금방 복구 · 복원 대기함에서 되돌릴 수 있어요",
-    2: "시간 소요 · 복원 대기함에서 되돌릴 수 있어요",
-    3: "주의 필요 · 복원 대기함에서 되돌릴 수 있어요",
+    0: "대기함을 비우기 전까지 정리 내역에서 복원할 수 있습니다.",
+    1: "다음 실행이 잠시 느려질 수 있습니다.",
+    2: "다음 설치나 빌드에 시간이 걸릴 수 있습니다.",
+    3: "필요한 항목인지 먼저 확인하세요.",
 }
 
 _REGRET_TIER_LABEL_KO: dict[RegretTier, str] = {
-    0: "바로 재생성",
-    1: "금방 복구",
+    0: "영향 적음",
+    1: "짧은 지연",
     2: "시간 소요",
     3: "주의 필요",
 }
@@ -897,7 +897,7 @@ def _build_raw_candidates_from_walk(
                             category="lean_lake",
                             label_ko=f"Lean Lake 빌드 산출물 · {lb.parent.parent.name}",
                             source_rule="lean_lake",
-                            why_safe_ko="lake build로 다시 컴파일할 수 있는 Lean 4 산출물이에요.",
+                            why_safe_ko="Lean 4 빌드 산출물입니다.",
                             app_tokens=("lake", "lean"),
                         )
                     )
@@ -954,11 +954,11 @@ def _build_raw_candidates_from_walk(
                 if entry.name in ("bin", "obj"):
                     rule = "dotnet_build"
                     label = f".NET 빌드 산출물 · {sub.parent.name}/{sub.name}"
-                    why = "dotnet build로 다시 생성되는 .NET 출력 폴더예요."
+                    why = ".NET 빌드 출력 폴더입니다."
                 elif entry.name == "vendor":
                     rule = "php_vendor"
                     label = f"Composer 의존성 · {sub.parent.name}/vendor"
-                    why = "composer install로 다시 받을 수 있는 PHP 의존성 폴더예요."
+                    why = "Composer가 설치한 PHP 의존성입니다."
                 elif entry.name == "node_modules":
                     rule = "node_modules"
                     label = f"Node.js 패키지 · {sub.parent.name}/node_modules"
@@ -1376,7 +1376,7 @@ def execute_purge_artifacts(
             platform=state.platform,
             policy=state.policy,
             extra_allowed_quarantine_roots=extra_roots,
-            reason_note="안전 비우기: 빌드 산출물 복원 대기함 이동",
+            reason_note="빌드 산출물 대기함 이동",
             maintenance_scope="purge",
         )
         proofs = {
@@ -1437,7 +1437,7 @@ def execute_purge_artifacts(
                         outcome="quarantined",
                         bytes_moved=item.size_bytes,
                         batch_id=batch_id,
-                        detail_ko="복원 대기함으로 안전하게 옮겼어요.",
+                        detail_ko="복원 대기함으로 옮겼습니다.",
                     )
                 )
                 audit_ids.append(

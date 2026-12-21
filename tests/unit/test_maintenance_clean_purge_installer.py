@@ -298,7 +298,7 @@ def test_clean_catalog_protects_sw_domains_ml_caches_and_active_handles(
     _write_file(home / "Library/Caches/ms-playwright/chromium-123/chrome")
     _write_file(home / "Library/Caches/com.apple.Safari/WebKitCache/data")
 
-    # Browser Service Workers: protected domain in index.txt, unreadable index.txt, safe domain
+    # Browser Service Workers: protected domain in index.txt, unreadable index.txt, and an ordinary origin with possible offline data
     sw_root = home / "Library/Application Support/Google/Chrome/Default/Service Worker/CacheStorage"
     protected_sw = sw_root / "hash_google"
     _write_file(protected_sw / "index.txt", b"https://accounts.google.com/\n")
@@ -320,7 +320,7 @@ def test_clean_catalog_protects_sw_domains_ml_caches_and_active_handles(
     eligible_paths = {it.path for it in plan.items}
     protected_paths = {it.path for it in plan.protected_items}
 
-    assert str(safe_sw) in eligible_paths
+    assert str(safe_sw) in protected_paths and str(safe_sw) not in eligible_paths
     assert str(protected_sw) in protected_paths
     assert str(unreadable_sw) in protected_paths
     assert str(active_cache) in protected_paths

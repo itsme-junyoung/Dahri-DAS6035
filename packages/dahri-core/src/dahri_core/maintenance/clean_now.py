@@ -332,12 +332,17 @@ def _scan(state: DahriAppState, notes: Notes) -> tuple[list[Entry], bool]:
     return entries + downloads, partial or incomplete
 
 
-def preview(state: DahriAppState) -> CleanNowPreview:
+def preview(state: DahriAppState, *, app: str | None = None) -> CleanNowPreview:
     from dahri_core.maintenance import app_caches, clang_cache, python_cache
 
     notes = Notes()
-    entries, partial = _scan(state, notes)
-    stores, incomplete = app_caches.scan(state, notes)
+    if app is None:
+        entries, partial = _scan(state, notes)
+        stores, incomplete = app_caches.scan(state, notes)
+    else:
+        state.handle_guard.probe(force=True)
+        entries, partial = [], False
+        stores, incomplete = app_caches.scan(state, notes, app=app)
     partial |= incomplete or notes.partial
     categories = {
         "macOS 도움말 색인": "system",
@@ -354,7 +359,7 @@ def preview(state: DahriAppState) -> CleanNowPreview:
     sizes: Counter[str] = Counter()
     entries.extend(stores)
     for entry in entries:
-        if isinstance(entry, (clang_cache.Context, python_cache.Bytecode)):
+        if isinstance(entry, (clang_cache.Context, clang_cache.SwiftReference, python_cache.Bytecode)):
             categories[entry.label] = "compiler"
         counts[entry.label] += len(entry.files)
         sizes[entry.label] += sum(f.size for f in entry.files)
@@ -372,7 +377,7 @@ def preview(state: DahriAppState) -> CleanNowPreview:
             domain="clean",
             scan_status="partial" if partial else "complete",
             target_paths=keys,
-            payload={"instant_v1": keys, "count": counts.total()},
+            payload={"instant_v1": keys, "count": counts.total(), "app": app},
             total_bytes=sizes.total(),
         )
         token = f"{plan}.{grant.token}"
@@ -434,8 +439,14 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
     allowed = set(payload["instant_v1"])
     from dahri_core.maintenance import clang_cache, python_cache
 
-    entries, _ = _scan(state, Notes())
-    stores, _ = app_caches.scan(state)
+    app = payload.get("app")
+    if app is None:
+        entries, _ = _scan(state, Notes())
+        stores, _ = app_caches.scan(state)
+    else:
+        state.handle_guard.probe(force=True)
+        entries = []
+        stores, _ = app_caches.scan(state, app=app)
     counts: Counter[str] = Counter()
     sizes: Counter[str] = Counter()
 
@@ -455,8 +466,8 @@ def run(state: DahriAppState, request: CleanNowRun) -> CleanNowResult:
             probe = state.handle_guard.probe(force=True)
         if probe.state != "direct" or not probe.complete:
             break
-        if isinstance(entry, (clang_cache.Context, python_cache.Bytecode)):
-            provider = clang_cache if isinstance(entry, clang_cache.Context) else python_cache
+        if isinstance(entry, (clang_cache.Context, clang_cache.SwiftReference, python_cache.Bytecode)):
+            provider = python_cache if isinstance(entry, python_cache.Bytecode) else clang_cache
             removal = provider.remove(state, entry, probe)
             record_deletion(entry.label, removal.count, removal.size)
             if isinstance(entry, clang_cache.Context):

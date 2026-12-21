@@ -574,7 +574,7 @@ def _build_vm_compaction_handoff(
                 update={
                     "command": f"tart delete {quoted_vm}",
                     "reason": f"Tart VM({raw_name}) 디스크 이미지가 10 GiB 이상 차지하고 있어요.",
-                    "reversible_note": "사용하지 않는 Tart VM만 삭제하며, 필요하면 이미지에서 다시 받을 수 있어요.",
+                    "reversible_note": "사용하지 않는 Tart 가상 머신을 삭제합니다.",
                 }
             )
         return base.model_copy(

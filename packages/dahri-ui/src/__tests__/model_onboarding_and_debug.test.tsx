@@ -198,8 +198,8 @@ describe("Issue #38 — Qwen3.5 4B, ?setup=models & DebugLogConsole", () => {
     });
     const friendly = formatApiErrorKo(err);
     expect(friendly.subcode).toBe("E_MODEL_PULL_IN_PROGRESS");
-    expect(friendly.title).toContain("이미 다른 모델을 내려받고 있어요");
-    expect(friendly.actionHint).toContain("완료되거나 취소된 뒤 다시 시도해 주세요");
+    expect(friendly.title).toContain("모델 다운로드 중");
+    expect(friendly.actionHint).toContain("다운로드가 끝난 뒤 다시 시도하세요");
   });
 
   it("formats E_RECIPE_PATHS_REQUIRED and E_MOLE_UNAVAILABLE with clean Korean copy (zero 임시 보관 / (mo))", () => {
@@ -228,8 +228,23 @@ describe("Issue #38 — Qwen3.5 4B, ?setup=models & DebugLogConsole", () => {
         details: {},
       }),
     );
-    expect(nativeStorageErr.cause).toContain("자체 저장 공간 분석 엔진");
-    expect(nativeStorageErr.cause).not.toContain("(mo)");
+    expect(nativeStorageErr.title).toBe("저장 공간 분석을 마치지 못했습니다");
+    expect(nativeStorageErr.actionHint).toBe("잠시 후 다시 점검하세요.");
+    expect(nativeStorageErr.safetyNote).toBe("");
+  });
+
+  it("distinguishes an undo conflict from an unknown request outcome", () => {
+    const conflict = formatApiErrorKo({
+      code: "E_UNDO_CONFLICT",
+      message: "changed",
+      details: { subcode: "E_UNDO_HASH_MISMATCH" },
+    });
+    expect(conflict.title).toBe("파일 내용이 바뀌어 복원을 멈췄습니다");
+    expect(conflict.actionHint).toContain("정리 내역");
+    const unknown = formatApiErrorKo(new Error("private file detail"));
+    expect(unknown.title).toBe("요청 결과를 확인하지 못했습니다");
+    expect(unknown.safetyNote).toBe("");
+    expect(unknown.cause).not.toContain("private file detail");
   });
 
   it("opens onboarding via ?setup=models even with non-empty inbox and strips ?setup=models on dismiss", async () => {

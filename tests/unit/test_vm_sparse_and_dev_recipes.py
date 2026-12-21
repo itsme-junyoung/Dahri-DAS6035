@@ -331,7 +331,7 @@ def test_dev_gc_recipe_parsers_labels_and_subject_catalog(tmp_path: Path, monkey
         assert rid in RECIPE_LABELS_KO
         assert STEWARD_RECIPE_SPECS[rid].timeout_s == 120.0
         _, note, _ = render_recipe_preview_copy(rid, estimated_reclaim_bytes=None, reversible=False)
-        assert "되돌릴 수 없어요" in note
+        assert "영구 삭제" in note
 
     assert estimate_preview_bytes("uv_cache_prune", "1244016640\n") == 1244016640
     assert estimate_preview_bytes("uv_cache_prune", "1.5GiB\n") == int(round(1.5 * 1024**3))
@@ -426,7 +426,7 @@ async def test_dev_gc_recipe_executor_preview_confirm_run_and_sqlite_roundtrip(
     preview = await ex.preview(recipe_id, CleanupRecipePreviewRequest())
     assert preview.available is True
     assert preview.reversible is False
-    assert "되돌릴 수 없어요" in preview.reversibility_note_ko
+    assert "영구 삭제" in preview.reversibility_note_ko
     assert preview.nonce
     assert tuple(preview.command_preview) == run_cmd
 

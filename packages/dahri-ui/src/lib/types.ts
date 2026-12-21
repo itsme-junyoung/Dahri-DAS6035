@@ -866,6 +866,7 @@ export type StorageProposals = _Schemas["StorageProposals"];
 export type WorktreeSummary = _Schemas["WorktreeSummary"];
 export type ToolPreview = _Schemas["ToolPreview"];
 export type ToolResult = _Schemas["ToolResult"];
+export type UpdatePreview = _Schemas["UpdatePreview"];
 export type CleanNowPreview = _Schemas["CleanNowPreview"];
 export type CleanNowResult = _Schemas["CleanNowResult"];
 export type CleanPlanRequest = _Schemas["CleanPlanRequest"];

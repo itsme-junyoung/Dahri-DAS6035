@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from dahri_core.maintenance import clean_now as clean
 from dahri_core.maintenance.cache_notes import Notes, Reason, occupied
 from dahri_core.maintenance.download_caches import _LimitReached
+from dahri_core.maintenance.ollama_update import ARCHIVE_NAME, STAGE_ID
 from dahri_core.steward.agent_paths import overlaps_agent_data
 from dahri_core.storage.exclusions import is_sacred_protected
 
@@ -33,11 +34,11 @@ def _updates(root: Path, markers: tuple[str, ...], notes: Notes, deadline: float
             for child in downloads:
                 if time.monotonic() > deadline:
                     raise TimeoutError
-                if not re.fullmatch("[0-9a-f]{64}", child.name):
+                if not re.fullmatch(STAGE_ID, child.name):
                     continue
                 try:
                     with clean._folder(root / child.name, markers) as folder:
-                        file = clean.File.read(folder, "Ollama-darwin.zip", recent=True)
+                        file = clean.File.read(folder, ARCHIVE_NAME, recent=True)
                         size = (
                             os.stat(file.name, dir_fd=folder, follow_symlinks=False).st_blocks * 512
                         )
@@ -57,7 +58,7 @@ def scan(state: DahriAppState, probe: HandleProbeResult, notes: Notes) -> list[c
     markers = state.config.sacred_fences.workspace_marker_files
     deadline = time.monotonic() + 1.5
     updates = base / "ollama/updates"
-    # Ollama is globally deletion-protected. Only stat the fixed updater name.
+    # Always exclude the staged ZIP here. Only ollama_update can issue its separate grant.
     if is_sacred_protected(updates, state.config.sacred_fences) or overlaps_agent_data(updates):
         notes.add("Ollama", "protected")
     else:

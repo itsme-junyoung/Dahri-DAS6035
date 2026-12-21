@@ -1,4 +1,4 @@
-"""Implicit Apple Clang modules. One cache context is a single approval unit."""
+"""Apple ModuleCache. Approve whole Clang contexts and individual Swift references."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from dahri_core.maintenance import app_caches as stores
 from dahri_core.maintenance import clean_now as clean
+from dahri_core.maintenance import swift_reference
 from dahri_core.maintenance.cache_notes import Notes
 from dahri_core.maintenance.handle_guard import HandleProbeResult
 from dahri_core.ports.platform import SF_DATALESS
@@ -35,6 +36,11 @@ BUILDERS = (
     "swiftc",
     "swift-frontend",
     "swift-build",
+    "swift-driver",
+    "swift-build-tool",
+    "swift-package",
+    "swift-test",
+    "sourcekit-lsp",
     "xcode",
     "xcodebuild",
     "xcbuildservice",
@@ -60,6 +66,12 @@ def _check_locks(names: list[str]) -> None:
 @dataclass(frozen=True)
 class Context(clean.Entry):
     identity: tuple[int, int, int]
+
+
+@dataclass(frozen=True)
+class SwiftReference(clean.Entry):
+    parent: tuple[int, int]
+    tools: swift_reference.Toolchain
 
 
 def _user_cache() -> Path | None:
@@ -369,6 +381,81 @@ def _busy(probe: HandleProbeResult, root: Path) -> bool:
     )
 
 
+def _reference(
+    state: DahriAppState,
+    fd: int,
+    path: Path,
+    tools: swift_reference.Toolchain,
+    opened: set[str],
+) -> SwiftReference:
+    if clean._protected(state, path) or clean._protected(
+        state, Path(str(path).removeprefix("/private"))
+    ):
+        raise Protected
+    parent = stores._identity(fd)[:2]
+    file = clean.File.read(fd, path.name, recent=True)
+    if file.device != parent[0] or file.size > 64 * 1024:
+        raise ValueError
+    proofs = swift_reference.verify(file, stores._read(fd, file, file.size), tools, opened)
+    if clean.File.read(fd, path.name, recent=True) != file:
+        raise ValueError
+    return SwiftReference("Swift", BUILDERS, path.parent, (file,), parent, tools, proofs=proofs)
+
+
+def _references(
+    state: DahriAppState,
+    probe: HandleProbeResult,
+    root: Path,
+    fd: int,
+    names: list[str],
+    notes: Notes,
+    busy: bool,
+) -> Iterator[SwiftReference]:
+    candidates = []
+    for name in names:
+        if not name.endswith(".swiftmodule"):
+            continue
+        if name.startswith("PackageDescription-"):
+            notes.add("Swift", "unsupported")
+            continue
+        candidates.append(name)
+    if not candidates:
+        return
+    try:
+        if busy:
+            allocated = sum(
+                os.stat(name, dir_fd=fd, follow_symlinks=False).st_blocks * 512
+                for name in candidates
+            )
+            notes.add("Swift", "busy", allocated)
+            return
+        tools = swift_reference.selected(_DEVELOPER)
+    except (ValueError, FileNotFoundError, subprocess.CalledProcessError):
+        notes.add("Swift", "unverified")
+        return
+    except (OSError, subprocess.TimeoutExpired):
+        notes.add("Swift", "incomplete")
+        return
+    opened = {p.casefold() for p in probe.open_paths}
+    deadline = time.monotonic() + 2
+    for index, name in enumerate(candidates):
+        if time.monotonic() >= deadline or index >= clean.MAX_FILES:
+            notes.add("Swift", "incomplete")
+            return
+        try:
+            yield _reference(state, fd, root / name, tools, opened)
+        except Protected:
+            notes.add("Swift", "protected")
+        except BlockingIOError:
+            notes.add("Swift", "busy")
+        except FileNotFoundError:
+            notes.add("Swift", "unverified")
+        except ValueError:
+            notes.add("Swift", "format")
+        except OSError:
+            notes.add("Swift", "incomplete")
+
+
 def scan(state: DahriAppState, probe: HandleProbeResult, notes: Notes) -> list[clean.Entry]:
     entries: list[clean.Entry] = []
     budget = stores.Budget(time.monotonic() + 3)
@@ -379,8 +466,15 @@ def scan(state: DahriAppState, probe: HandleProbeResult, notes: Notes) -> list[c
         root = cache / "clang/ModuleCache"
         with _root(state, cache) as parent:
             names = budget.names(parent)
-            _check_locks(names)
+            try:
+                _check_locks(names)
+            except Locked:
+                if any(name.endswith(".swiftmodule") for name in names):
+                    notes.add("Swift", "locked")
+                raise
             busy = notes if _busy(probe, root) else None
+            entries.extend(_references(state, probe, root, parent, names, notes, busy is not None))
+            budget.deadline = time.monotonic() + 3
             for name in names:
                 if not re.fullmatch(r"[A-Z0-9]{8,13}", name):
                     continue
@@ -411,11 +505,40 @@ def scan(state: DahriAppState, probe: HandleProbeResult, notes: Notes) -> list[c
     return entries
 
 
+def _remove_reference(
+    state: DahriAppState, entry: SwiftReference, probe: HandleProbeResult, cache: Path
+) -> stores.Removal:
+    result = stores.Removal()
+    if entry.directory != cache / "clang/ModuleCache" or _busy(probe, entry.directory):
+        return result
+    (file,) = entry.files
+    tools = swift_reference.selected(_DEVELOPER)
+    with _root(state, cache) as fd:
+        opened = {p.casefold() for p in probe.open_paths}
+        if _reference(state, fd, entry.directory / file.name, tools, opened) != entry:
+            return result
+        flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_EXLOCK
+        handle = os.open(file.name, flags, dir_fd=fd)
+        try:
+            _check_locks(stores.Budget(time.monotonic() + 1).names(fd))
+            if os.fstat(handle).st_ino == file.inode:
+                clean._delete_verified(fd, file, recent=True)
+                result.count = 1
+                result.size = file.size
+        except clean.RestoreFailed:
+            result.unrestored = True
+        finally:
+            os.close(handle)
+    return result
+
+
 def remove(state: DahriAppState, entry: clean.Entry, probe: HandleProbeResult) -> stores.Removal:
     result = stores.Removal()
     path = entry.directory
     try:
         cache = _user_cache()
+        if isinstance(entry, SwiftReference) and cache is not None:
+            return _remove_reference(state, entry, probe, cache)
         if (
             not isinstance(entry, Context)
             or cache is None

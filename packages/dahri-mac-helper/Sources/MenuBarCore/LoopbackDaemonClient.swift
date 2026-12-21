@@ -16,6 +16,7 @@ public final class LoopbackDaemonClient: DahriDaemonClient, Sendable {
     private let readSession: URLSession
     private let mutationSession: URLSession
     private let conversationSession: URLSession
+    private let cacheSession: URLSession
 
     public init(
         dataDir: URL,
@@ -43,6 +44,13 @@ public final class LoopbackDaemonClient: DahriDaemonClient, Sendable {
         convCfg.timeoutIntervalForRequest = 65.0
         convCfg.timeoutIntervalForResource = 70.0
         self.conversationSession = URLSession(configuration: convCfg)
+
+        // A full-store recheck and removal can span multiple large profiles.
+        let cacheCfg = URLSessionConfiguration.ephemeral
+        cacheCfg.connectionProxyDictionary = [:]
+        cacheCfg.timeoutIntervalForRequest = 240
+        cacheCfg.timeoutIntervalForResource = 300
+        self.cacheSession = URLSession(configuration: cacheCfg)
     }
 
     public convenience init(environment env: [String: String] = ProcessInfo.processInfo.environment) {
@@ -101,7 +109,8 @@ public final class LoopbackDaemonClient: DahriDaemonClient, Sendable {
         switch profile {
         case .read: return readSession
         case .mutation: return mutationSession
-        case .conversation, .cache: return conversationSession
+        case .conversation: return conversationSession
+        case .cache: return cacheSession
         }
     }
 
@@ -266,9 +275,17 @@ public final class LoopbackDaemonClient: DahriDaemonClient, Sendable {
     }
 
     // Cache scans can exceed the short status timeout. Never replay a destructive request.
-    public func previewCache() async throws -> CachePreviewDTO {
+    public func previewCache(owner: CacheOwner? = nil) async throws -> CachePreviewDTO {
         try await send(profile: .cache, method: "GET", path: "/api/v1/maintenance/clean-now/preview",
+                       queryItems: owner.map { [URLQueryItem(name: "app", value: $0.rawValue)] } ?? [],
                        as: CachePreviewDTO.self)
+    }
+
+    public func recheckCache(owner: CacheOwner, notify: Bool) async throws -> CacheRecheckDTO {
+        try await send(profile: .cache, method: "POST", path: "/api/v1/maintenance/clean-now/recheck",
+                       queryItems: [URLQueryItem(name: "app", value: owner.rawValue),
+                                    URLQueryItem(name: "notify", value: String(notify))],
+                       as: CacheRecheckDTO.self)
     }
 
     public func cleanCache(token: String) async throws -> CacheReceiptDTO {

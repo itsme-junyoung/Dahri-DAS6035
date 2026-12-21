@@ -74,28 +74,28 @@ const DEV_GC_RECIPES: ReadonlyArray<{
     subjectId: "path:pnpm_store",
     labelKo: "pnpm 스토어 정리",
     commandHint: "pnpm store prune",
-    descriptionKo: "참조되지 않는 pnpm 스토어 패키지를 정리해요. 바로 지워져서 되돌릴 수 없어요.",
+    descriptionKo: "미참조 패키지",
   },
   {
     recipeId: "uv_cache_prune",
     subjectId: "path:uv_cache",
     labelKo: "uv 캐시 정리",
     commandHint: "uv cache prune",
-    descriptionKo: "연결이 끊긴 uv 캐시와 임시 환경을 정리해요. 바로 지워져서 되돌릴 수 없어요.",
+    descriptionKo: "미사용 캐시와 임시 환경",
   },
   {
     recipeId: "nix_collect_garbage",
     subjectId: "volume:root",
     labelKo: "안 쓰는 Nix 스토어 정리",
     commandHint: "nix-collect-garbage",
-    descriptionKo: "참조되지 않는 Nix 스토어 경로를 정리해요. 바로 지워져서 되돌릴 수 없어요.",
+    descriptionKo: "미참조 저장 경로",
   },
   {
     recipeId: "simctl_runtime_delete",
     subjectId: "volume:root",
     labelKo: "사용하지 않는 시뮬레이터 런타임 삭제",
     commandHint: "xcrun simctl runtime delete",
-    descriptionKo: "Xcode 시뮬레이터에서 더 이상 쓰지 않는 런타임을 삭제해요. 바로 지워져서 되돌릴 수 없어요.",
+    descriptionKo: "미사용 시뮬레이터 런타임",
   },
 ];
 
@@ -105,8 +105,8 @@ type UnifiedPlan =
   | { kind: "installers"; data: InstallerPlanResponse };
 
 const REGRET_TIER_LABELS: Record<MaintenanceRegretTier, string> = {
-  0: "바로 재생성",
-  1: "금방 복구",
+  0: "영향 적음",
+  1: "짧은 지연",
   2: "시간 소요",
   3: "주의 필요",
 };
@@ -535,12 +535,9 @@ export function StorageCleanupPanel({
           <div className="dahri-cleanup-banner-body">
             <strong>
               {plan.data.scan_status === "partial"
-                ? "일부 폴더를 끝까지 확인하지 못했어요"
-                : "지금은 일부 저장 공간 정보를 확인할 수 없어요"}
+                ? "일부 폴더만 점검했습니다."
+                : "저장 공간을 확인하지 못했습니다."}
             </strong>
-            <span className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-              접근 권한이나 시간 제한 때문에 건너뛴 폴더는 제외하고, 안전하게 확인된 항목만 보여드려요.
-            </span>
           </div>
         </div>
       )}
@@ -704,9 +701,7 @@ export function StorageCleanupPanel({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-[13.5px]" style={{ color: "var(--pending)" }}>
-                {isInstallerOrTrashOnly
-                  ? `선택한 ${selectedItems.length}개 항목(${formatBytes(selectedNetBytes)})을 Finder 휴지통으로 옮겨요`
-                  : `선택한 ${selectedItems.length}개 항목(${formatBytes(selectedNetBytes)})을 복원 대기함으로 옮겨요`}
+                선택한 항목 {selectedItems.length}개 · {formatBytes(selectedNetBytes)}
               </strong>
               {devMode && (
                 <span className="font-mono-tabular text-[11.5px]" style={{ color: "var(--ink-secondary)" }}>
@@ -715,13 +710,9 @@ export function StorageCleanupPanel({
               )}
             </div>
 
-            <p className="text-[12.5px]" style={{ color: "var(--ink-primary)" }}>
-              {isInstallerOrTrashOnly
-                ? "설치 파일이나 다른 볼륨의 항목은 복원 대기함을 거치지 않고 바로 Finder 휴지통으로 옮겨요."
-                : hasMixedDisposal
-                  ? "같은 볼륨 항목은 복원 대기함으로 옮겨 정리 내역에서 되돌릴 수 있고, 다른 볼륨 항목은 Finder 휴지통으로 옮겨요."
-                  : "바로 영구 삭제하지 않고 복원 대기함으로 옮겨, 필요할 때 정리 내역에서 원래대로 되돌릴 수 있어요."}
-            </p>
+            {hasMixedDisposal && <p className="text-[12.5px]">
+              같은 볼륨의 항목은 복원 대기함으로, 다른 볼륨의 항목은 Finder 휴지통으로 옮깁니다.
+            </p>}
 
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -734,8 +725,8 @@ export function StorageCleanupPanel({
                 {executing
                   ? "옮기는 중…"
                   : isInstallerOrTrashOnly
-                    ? "Finder 휴지통으로 옮겨요"
-                    : "승인하고 안전 비우기"}
+                    ? "Finder 휴지통으로 옮기기"
+                    : hasMixedDisposal ? "선택 항목 옮기기" : "복원 대기함으로 옮기기"}
               </button>
               <button
                 type="button"
@@ -757,7 +748,7 @@ export function StorageCleanupPanel({
             </div>
           ) : items.length === 0 ? (
             <div className="p-5 text-[13px]" style={{ color: "var(--ink-muted)" }}>
-              지금 정리할 수 있는 항목이 없어요.
+              정리할 항목이 없습니다.
             </div>
           ) : (
             items.map((item) => {
@@ -833,19 +824,19 @@ export function StorageCleanupPanel({
                     </div>
                   </div>
 
-                  {/* Expandable "왜 안전한가요?" Disclosure */}
+                  {/* Expandable "항목 정보" Disclosure */}
                   <details
                     className="dahri-why-safe"
                     data-testid={`why-safe-${item.item_id}`}
                   >
                     <summary>
                       <ChevronRight size={13} aria-hidden="true" />
-                      <span>왜 안전한가요?</span>
+                      <span>항목 정보</span>
                     </summary>
                     <div className="dahri-why-safe-body">
                       <p>{item.explanation.why_safe}</p>
                       <p className="text-[12px]" style={{ color: "var(--ink-muted)" }}>
-                        {`복구 방법: ${item.explanation.recoverability}`}
+                        {item.explanation.recoverability}
                       </p>
                       {devMode && (
                         <p className="font-mono-tabular text-[11.5px]" style={{ color: "var(--ink-muted)" }}>
@@ -872,7 +863,7 @@ export function StorageCleanupPanel({
         >
           <summary className="cursor-pointer px-4 py-3 text-[13px] font-medium flex items-center gap-2" style={{ color: "var(--ink-secondary)" }}>
             <ShieldCheck size={15} style={{ color: "var(--shield)" }} aria-hidden="true" />
-            <span>{`안전을 위해 자동으로 남겨 둔 항목 (${protectedItems.length}개)`}</span>
+            <span>{`제외 이유 · ${protectedItems.length}개`}</span>
           </summary>
           <div className="divide-y divide-[var(--border-hairline)]">
             {protectedItems.map((pItem) => (
@@ -884,7 +875,7 @@ export function StorageCleanupPanel({
                   {pItem.path}
                 </div>
                 <div style={{ color: "var(--shield)" }}>
-                  {pItem.protected_reason || pItem.explanation.why_kept_if_filtered || "사용 중이거나 보호 규칙에 해당해 남겨 두었어요."}
+                  {pItem.protected_reason || pItem.explanation.why_kept_if_filtered || "사용 중이거나 보호 대상입니다."}
                 </div>
               </div>
             ))}
@@ -911,7 +902,7 @@ export function StorageCleanupPanel({
               개발 도구 공식 정리 명령
             </h3>
             <p className="text-[12px]" style={{ color: "var(--ink-secondary)" }}>
-              각 도구의 공식 정리 명령을 미리 본 뒤 직접 확인하고 실행해요. 복원 대기함을 거치지 않아 되돌릴 수 없어요.
+              도구별 정리 범위를 확인하세요.
             </p>
           </div>
           <div className="divide-y divide-[var(--border-hairline)]">

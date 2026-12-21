@@ -10,37 +10,41 @@ struct CacheCleanupRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
+            if let owner = store.cacheOwner {
+                Text(owner.rawValue + " 캐시").font(.headline)
+            }
             switch store.cachePhase {
             case .idle, .checking:
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(blocked ? "다른 작업이 끝나면 점검합니다." : "캐시를 점검합니다.")
+                    Text(blocked ? "다른 작업이 끝나면 점검합니다." : "캐시 점검 중")
                 }
             case let .ready(bytes, count, partial):
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(partial ? "일부만 점검한 캐시" : "정리 가능한 캐시").font(.caption)
-                        Text("\(size(bytes)) · \(count)개").font(.headline).monospacedDigit()
+                        if partial { Text("일부 점검").font(.caption) }
+                        else if store.cacheOwner == nil { Text("정리 가능한 캐시").font(.caption) }
+                        Text("\(cacheSize(bytes)) · \(count)개").font(.headline).monospacedDigit()
                     }
                     Spacer(minLength: 0)
                     Button("캐시 정리하기") { Task { await store.cleanCache() } }
                         .buttonStyle(.borderedProminent).tint(DahriTheme.accent)
                         .controlSize(.large).disabled(blocked)
-                        .accessibilityHint("\(count)개, \(size(bytes))를 삭제합니다. 되돌릴 수 없습니다.")
+                        .accessibilityHint("\(count)개, \(cacheSize(bytes)) 영구 삭제")
                 }
-                Text("다시 만들 수 있는 캐시만 삭제합니다. 되돌릴 수 없습니다.")
+                Text("영구 삭제")
                     .font(.caption).foregroundStyle(DahriTheme.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             case let .empty(partial):
                 HStack {
-                    Text(partial ? "확인한 범위에 정리할 캐시가 없습니다." : "지금 정리할 캐시가 없습니다.")
+                    Text(partial ? "일부만 점검했습니다." : "정리할 캐시가 없습니다.")
                     Spacer(minLength: 4)
                     recheck
                 }
             case .running:
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text("캐시를 정리합니다.")
+                    Text("캐시 정리 중")
                 }
             case let .failed(message, unknown):
                 Text(message).foregroundStyle(DahriTheme.blocked)
@@ -55,6 +59,17 @@ struct CacheCleanupRow: View {
             case let .done(result):
                 receipt(result)
             }
+            if showsExclusions, !store.cacheExclusions.isEmpty {
+                DisclosureGroup("제외 이유 · \(store.cacheExclusions.count)건") {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(store.cacheExclusions.indices, id: \.self) { i in
+                                Text(store.cacheExclusions[i].summary)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(height: min(92, CGFloat(store.cacheExclusions.count) * 28))
+                }
+            }
         }
         .font(.system(size: 12))
         .foregroundStyle(DahriTheme.inkPrimary)
@@ -62,6 +77,13 @@ struct CacheCleanupRow: View {
         .padding(.horizontal, 18).padding(.vertical, 10)
         .onChange(of: visible && !blocked, initial: true) { _, active in
             if active { Task { await store.previewCache() } }
+        }
+    }
+
+    private var showsExclusions: Bool {
+        switch store.cachePhase {
+        case .ready, .empty: true
+        default: false
         }
     }
 
@@ -79,7 +101,12 @@ struct CacheCleanupRow: View {
             Spacer()
             recheck
         }
-        Text("\(result.deleted_count)개 삭제 · \(size(result.deleted_bytes)) · \(result.skipped_count)개 건너뜀")
+        if result.deleted_count == 0 && result.skipped_count > 0 {
+            Text("\(result.skipped_count)개 건너뜀")
+        } else {
+            Text("\(result.deleted_count)개 삭제 · \(cacheSize(result.deleted_bytes))"
+                 + (result.skipped_count > 0 ? " · \(result.skipped_count)개 건너뜀" : ""))
+        }
         Text("여유 공간 변화 \(delta(result.free_delta_bytes))").foregroundStyle(DahriTheme.inkSecondary)
         if (result.interrupted_stores ?? 0) > 0 {
             Text("일부 캐시 정리가 중단됐습니다.").foregroundStyle(DahriTheme.pending)
@@ -95,7 +122,7 @@ struct CacheCleanupRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(rows.indices, id: \.self) { index in
                             let row = rows[index]
-                            Text("\(row.label) · \(row.count)개 · \(size(row.bytes))")
+                            Text("\(row.label) · \(row.count)개 · \(cacheSize(row.bytes))")
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(height: min(84, CGFloat(rows.count) * 21))
@@ -105,17 +132,6 @@ struct CacheCleanupRow: View {
 
     private func delta(_ bytes: Int64?) -> String {
         guard let bytes else { return "미확인" }
-        return (bytes > 0 ? "+" : "") + size(bytes)
-    }
-
-    private func size(_ bytes: Int64) -> String {
-        var value = Double(bytes)
-        for unit in ["B", "KiB", "MiB", "GiB", "TiB"] {
-            if abs(value) < 1024 || unit == "TiB" {
-                return value.formatted(.number.precision(.fractionLength(unit == "B" ? 0 : 1))) + " " + unit
-            }
-            value /= 1024
-        }
-        return "미확인"
+        return (bytes > 0 ? "+" : "") + cacheSize(bytes)
     }
 }

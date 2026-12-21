@@ -286,21 +286,18 @@ def render_recipe_preview_copy(
     """Return `(label_ko, reversibility_note_ko, preview_summary_ko)` for recipe preview."""
     label_ko = RECIPE_LABELS_KO[recipe_id]
     if reversible:
-        reversibility_note = "복원 대기함으로 옮겨져 정리 내역에서 언제든 되돌릴 수 있어요."
-        preview_summary = (
-            "선택한 항목을 복원 대기함으로 옮겨요. "
-            "실제 저장 공간은 복원 대기함을 비울 때 확보되고, 그전에는 언제든 되돌릴 수 있어요."
-        )
+        reversibility_note = "대기함을 비우기 전까지 정리 내역에서 복원할 수 있습니다."
+        preview_summary = "공간을 확보하려면 복원 대기함을 비워야 합니다."
         return label_ko, reversibility_note, preview_summary
 
-    reversibility_note = "바로 지워져서 되돌릴 수 없어요."
+    reversibility_note = "영구 삭제"
     if estimated_reclaim_bytes is not None and estimated_reclaim_bytes > 0:
         est_str = format_bytes_ko(estimated_reclaim_bytes, iec=recipe_id in ("docker_builder_prune_stale", "docker_builder_prune_selected"))
-        preview_summary = f"약 {josa(est_str, '을/를')} 비울 수 있어요. 바로 지워져서 되돌릴 수 없어요."
+        preview_summary = f"예상 용량 {est_str}"
     elif estimated_reclaim_bytes == 0:
-        preview_summary = "지금 바로 비울 항목이 없어요. 바로 지워져서 되돌릴 수 없어요."
+        preview_summary = "정리할 항목이 없습니다."
     else:
-        preview_summary = "예상 확보 용량을 미리 계산하지 못했어요. 바로 지워져서 되돌릴 수 없어요."
+        preview_summary = "예상 용량 미확인"
     return label_ko, reversibility_note, preview_summary
 
 
@@ -314,14 +311,14 @@ def render_cleanup_completed_copy(
     label_ko = RECIPE_LABELS_KO[recipe_id]
     title = f"{josa(label_ko, '을/를')} 마쳤어요"
     if reversible:
-        body = "선택한 항목을 복원 대기함으로 옮겼어요. 정리 내역에서 언제든 되돌릴 수 있어요."
+        body = "복원 대기함으로 옮겼습니다."
     elif reclaimed_bytes is not None and reclaimed_bytes > 0:
         freed_str = format_bytes_ko(reclaimed_bytes, iec=recipe_id in ("docker_builder_prune_stale", "docker_builder_prune_selected"))
         body = f"실제로 {josa(freed_str, '을/를')} 확보했어요."
     elif reclaimed_bytes == 0:
         body = "바로 비워진 공간은 없었어요."
     else:
-        body = "정리를 마쳤어요. 정확한 확보 용량은 다음 측정에서 확인해요."
+        body = "확보 용량 미확인"
     return title, body
 
 
@@ -410,26 +407,23 @@ def project_insight_item(
             title_ko = f"정리 후보 {count}개"
             if payload.delta_bytes and payload.delta_bytes > 0:
                 title_ko += f" · +{format_bytes_ko(payload.delta_bytes, iec=True)}"
-            body_ko = "지난 검사 이후 새로 생기거나 크기가 늘어난 항목이에요."
+            body_ko = "지난 점검 이후 추가되거나 커진 항목입니다."
         elif payload.personal_topic == "cache_inactive":
             title_ko = f"{days}일 이상 쓰지 않은 빌드 캐시 {count}개"
-            body_ko = f"Docker 빌드 캐시 사용 기록에서 확인한 캐시 크기는 {josa(size, '이에요/예요')}."
+            body_ko = f"Docker · {size}"
         elif payload.personal_topic == "memory_pressure":
             title_ko = "메모리 여유가 계속 부족해요"
             body_ko = (
                 payload.causal_summary_ko
-                or "일부 앱이 메모리를 많이 쓰고 있어요. 상태 · 유지보수 탭에서 확인해 보세요."
+                or "상태 · 유지보수에서 앱별 사용량을 확인하세요."
             )
         elif payload.personal_topic == "app_remnants":
             app_name = payload.subject_label_ko or label_ko
-            title_ko = f"{app_name} 앱을 지운 뒤 남은 파일이 있어요"
+            title_ko = f"{app_name} 삭제 후 남은 파일"
             if payload.current_bytes and payload.current_bytes > 0:
-                body_ko = (
-                    f"약 {format_bytes_ko(payload.current_bytes, iec=True)}의 남은 캐시·설정을 "
-                    "Finder 휴지통으로 옮겨 정리할 수 있어요."
-                )
+                body_ko = f"캐시·설정 {format_bytes_ko(payload.current_bytes, iec=True)}"
             else:
-                body_ko = "백그라운드 실행 항목이나 남은 설정을 Finder 휴지통으로 옮겨 정리할 수 있어요."
+                body_ko = "백그라운드 실행 항목과 설정을 확인하세요."
         else:
             title_ko = f"{label_ko} {count}개 · {size}"
             body_ko = ""

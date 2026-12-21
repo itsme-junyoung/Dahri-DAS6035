@@ -39,8 +39,8 @@ export function CacheFollowupPanel({ refreshSeq = 0 }: { refreshSeq?: number }) 
     }
   };
 
-  return <section aria-label="안전하게 비운 빌드 캐시" className="steward-panel p-4 min-w-0">
-    <h2 className="font-semibold mb-2">안전하게 비운 빌드 캐시</h2>
+  return <section aria-label="정리한 빌드 캐시" className="steward-panel p-4 min-w-0">
+    <h2 className="font-semibold mb-2">정리한 빌드 캐시</h2>
     {error ? <p role="alert" className="text-[var(--blocked)] text-sm">
       {error} <button type="button" className="steward-link" onClick={() => setRevision(n => n + 1)}>다시 조회</button>
     </p> : !rows?.length ? <p className="steward-secondary text-[13px]">

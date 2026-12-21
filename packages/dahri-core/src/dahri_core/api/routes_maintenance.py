@@ -17,7 +17,7 @@ from dahri_core.errors import (
     BatchAlreadyCommittingError,
     PolicyDeniedError,
 )
-from dahri_core.maintenance import clean_now, tool_caches
+from dahri_core.maintenance import cache_recheck, clean_now, ollama_update, tool_caches
 from dahri_core.maintenance.ai_weights import (
     execute_ai_cow_dedup,
     plan_ai_cow_dedup,
@@ -115,13 +115,34 @@ async def get_maintenance_status(
 
 
 @router.get("/clean-now/preview")
-async def preview_clean_now(state: StateDep) -> clean_now.CleanNowPreview:
-    return await _run_exclusive(state, "clean", lambda: clean_now.preview(state))
+async def preview_clean_now(
+    state: StateDep, app: cache_recheck.CacheApp | None = None
+) -> clean_now.CleanNowPreview:
+    return await _run_exclusive(state, "clean", lambda: clean_now.preview(state, app=app))
+
+
+@router.post("/clean-now/recheck")
+async def recheck_after_exit(
+    state: StateDep, app: cache_recheck.CacheApp, notify: bool = False
+) -> cache_recheck.Recheck:
+    return await _run_exclusive(state, "clean", lambda: cache_recheck.after_exit(state, app, notify))
 
 
 @router.post("/clean-now/run")
 async def run_clean_now(req: clean_now.CleanNowRun, state: StateDep) -> clean_now.CleanNowResult:
     return await _run_instant(state, lambda: clean_now.run(state, req))
+
+
+@router.get("/clean-now/ollama")
+async def preview_ollama_update(state: StateDep) -> ollama_update.UpdatePreview | None:
+    # Independent evidence check. Do not block the cache card while reading an archive.
+    async with state.preview_semaphore:
+        return await asyncio.to_thread(ollama_update.preview, state)
+
+
+@router.post("/clean-now/ollama/run")
+async def remove_ollama_update(req: clean_now.CleanNowRun, state: StateDep) -> clean_now.CleanNowResult:
+    return await _run_instant(state, lambda: ollama_update.run(state, req))
 
 
 @router.get("/clean-now/tools")

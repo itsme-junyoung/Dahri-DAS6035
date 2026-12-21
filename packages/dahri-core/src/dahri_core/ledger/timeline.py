@@ -487,7 +487,7 @@ def query_ledger_timeline(
                 GROUP_CONCAT(DISTINCT m.outcome) AS outcomes_joined,
                 GROUP_CONCAT(DISTINCT m.action_id) AS action_ids_joined,
                 MAX(m.executed_at) AS executed_at,
-                MAX(CASE WHEN m.action_id = 'clean_now' AND json_valid(m.detail_json)
+                MAX(CASE WHEN m.action_id IN ('clean_now', 'ollama_update') AND json_valid(m.detail_json)
                     THEN m.detail_json END) AS clean_now_result,
                 MAX(CASE WHEN m.action_id = 'tool_cache' AND json_valid(m.detail_json)
                     THEN m.detail_json END) AS tool_result,
@@ -568,7 +568,8 @@ def query_ledger_timeline(
             if ar["clean_now_result"]:
                 result = json.loads(ar["clean_now_result"])
                 item_count = int(result["deleted_count"])
-                title = f"캐시 정리 · {item_count}개 삭제"
+                source = "Ollama 설치 파일" if "ollama_update" in action_ids else "캐시 정리"
+                title = f"{source} · {item_count}개 삭제"
                 if result["skipped_count"]:
                     title += f" · {result['skipped_count']}개 건너뜀"
                 if result.get("interrupted_stores"):

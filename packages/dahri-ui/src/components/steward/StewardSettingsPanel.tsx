@@ -53,7 +53,7 @@ export function StewardSettingsPanel({ subjects, notificationCountToday, refresh
       onChanged();
       const failed = results.find((result) => result.status === "rejected");
       if (failed?.status === "rejected") throw failed.reason;
-      onNotify(patch.reset_sensitivity ? "알림 기준을 처음 값으로 돌렸어요." : patch.muted ? "이 대상의 알림을 껐어요." : "이 대상의 알림을 다시 켰어요.");
+      onNotify(patch.reset_sensitivity ? "알림 기준을 초기화했습니다." : patch.muted ? "알림을 껐습니다." : "알림을 켰습니다.");
     } catch (err) { onNotify(formatApiErrorKo(err).title, "blocked"); }
     finally { setBusy(false); }
   };
@@ -78,7 +78,7 @@ export function StewardSettingsPanel({ subjects, notificationCountToday, refresh
       }
       const next = await dahriApi.updateStewardSettings(payload);
       setSaved(next); setDraft(next); setError("");
-      onChanged(); onNotify("알림 설정을 저장했어요.");
+      onChanged(); onNotify("알림 설정을 저장했습니다.");
     } catch (err) { setError(formatApiErrorKo(err).title); }
     finally { setBusy(false); }
   };
@@ -96,11 +96,11 @@ export function StewardSettingsPanel({ subjects, notificationCountToday, refresh
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 className="font-semibold">알림 설정</h2>
       {notificationCountToday != null && saved && <p className="steward-secondary text-[13px] tnum">
-        <span>오늘 알림 {notificationCountToday} / {saved.daily_notification_cap}건</span> · 전송 대기 중인 알림을 포함해요. 긴급 알림은 한도를 넘어도 보내요.
+        <span>오늘 알림 {notificationCountToday} / {saved.daily_notification_cap}건</span> · 전송 대기 포함 · 긴급 알림은 한도와 관계없이 보냅니다.
       </p>}
     </div>
     {error && <p role="alert" className="text-[var(--blocked)]">{error}</p>}
-    {!draft && !error && <p className="steward-secondary">설정을 불러오고 있어요…</p>}
+    {!draft && !error && <p className="steward-secondary">설정 확인 중…</p>}
     {draft && <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <fieldset disabled={busy} className="space-y-3">
         <label className="inline-flex items-center gap-2 font-medium">
@@ -114,7 +114,7 @@ export function StewardSettingsPanel({ subjects, notificationCountToday, refresh
               {Array.from({ length: 10 }, (_, index) => <option key={index} value={index + 1}>{index + 1}건</option>)}
             </select>
           </label>
-          <label className="grid gap-1">변화에 반응하는 정도
+          <label className="grid gap-1">알림 민감도
             <select className="steward-input" value={draft.sensitivity_preset} onChange={(event) =>
               setDraft({ ...draft, sensitivity_preset: event.target.value as StewardConfig["sensitivity_preset"] })}>
               <option value="conservative">차분하게</option><option value="normal">보통</option><option value="sensitive">민감하게</option>

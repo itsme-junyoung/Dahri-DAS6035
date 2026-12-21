@@ -30,6 +30,7 @@ final class FakeDaemonClient: DahriDaemonClient, @unchecked Sendable {
         var undoneBatchIds: [String] = []
         var fetchHealthCalls = 0
         var askCalls = 0
+        var cacheOwners: [CacheOwner?] = []
         var cacheTokens: [String] = []
         var cachePreviewError: LoopbackError?
         var cacheError: LoopbackError?
@@ -103,7 +104,12 @@ final class FakeDaemonClient: DahriDaemonClient, @unchecked Sendable {
         return try res.get()
     }
 
-    func previewCache() async throws -> CachePreviewDTO {
+    func recheckCache(owner: CacheOwner, notify: Bool) async throws -> CacheRecheckDTO {
+        throw LoopbackError.unreachable("test")
+    }
+
+    func previewCache(owner: CacheOwner?) async throws -> CachePreviewDTO {
+        update { $0.cacheOwners.append(owner) }
         let state = snapshot()
         if let error = state.cachePreviewError { throw error }
         return try JSONDecoder().decode(CachePreviewDTO.self, from: Data(state.cachePreview.utf8))

@@ -90,14 +90,15 @@ class MaintenancePlanStore:
         with self._db.write_transaction() as conn:
             # Home previews run on page load. Expired, unclaimed fingerprints
             # have no audit value. Never collect manual plans or ledger history.
-            if domain == "clean" and ("instant_v1" in payload or "tool_v1" in payload):
+            if domain == "clean" and payload.keys() & {"instant_v1", "tool_v1", "ollama_update_v1"}:
                 conn.execute(
                     """
                     DELETE FROM maintenance_plans
                     WHERE domain = 'clean' AND consumed_at IS NULL AND expires_at < ?
                       AND batch_id IS NULL AND json_valid(payload_json)
                       AND (json_type(payload_json, '$.instant_v1') = 'array'
-                           OR json_type(payload_json, '$.tool_v1') = 'text')
+                           OR json_type(payload_json, '$.tool_v1') = 'text'
+                           OR json_type(payload_json, '$.ollama_update_v1') = 'text')
                       AND NOT EXISTS (SELECT 1 FROM maintenance_audit_log AS audit
                                       WHERE audit.plan_id = maintenance_plans.plan_id)
                     """,

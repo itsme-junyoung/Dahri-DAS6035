@@ -153,7 +153,7 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
     const card = screen.getByTestId("first-run-onboarding");
     expect(card).toBeInTheDocument();
     expect(card).toHaveTextContent("따리 시작하기");
-    expect(card).toHaveTextContent("내 파일은 건드리지 않고 먼저 써볼 수 있어요.");
+    expect(card).not.toHaveTextContent("건드리지 않");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByTestId("onboarding-step-1")).toBeInTheDocument();
     expect(screen.getByTestId("onboarding-step-2")).toBeInTheDocument();
@@ -161,7 +161,7 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
 
     // Step 1: Zero-Egress shield & healthy local engine in consumer copy
     expect(screen.getByTestId("onboarding-step-1")).toHaveTextContent(
-      "이 Mac에서만 안전하게 작동해요",
+      "이 Mac의 AI 모델",
     );
     expect(screen.getByTestId("onboarding-shield-status")).toHaveTextContent("외부 전송 없음");
     expect(screen.getByRole("button", { name: "기본 기능으로 시작" })).toBeEnabled();
@@ -171,7 +171,7 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
 
     // Step 2: Managed roots with exists badges & tabular file counts
     const rootsList = screen.getByTestId("onboarding-managed-roots");
-    expect(screen.getByTestId("onboarding-step-2")).toHaveTextContent("정리할 폴더를 확인해요");
+    expect(screen.getByTestId("onboarding-step-2")).toHaveTextContent("정리할 폴더");
     expect(rootsList).toHaveTextContent("/Users/example/Desktop");
     expect(rootsList).toHaveTextContent("확인됨");
     expect(rootsList).toHaveTextContent("파일 12개");
@@ -189,9 +189,9 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
 
     // Step 3: Consumer copy hides soft_only=True and raw sandbox path by default
     const step3 = screen.getByTestId("onboarding-step-3");
-    expect(step3).toHaveTextContent("샘플 파일로 먼저 써봐요");
+    expect(step3).toHaveTextContent("샘플로 시작하기");
     expect(step3).toHaveTextContent(
-      "샘플 3개로 태그 정리와 되돌리기를 바로 체험해 보세요. 내 폴더는 건드리지 않아요.",
+      "샘플 파일에 태그를 붙이고 되돌려 보세요.",
     );
     expect(step3).not.toHaveTextContent("soft_only=True");
     expect(screen.queryByTestId("onboarding-sandbox-path")).not.toBeInTheDocument();
@@ -290,7 +290,7 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
     await waitFor(() => {
       expect(failingUpdate).toHaveBeenCalledWith({ organization_mode: "move_and_rename" });
       expect(onNotify).toHaveBeenCalledWith(
-        expect.stringContaining("안전 기준에 따라 이 작업을 막았어요"),
+        expect.stringContaining("허용되지 않은 작업입니다"),
         "blocked",
       );
     });
@@ -650,10 +650,10 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
     await user.click(revealBtn);
     await waitFor(() => {
       expect(screen.getByTestId("palette-status-note")).toHaveTextContent(
-        "보호하는 폴더나 파일은 따리가 건드리지 않아요",
+        "보호 대상입니다",
       );
       expect(onNotify).toHaveBeenCalledWith(
-        expect.stringContaining("보호하는 폴더나 파일은 따리가 건드리지 않아요"),
+        expect.stringContaining("보호 대상입니다"),
         "blocked",
       );
     });

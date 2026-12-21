@@ -387,7 +387,7 @@ describe("Phase 4 regression suite", () => {
     await waitFor(() => {
       expect(screen.getByTestId("storage-trend-hero-chart")).toBeInTheDocument();
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "저장 공간 분석을 지금 완료하지 못했어요",
+        "저장 공간 분석을 마치지 못했습니다",
       );
     });
     expect(receivedSignals.length).toBeGreaterThanOrEqual(2);
@@ -569,7 +569,7 @@ describe("Phase 4 regression suite", () => {
         doc_url: "",
         details: { subcode: "E_QUARANTINE_BUSY" },
       }).title,
-    ).toBe("복원 대기함 작업이 이미 진행 중이에요");
+    ).toBe("복원 대기함 작업 중");
 
     expect(
       formatApiErrorKo({
@@ -580,7 +580,7 @@ describe("Phase 4 regression suite", () => {
         doc_url: "",
         details: { subcode: "E_QUARANTINE_STALE" },
       }).title,
-    ).toBe("확인하는 사이 복원 대기함 목록이 바뀌었어요");
+    ).toBe("복원 대기함 목록이 바뀌었습니다");
 
     expect(
       formatApiErrorKo({
@@ -591,7 +591,7 @@ describe("Phase 4 regression suite", () => {
         doc_url: "",
         details: { subcode: "E_INBOX_PATH_CHANGED" },
       }).title,
-    ).toBe("정리할 위치가 바뀌어 다시 확인이 필요해요");
+    ).toBe("정리할 위치가 바뀌었습니다");
   });
 
   it("defers StorageAuditView eval/scorecard fetch until devMode turns on in standalone render", async () => {

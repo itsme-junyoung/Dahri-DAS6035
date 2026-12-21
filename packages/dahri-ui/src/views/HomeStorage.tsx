@@ -1,8 +1,8 @@
 import { ChartColumn, ChevronDown, ChevronRight, HardDrive, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
-import { DahriApiError, getStorageProposals, previewCleanNow, previewTools, reviewWorktrees, runCleanNow, runTool } from "../lib/apiClient";
+import { DahriApiError, getStorageProposals, previewCleanNow, previewOllamaUpdate, previewTools, removeOllamaUpdate, reviewWorktrees, runCleanNow, runTool } from "../lib/apiClient";
 import { formatBytesSummaryKo } from "../lib/format";
-import type { CleanNowPreview, CleanNowResult, StorageProposals, ToolPreview, ToolResult, WorktreeSummary } from "../lib/types";
+import type { CleanNowPreview, CleanNowResult, StorageProposals, ToolPreview, ToolResult, UpdatePreview, WorktreeSummary } from "../lib/types";
 import type { PersonalHomeProps } from "./PersonalHome";
 import { CacheExclusions } from "./CacheExclusions";
 import "./HomeStorage.css";
@@ -28,7 +28,7 @@ function spaceChange(delta: number | null | undefined) {
     : (delta < 0 ? "−" : delta > 0 ? "+" : "") + size(Math.abs(delta));
 }
 
-function CleanResult({ result }: { result: CleanNowResult }) {
+function CleanResult({ result, installer = false }: { result: CleanNowResult; installer?: boolean }) {
   const { deleted_count, deleted_bytes, skipped_count, free_delta_bytes: delta } = result;
   return <>
     {deleted_count === 0 && !result.unrestored_files && !result.unrestored_stores ? <strong>{skipped_count}개 모두 건너뛰었습니다.</strong> : <>
@@ -36,7 +36,7 @@ function CleanResult({ result }: { result: CleanNowResult }) {
       {skipped_count > 0 && <span> · {skipped_count}개 건너뜀</span>}
     </>}
     <p>여유 공간 변화 {spaceChange(delta)}</p>
-    {!!result.deleted_groups?.length && <details className="cache-groups">
+    {!installer && !!result.deleted_groups?.length && <details className="cache-groups">
       <summary>삭제한 캐시 보기</summary>
       {result.deleted_groups.map(row => <span key={row.label}>{row.label} · {row.count}개 · {size(row.bytes)}</span>)}
     </details>}
@@ -57,13 +57,13 @@ function validPreview(preview: CleanNowPreview) {
 function cleanupFailure(error: unknown, stage: "preview" | "run"): State {
   if (error instanceof DahriApiError) {
     if (error.status === 409) {
-      return { phase: "failed", message: "다른 정리 작업이 끝나면 다시 점검하세요." };
+      return { phase: "failed", message: "다른 정리 작업이 진행 중입니다." };
     }
     if (stage === "run" && error.status === 403) {
-      return { phase: "failed", message: "정리 요청이 만료되었거나 유효하지 않습니다. 다시 점검해 주세요." };
+      return { phase: "failed", message: "점검 결과가 만료됐습니다. 다시 점검하세요." };
     }
     if (stage === "preview" && error.apiError.details?.subcode === "E_CACHE_OPEN_FILES_INCOMPLETE") {
-      return { phase: "failed", message: "열린 파일을 확인하지 못했습니다. 잠시 후 다시 점검하세요." };
+      return { phase: "failed", message: "열린 파일을 확인하지 못했습니다." };
     }
   }
   return stage === "run"
@@ -94,11 +94,16 @@ function useCacheCleanup(setBusy: Props["setBusy"]) {
   }, [state.phase]);
 
   async function run(token: string) {
+    if (!preview || preview.token !== token) return;
     setBusy(true);
     setState({ phase: "running" });
     try {
       const result = await runCleanNow(token);
-      if (![result.deleted_count, result.deleted_bytes, result.skipped_count].every(n => Number.isSafeInteger(n) && n >= 0)) {
+      const { deleted_count, deleted_bytes, skipped_count, unrestored_files = 0 } = result;
+      if (![deleted_count, deleted_bytes, skipped_count, unrestored_files].every(n => Number.isSafeInteger(n) && n >= 0)
+        || deleted_count + skipped_count + unrestored_files !== preview.groups.reduce((n, group) => n + group.count, 0)
+        || deleted_bytes > preview.groups.reduce((n, group) => n + group.bytes, 0)
+        || (deleted_count === 0) !== (deleted_bytes === 0)) {
         throw new Error("Unknown cleanup result");
       }
       setState({ phase: "done", result });
@@ -133,8 +138,6 @@ function CacheGroups({ groups }: Pick<CleanNowPreview, "groups">) {
       <b>{categories[key] ?? key} · {size(items.reduce((n, item) => n + item.bytes, 0))}</b>
       {items.map(group => <span key={group.label}>{group.label} {group.count}개 · {size(group.bytes)}</span>)}
     </div>)}
-    {groups.some(g => g.category === "compiler") &&
-      <p>다음 빌드나 실행 때 캐시를 다시 만들면서 시간이 더 걸릴 수 있습니다.</p>}
   </details>;
 }
 
@@ -143,9 +146,8 @@ function CacheCleanup({ cache, disabled, onHistory }: { onHistory: Props["onHist
   return <section aria-label="캐시 정리" aria-live="polite">
     <HardDrive size={20} aria-hidden="true" />
     <div>
-      <h2>{state.phase === "done" ? "캐시 정리 결과" : token ? "정리 가능한 캐시" : "캐시 정리"}</h2>
-      {state.phase === "checking" && <p>캐시를 점검합니다.</p>}
-      {state.phase === "running" && <p>캐시를 정리합니다.</p>}
+      <h2>{state.phase === "checking" ? "캐시 점검 중" : state.phase === "running" ? "캐시 정리 중"
+        : state.phase === "done" ? "캐시 정리 결과" : token ? "정리 가능한 캐시" : "캐시 정리"}</h2>
       {state.phase === "failed" && <p>{state.message}</p>}
       {state.phase === "failed" && state.unknownResult &&
         <button onClick={() => onHistory()} disabled={disabled}>정리 내역 보기</button>}
@@ -153,8 +155,8 @@ function CacheCleanup({ cache, disabled, onHistory }: { onHistory: Props["onHist
       {preview && (token ? <>
         <strong id="clean-now-amount" className="cache-amount">{amount}</strong>
         <CacheGroups groups={preview.groups} />
-        <p id="clean-now-warning">다시 만들 수 있는 캐시만 삭제합니다. 되돌릴 수 없습니다.</p>
-      </> : <p>{preview.partial ? "확인한 범위에 정리할 캐시가 없습니다." : "지금 정리할 캐시가 없습니다."}</p>)}
+        <p id="clean-now-warning">영구 삭제</p>
+      </> : !preview.partial && <p>정리할 캐시가 없습니다.</p>)}
       {preview?.partial && <p className="cache-note">일부 캐시만 점검했습니다.</p>}
     </div>
     {token ? <button className="talk-primary" aria-describedby="clean-now-amount clean-now-warning" disabled={disabled}
@@ -165,6 +167,58 @@ function CacheCleanup({ cache, disabled, onHistory }: { onHistory: Props["onHist
       <CacheExclusions rows={preview.exclusions} />
       {token && <button disabled={disabled} onClick={check}>다시 점검</button>}
     </div>}
+  </section>;
+}
+
+function InstallerProposal({ disabled, setBusy, onHistory, refreshSeq }: Pick<Props, "disabled" | "setBusy" | "onHistory" | "refreshSeq">) {
+  const [item, setItem] = useState<UpdatePreview>();
+  const [review, setReview] = useState(false);
+  const [state, setState] = useState<State>();
+  useEffect(() => {
+    if (state) return;
+    const controller = new AbortController();
+    setItem(undefined);
+    setReview(false);
+    void previewOllamaUpdate(controller.signal).then(data => {
+      if (!controller.signal.aborted && data?.token && data.version && Number.isSafeInteger(data.bytes) && data.bytes > 0) {
+        setItem(data);
+      }
+    }).catch(() => { /* No evidence, no proposal. */ });
+    return () => controller.abort();
+  }, [refreshSeq, state]);
+
+  async function remove(proposal: UpdatePreview) {
+    setBusy(true);
+    setState({ phase: "running" });
+    try {
+      const result = await removeOllamaUpdate(proposal.token);
+      if (!((result.deleted_count === 1 && result.deleted_bytes === proposal.bytes && !result.skipped_count)
+        || (result.deleted_count === 0 && result.deleted_bytes === 0 && (result.skipped_count === 1 || result.unrestored_files === 1)))) {
+        throw new Error("Invalid installer receipt");
+      }
+      setState({ phase: "done", result });
+    } catch (error) {
+      setState(cleanupFailure(error, "run"));
+    } finally { setBusy(false); }
+  }
+
+  if (!item) return null;
+  return <section aria-label="Ollama 설치 파일" aria-live="polite">
+    <HardDrive size={20} aria-hidden="true" />
+    <div>
+      <h2>Ollama 설치 파일</h2>
+      {!state && <p>{item.version} · {size(item.bytes)}{review && " · Ollama-darwin.zip"}</p>}
+      {state?.phase === "running" && <p>설치 파일 삭제 중</p>}
+      {state?.phase === "done" && <CleanResult result={state.result} installer />}
+      {state?.phase === "failed" && <p>{state.message}</p>}
+    </div>
+    {!state ? <div className="growth-actions">
+      {review ? <button disabled={disabled} onClick={() => void remove(item)}>ZIP 영구 삭제</button>
+        : <button disabled={disabled} onClick={() => setReview(true)}>검토하기</button>}
+      <button disabled={disabled} onClick={() => review ? setReview(false) : setItem(undefined)}>{review ? "취소" : "나중에"}</button>
+    </div> : state.phase === "failed" && (state.unknownResult ?
+      <button disabled={disabled} onClick={() => onHistory()}>정리 내역 보기</button> :
+      <button disabled={disabled} onClick={() => setState(undefined)}>다시 점검</button>)}
   </section>;
 }
 
@@ -212,10 +266,10 @@ function useProposals(refreshSeq: number) {
 }
 
 const toolScope = {
-  npm: "다운로드 캐시 전체 · 다시 다운로드할 수 있습니다.",
-  go: "빌드 캐시 전체 · 다음 빌드가 길어질 수 있습니다.",
-  uv: "사용하지 않는 캐시 · 패키지를 다시 받을 수 있습니다.",
-  pnpm: "참조되지 않는 패키지 · 다음 설치 때 다시 받을 수 있습니다.",
+  npm: "다운로드 캐시 전체",
+  go: "빌드 캐시 전체 · 다음 빌드가 느려질 수 있습니다.",
+  uv: "미사용 캐시",
+  pnpm: "미참조 패키지",
 };
 
 function ToolCleanup({ disabled, setBusy, onChecking }: Pick<Props, "disabled" | "setBusy"> & { onChecking: (active: boolean) => void }) {
@@ -247,24 +301,24 @@ function ToolCleanup({ disabled, setBusy, onChecking }: Pick<Props, "disabled" |
   }
 
   const retry = () => { setPreview(undefined); setResult(undefined); setRevision(n => n + 1); };
-  if (running) return <p role="status">{running} 캐시를 정리합니다.</p>;
+  if (running) return <p role="status">{running} 캐시 정리 중</p>;
   if (result !== undefined || !preview?.items.length) return <div role="status">
     <p>{result !== undefined
       ? result?.outcome === "completed" ? `${result.tool} 명령 완료 · 여유 공간 변화 ${spaceChange(result.free_delta_bytes)}`
         : result?.outcome === "skipped" ? "사용 중이거나 점검한 범위가 달라 건너뛰었습니다." : "도구 실행 결과를 확인하지 못했습니다."
-      : preview === undefined ? "도구 캐시를 점검합니다." : !preview ? "점검하지 못했습니다."
-        : preview.partial ? "사용 중이거나 범위를 확인하지 못한 도구는 제외했습니다." : "정리할 도구 캐시가 없습니다."}</p>
+      : preview === undefined ? "도구 캐시 점검 중" : !preview ? "점검하지 못했습니다."
+        : preview.partial ? "일부 도구를 제외했습니다." : "정리할 도구 캐시가 없습니다."}</p>
     {result === undefined && <CacheExclusions rows={preview?.exclusions} />}
     {preview !== undefined && <button disabled={disabled} onClick={retry}>도구 다시 점검</button>}
   </div>;
   return <>
-    <p>각 도구가 직접 정리합니다. 사용량 중 일부만 줄어들 수 있으며 되돌릴 수 없습니다.</p>
+    <p>도구별 명령으로 영구 삭제합니다.</p>
     {preview.items.map(item => <div key={item.tool} className="tool-row">
       <div><b>{item.tool} · {size(item.occupied_bytes ?? item.bytes)} 사용 중</b><p id={"scope-" + item.tool}>{toolScope[item.tool]}</p></div>
       <button disabled={disabled} aria-describedby={"scope-" + item.tool} onClick={() => void run(item)}>{item.tool} 정리</button>
     </div>)}
     <CacheExclusions rows={preview.exclusions} />
-    {preview.partial && !preview.exclusions?.length && <p>사용 중이거나 범위를 확인하지 못한 도구는 제외했습니다.</p>}
+    {preview.partial && !preview.exclusions?.length && <p>일부 도구를 제외했습니다.</p>}
     <button disabled={disabled} onClick={retry}>도구 다시 점검</button>
   </>;
 }
@@ -338,12 +392,13 @@ export function HomeStorage(props: Props) {
         </button>
         {tools && <ToolCleanup disabled={disabled || cache.state.phase === "checking"} setBusy={setBusy} onChecking={setCheckingTools} />}
       </div>
-      <section aria-label="따리의 제안">
+      <InstallerProposal {...props} disabled={disabled || checkingTools || cache.state.phase === "checking"} />
+      {(item || failed || loading) && <section aria-label="따리의 제안">
         <TrendingUp size={20} aria-hidden="true" />
         <div>
           <h2>따리의 제안</h2>
           {failed ? <><p>제안을 불러오지 못했습니다.</p><button disabled={disabled} onClick={retry}>제안 다시 확인</button></>
-            : loading ? <p>제안을 확인합니다.</p> : !item ? <p>지금 검토할 제안이 없습니다.</p> : <>
+            : loading ? <p>제안 확인 중</p> : item && <>
               <strong>{item.summary}</strong>
               {review === item.id && <Evidence key={item.id} {...props} item={item} />}
               {total > 1 && <button className="growth-next" disabled={disabled} onClick={() => { setReview(undefined); next(); }}>
@@ -356,7 +411,7 @@ export function HomeStorage(props: Props) {
             onClick={() => setReview(review === item.id ? undefined : item.id)}>{review === item.id ? "접기" : "검토하기"}</button>
           <button disabled={disabled} onClick={() => { setReview(undefined); defer(); }}>나중에</button>
         </div>}
-      </section>
+      </section>}
       <section aria-label="저장 공간 분석">
         <ChartColumn size={20} aria-hidden="true" />
         <div className="storage-links">

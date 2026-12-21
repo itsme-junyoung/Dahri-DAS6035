@@ -33,6 +33,30 @@ struct ManualCacheTests {
         #expect(client.snapshot().cacheTokens == ["demo.once"])
     }
 
+    @Test func notificationKeepsOneOwnerUntilClosedAndRejectsMixedScopes() async {
+        let client = FakeDaemonClient()
+        let store = MenuBarPopoverStore(client: client, logsDirectory: FileManager.default.temporaryDirectory)
+        store.daemonReachable = true
+        store.isPopoverVisible = true
+        await store.previewCache()
+        store.focusCache(.chrome)
+        await store.cleanCache()
+        await store.previewCache()
+        guard case .failed = store.cachePhase else { Issue.record("Unexpected owner"); return }
+        client.update { $0.cachePreview = #"{"token":"chrome.once","groups":[{"label":"Chrome · HTTP","count":2,"bytes":2048}],"partial":false}"# }
+        await store.previewCache(recheck: true)
+        #expect(client.snapshot().cacheTokens.isEmpty)
+        #expect(client.snapshot().cacheOwners == [nil, .chrome, .chrome])
+        await store.cleanCache()
+        #expect(client.snapshot().cacheTokens == ["chrome.once"])
+        store.isPopoverVisible = false
+        store.isPopoverVisible = true
+        await store.previewCache(recheck: true)
+        #expect(store.cacheOwner == .chrome)
+        store.isPopoverVisible = false
+        #expect(store.cacheOwner == nil)
+    }
+
     @Test func busyPreviewRequiresAnotherCheck() async {
         let client = FakeDaemonClient()
         let store = MenuBarPopoverStore(client: client, logsDirectory: FileManager.default.temporaryDirectory)

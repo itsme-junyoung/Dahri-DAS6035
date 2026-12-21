@@ -133,12 +133,12 @@ export function RecipePreviewDialog({ target, onClose, onNotify, onOpenLedger, o
           {quarantine ? <FolderInput size={20} /> : <AlertTriangle size={20} className="text-[var(--blocked)]" />}
           <h2 id="recipe-preview-title" className="text-lg font-semibold">{preview?.label_ko ?? "정리"} 미리보기</h2>
         </header>
-        {loading && <div role="status" className="steward-secondary">비울 수 있는 항목을 확인하고 있어요…</div>}
+        {loading && <div role="status" className="steward-secondary">정리 항목 확인 중</div>}
         {error && <p role="alert" className="text-[var(--blocked)]">{error}</p>}
         {preview && <div className="space-y-2">
           {preview.available
             ? <p className="tnum">{preview.preview_summary_ko}</p>
-            : <p role="status">{preview.unavailable_reason_ko || "지금은 이 항목을 정리할 수 없어요."}</p>}
+            : <p role="status">{preview.unavailable_reason_ko || "지금은 정리할 수 없습니다."}</p>}
           {preview.available && !preview.reversible && (
             <div
               role="note"
@@ -152,8 +152,7 @@ export function RecipePreviewDialog({ target, onClose, onNotify, onOpenLedger, o
             >
               <AlertTriangle size={14} className="shrink-0 mt-0.5 text-[var(--blocked)]" aria-hidden="true" />
               <span>
-                복원 대기함으로 옮기지 않고 도구 자체 명령으로 즉시 정리해요. 실행한 뒤에는 되돌릴 수 없어요.
-                {isGcRecipe ? " (최대 120초 제한으로 실행해요)" : ""}
+                영구 삭제{isGcRecipe ? " · 최대 120초" : ""}
               </span>
             </div>
           )}
@@ -168,7 +167,7 @@ export function RecipePreviewDialog({ target, onClose, onNotify, onOpenLedger, o
             <span className="min-w-0 break-all">{item.label}</span>
             {item.bytes != null && <span className="tnum whitespace-nowrap steward-secondary">{formatBytesSummaryKo(item.bytes, "iec")}</span>}
           </li>)}</ul>
-          {preview && <p className="mt-2 text-xs steward-secondary">{preview.reversibility_note_ko}</p>}
+          {preview?.reversible && <p className="mt-2 text-xs steward-secondary">{preview.reversibility_note_ko}</p>}
         </section>}
         {!personalItems && (quarantine || isSimctlRuntime) && candidates.length > 0 && (
           <fieldset

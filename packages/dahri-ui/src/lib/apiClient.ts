@@ -17,6 +17,7 @@ import type {
   CareRule,
   ChatStatus,
   CleanNowPreview,
+  UpdatePreview,
   StorageProposals, WorktreeSummary, ToolPreview, ToolResult,
   CleanNowResult,
   CleanPlanRequest,
@@ -1248,6 +1249,16 @@ export function previewTools(signal: AbortSignal) {
 
 export function runTool(token: string) {
   return cleanupRequest<ToolResult>("/api/v1/maintenance/clean-now/tools/run", {
+    method: "POST", body: JSON.stringify({ token }),
+  });
+}
+
+export function previewOllamaUpdate(signal: AbortSignal) {
+  return apiRequest<UpdatePreview | null>("/api/v1/maintenance/clean-now/ollama", { cache: "no-store", signal });
+}
+
+export function removeOllamaUpdate(token: string) {
+  return cleanupRequest<CleanNowResult>("/api/v1/maintenance/clean-now/ollama/run", {
     method: "POST", body: JSON.stringify({ token }),
   });
 }
