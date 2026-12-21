@@ -353,11 +353,11 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     await user.click(within(dialog).getByTestId("settings-tab-care"));
     expect(await within(dialog).findByText("스크린샷 자동 정리")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "지금 점검" }));
-    expect(await within(dialog).findByText("새로 확인할 일이 없어요.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("새 제안이 없습니다.")).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST" && c.path === "care/check")).toBe(true);
 
     await user.click(within(dialog).getByRole("button", { name: "중지" }));
-    expect(await within(dialog).findByText("반복을 중지했어요.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("반복을 중지했습니다.")).toBeInTheDocument();
     expect(calls.some((c) => c.method === "DELETE" && c.path === "care/rules/rule-1")).toBe(true);
 
     await user.click(within(dialog).getByRole("button", { name: "원래 위치로 복원" }));
@@ -688,14 +688,15 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     expect(enabledToggle).toHaveAttribute("aria-checked", "true");
     expect(enabledToggle).toHaveTextContent("켬");
     expect(within(dialog).getByTestId("care-trash-sentinel-enabled-section")).toHaveTextContent(
-      "앱 삭제 시 남은 파일 자동 안내",
+      "앱 삭제 후 남은 파일 안내",
     );
 
     expect(watchTrashToggle).toHaveAttribute("aria-checked", "false");
     expect(watchTrashToggle).toHaveTextContent("끔");
     expect(within(dialog).getByTestId("care-trash-sentinel-watch-trash-section")).toHaveTextContent(
-      "휴지통 보조 감시 (전체 디스크 접근 필요)",
+      "휴지통도 확인",
     );
+    expect(watchTrashToggle).toHaveAccessibleDescription(/전체 디스크 접근 권한/);
 
     // Toggle watch_trash ON -> persists true
     await waitFor(() => expect(watchTrashToggle).toBeEnabled());

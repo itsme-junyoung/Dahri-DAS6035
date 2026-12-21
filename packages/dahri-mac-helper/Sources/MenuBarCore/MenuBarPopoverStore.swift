@@ -45,11 +45,19 @@ public struct MenuActivity: Sendable {
 @Observable
 public final class MenuBarPopoverStore {
     public var isPopoverVisible: Bool = false {
-        didSet { if !isPopoverVisible { discardCachePreview() } }
+        didSet {
+            if !isPopoverVisible {
+                discardCachePreview()
+                if case .idle = cachePhase { cacheOwner = nil }
+            }
+        }
     }
     public private(set) var cachePhase = CachePhase.idle {
         didSet { notifyMascotIfChanged() }
     }
+    public private(set) var cacheOwner: CacheOwner?
+    public private(set) var pendingCacheOwner: CacheOwner?
+    public private(set) var cacheExclusions: [CacheExclusionDTO] = []
     private var cacheToken: String?
     private var cacheGeneration = 0
     public var daemonReachable: Bool = false {
@@ -513,6 +521,24 @@ extension MenuBarPopoverStore {
         }
     }
 
+    public func focusCache(_ owner: CacheOwner) {
+        // A notification must not dismiss an unresolved receipt.
+        switch cachePhase {
+        case .running, .failed(_, true):
+            pendingCacheOwner = owner
+            return
+        case let .done(result) where (result.unrestored_files ?? 0) > 0 ||
+            (result.unrestored_stores ?? 0) > 0 || (result.interrupted_stores ?? 0) > 0:
+            pendingCacheOwner = owner
+            return
+        default: break
+        }
+        discardCachePreview()
+        pendingCacheOwner = nil
+        cacheOwner = owner
+        cachePhase = .idle
+    }
+
     public func previewCache(recheck: Bool = false) async {
         guard isPopoverVisible, daemonReachable, !isOrganizing, !isUndoing else { return }
         switch cachePhase {
@@ -520,13 +546,22 @@ extension MenuBarPopoverStore {
         case .idle: break
         default: guard recheck else { return }
         }
+        if recheck, let owner = pendingCacheOwner {
+            pendingCacheOwner = nil
+            cacheOwner = owner
+        }
         cacheGeneration += 1
         let generation = cacheGeneration
         cacheToken = nil
+        cacheExclusions = []
         cachePhase = .checking
         do {
-            let data = try await client.previewCache()
+            let data = try await client.previewCache(owner: cacheOwner)
             guard generation == cacheGeneration else { return }
+            if let owner = cacheOwner, !data.groups.allSatisfy({ $0.label.hasPrefix(owner.rawValue + " · ") }) {
+                throw LoopbackError.decodeFailed
+            }
+            cacheExclusions = data.exclusions ?? []
             if data.groups.isEmpty && data.token == nil {
                 cachePhase = .empty(partial: data.partial)
                 return
@@ -546,10 +581,10 @@ extension MenuBarPopoverStore {
             cachePhase = .ready(bytes: bytes, count: count, partial: data.partial)
         } catch LoopbackError.httpStatus(409), LoopbackError.api(409, _) {
             guard generation == cacheGeneration else { return }
-            cachePhase = .failed("다른 정리 작업이 끝나면 다시 점검하세요.", unknown: false)
+            cachePhase = .failed("다른 정리 작업이 진행 중입니다.", unknown: false)
         } catch {
             guard generation == cacheGeneration else { return }
-            cachePhase = .failed("캐시를 점검하지 못했습니다. 잠시 후 다시 점검하세요.", unknown: false)
+            cachePhase = .failed("캐시를 점검하지 못했습니다.", unknown: false)
         }
     }
 
@@ -562,14 +597,16 @@ extension MenuBarPopoverStore {
             let receipt = try await client.cleanCache(token: token)
             guard (0...count).contains(receipt.deleted_count),
                   (0...bytes).contains(receipt.deleted_bytes),
-                  (0...(count - receipt.deleted_count)).contains(receipt.skipped_count)
+                  (0...(count - receipt.deleted_count)).contains(receipt.skipped_count),
+                  (receipt.unrestored_files ?? 0) == count - receipt.deleted_count - receipt.skipped_count,
+                  (receipt.deleted_count == 0) == (receipt.deleted_bytes == 0)
             else { throw LoopbackError.decodeFailed }
             cachePhase = .done(receipt)
             if receipt.deleted_count > 0 { onActionCompleted?() }
         } catch LoopbackError.httpStatus(403), LoopbackError.api(403, _) {
-            cachePhase = .failed("점검 결과가 만료됐습니다. 다시 점검하세요.", unknown: false)
+            cachePhase = .failed("점검 결과가 만료됐습니다.", unknown: false)
         } catch LoopbackError.httpStatus(409), LoopbackError.api(409, _) {
-            cachePhase = .failed("다른 정리 작업이 끝나면 다시 점검하세요.", unknown: false)
+            cachePhase = .failed("다른 정리 작업이 진행 중입니다.", unknown: false)
         } catch {
             cachePhase = .failed("정리 결과를 확인하지 못했습니다.", unknown: true)
         }

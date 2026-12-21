@@ -14,6 +14,7 @@ from dahri_core.ledger.wal_ledger import (
     QUARANTINE_UNDO_BLOCKED,
     TransactionalLedger,
 )
+from dahri_core.maintenance.clean_now import CleanNowResult
 from dahri_core.maintenance.plans import AUDIT_SIZE_SQL
 from dahri_core.onboarding.sample_seed import SAMPLE_PROMPT_HASH
 from dahri_core.orchestrator.router import CATEGORY_LABELS_KO
@@ -186,6 +187,59 @@ def _build_audit_title(
     if outcome == "handoff":
         return f"{base} (터미널 안내)"
     return base
+
+
+def _cleanup_receipt(
+    *, plan_id: str, executed_at: str, outcome: str, detail: str | None, installer: bool = False,
+) -> LedgerTimelineItem:
+    source = "Ollama 설치 파일" if installer else "캐시 정리"
+    try:
+        result = CleanNowResult.model_validate_json(detail or "")
+    except ValueError:
+        title = f"{source} · 결과 미확인"
+        count = 0
+        outcome = "attention"
+    else:
+        count = result.deleted_count
+        title = f"{source} · {count}개 삭제"
+        if result.skipped_count:
+            title += f" · {result.skipped_count}개 건너뜀"
+        if result.interrupted_stores:
+            title += f" · 중단 {result.interrupted_stores}곳"
+        if result.unrestored_files:
+            title += f" · 파일 {result.unrestored_files}개 복구 실패"
+        if result.unrestored_stores:
+            title += f" · 원래 위치로 복구 실패 {result.unrestored_stores}곳"
+        delta = result.free_delta_bytes
+        change = format_bytes_ko(delta, iec=True)
+        if delta is not None and delta > 0:
+            change = "+" + change
+        title += f" · 삭제량 {format_bytes_ko(result.deleted_bytes, iec=True)} · 여유 공간 변화 {change}"
+    timestamp = _safe_iso(executed_at)
+    return LedgerTimelineItem(
+        id=f"maint:plan:{plan_id}", source="maintenance_audit_log", domain="clean",
+        category="cache_build", title_ko=title, status=outcome, outcome=outcome, plan_id=plan_id,
+        item_count=count, created_at=timestamp, completed_at=timestamp, sort_timestamp=timestamp,
+    )
+
+
+def latest_cache_attempt(db: Database) -> LedgerTimelineItem | None:
+    """Find the Home/menu action before applying any cross-ledger history limit."""
+    with db.read_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT plan_id, executed_at, outcome, detail_json
+            FROM maintenance_audit_log
+            WHERE domain = 'clean' AND action_id = 'clean_now'
+            ORDER BY executed_at DESC, rowid DESC LIMIT 1
+            """
+        ).fetchone()
+    if row is None:
+        return None
+    return _cleanup_receipt(
+        plan_id=row["plan_id"], executed_at=row["executed_at"],
+        outcome=row["outcome"], detail=row["detail_json"],
+    )
 
 
 def _cleanup_run_reclaimed(row: sqlite3.Row) -> int:
@@ -472,7 +526,12 @@ def query_ledger_timeline(
         audit_params: list[Any] = []
         if completed_only:
             out_ph = ", ".join("?" for _ in _COMPLETED_AUDIT_OUTCOMES)
-            audit_where = f"WHERE m.outcome IN ({out_ph})"
+            # These one-shot actions record a final receipt even when nothing was deleted.
+            audit_where = f"""
+                WHERE m.outcome IN ({out_ph})
+                   OR (m.domain = 'clean' AND m.action_id IN ('clean_now', 'ollama_update', 'tool_cache')
+                       AND m.outcome IN ('attention', 'skipped'))
+            """
             audit_params.extend(_COMPLETED_AUDIT_OUTCOMES)
         audit_rows = conn.execute(
             f"""
@@ -487,7 +546,7 @@ def query_ledger_timeline(
                 GROUP_CONCAT(DISTINCT m.outcome) AS outcomes_joined,
                 GROUP_CONCAT(DISTINCT m.action_id) AS action_ids_joined,
                 MAX(m.executed_at) AS executed_at,
-                MAX(CASE WHEN m.action_id = 'clean_now' AND json_valid(m.detail_json)
+                MAX(CASE WHEN m.action_id IN ('clean_now', 'ollama_update') AND json_valid(m.detail_json)
                     THEN m.detail_json END) AS clean_now_result,
                 MAX(CASE WHEN m.action_id = 'tool_cache' AND json_valid(m.detail_json)
                     THEN m.detail_json END) AS tool_result,
@@ -497,7 +556,7 @@ def query_ledger_timeline(
             LEFT JOIN action_batches b ON b.batch_id = m.batch_id
             {audit_where}
             GROUP BY COALESCE(m.batch_id, 'plan:' || m.plan_id)
-            ORDER BY MAX(m.executed_at) DESC
+            ORDER BY MAX(m.executed_at) DESC, MAX(m.rowid) DESC
             LIMIT ?
             """,
             (*audit_params, fetch_limit),
@@ -552,6 +611,15 @@ def query_ledger_timeline(
                     batch_items_by_id[batch_id] = existing.model_copy(update=update_fields)
                 continue
 
+            if "clean_now" in action_ids or "ollama_update" in action_ids:
+                timeline_items.append(
+                    _cleanup_receipt(
+                        plan_id=ar["plan_id"], executed_at=ar["executed_at"], outcome=outcome,
+                        detail=ar["clean_now_result"], installer="ollama_update" in action_ids,
+                    )
+                )
+                continue
+
             audit_reversibility: LedgerTimelineReversibility = (
                 "finder_trash" if outcome in ("trashed", "swapped") else "none"
             )
@@ -560,28 +628,13 @@ def query_ledger_timeline(
             item_count = int(ar["item_count"] or 0)
             if ar["tool_result"]:
                 result = json.loads(ar["tool_result"])
+                if result["outcome"] == "unknown":
+                    # A command timeout says nothing about whether files were removed.
+                    outcome = "attention"
                 label = {"completed": "명령 완료", "skipped": "건너뜀", "unknown": "결과 미확인"}
                 title = f"{result['tool']} 캐시 정리 · {label[result['outcome']]}"
                 if (delta := result["free_delta_bytes"]) is not None:
                     title += f" · 여유 공간 변화 {format_bytes_ko(delta, iec=True)}"
-                target_paths = []
-            if ar["clean_now_result"]:
-                result = json.loads(ar["clean_now_result"])
-                item_count = int(result["deleted_count"])
-                title = f"캐시 정리 · {item_count}개 삭제"
-                if result["skipped_count"]:
-                    title += f" · {result['skipped_count']}개 건너뜀"
-                if result.get("interrupted_stores"):
-                    title += f" · 중단 {result['interrupted_stores']}곳"
-                if result.get("unrestored_files"):
-                    title += f" · 파일 {result['unrestored_files']}개 복구 실패"
-                if result.get("unrestored_stores"):
-                    title += f" · 원래 위치로 복구 실패 {result['unrestored_stores']}곳"
-                delta = result["free_delta_bytes"]
-                change = format_bytes_ko(delta, iec=True)
-                if delta is not None and delta > 0:
-                    change = "+" + change
-                title += f" · 삭제량 {format_bytes_ko(result['deleted_bytes'], iec=True)} · 여유 공간 변화 {change}"
                 target_paths = []
             timeline_items.append(
                 LedgerTimelineItem(
@@ -765,4 +818,4 @@ def query_ledger_timeline(
     )
 
 
-__all__ = ["query_ledger_timeline"]
+__all__ = ["latest_cache_attempt", "query_ledger_timeline"]

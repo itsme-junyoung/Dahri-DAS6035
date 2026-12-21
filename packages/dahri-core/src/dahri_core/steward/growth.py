@@ -35,9 +35,9 @@ class GrowthSuggestions(BaseModel):
 def _advice(subject: WatchSubjectDef) -> str:
     sid = subject.subject_id
     if sid.startswith(WORKTREE_PREFIX):
-        return "작업 폴더는 보호합니다. Git에서 커밋하지 않은 변경과 병합 여부를 확인하세요."
+        return "Git에서 미커밋 변경과 병합 여부를 확인하세요."
     if sid.startswith("path:agent_"):
-        return "도구의 작업 기록을 보호합니다. 앱 설정에서 보관할 기록을 확인하세요."
+        return "앱 설정에서 보관할 작업 기록을 확인하세요."
     if sid == "app:docker":
         return "실행 중인 컨테이너와 가상 머신을 확인한 뒤 빌드 캐시를 검토하세요."
     if sid == "path:ollama_models":
@@ -48,7 +48,7 @@ def _advice(subject: WatchSubjectDef) -> str:
         if subject.recipe_ids:
             return "저장 공간 분석에서 프로젝트별 빌드 캐시를 검토하세요."
         return "저장 공간 분석에서 용량이 큰 하위 폴더를 확인하세요."
-    return "저장 공간 분석에서 다시 만들 수 있는 캐시만 검토하세요."
+    return "저장 공간 분석에서 캐시를 확인하세요."
 
 
 def growth_by_subject(

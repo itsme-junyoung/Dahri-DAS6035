@@ -105,7 +105,7 @@ const BATCH_SKIP_REASON_KO: Record<BatchDecideSkipReason, string> = {
   PII_REQUIRES_INDIVIDUAL_REVIEW: "개인정보가 있어 따로 확인해야 해요",
   INVALID_STATUS: "이미 정리했거나 대기 상태가 아니에요",
   ALREADY_COMMITTING: "다른 요청에서 이미 정리하고 있어요",
-  TOCTOU_ANCHOR_DRIFT: "확인하는 사이 파일이 바뀌어 안전하게 건너뛰었어요",
+  TOCTOU_ANCHOR_DRIFT: "파일이 바뀌어 건너뛰었습니다",
   DESTINATION_CHANGED: "정리할 위치가 달라졌어요. 새 경로를 다시 검토해 주세요.",
   POLICY_DENIED: "안전 기준에 맞지 않아 건너뛰었어요",
 };
@@ -1468,7 +1468,7 @@ export function ActionInboxView({
                   </p>
                   {bulkResultBanner.skipped.length > 0 && (
                     <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-                      아래 {bulkResultBanner.skipped.length}개는 안전을 위해 건너뛰었어요. 원본 파일은 그대로예요.
+                      {bulkResultBanner.skipped.length}개 건너뜀
                     </p>
                   )}
                 </div>
@@ -1553,7 +1553,7 @@ export function ActionInboxView({
                   ? "이 분류 계획은 대기 목록에서 빠졌어요" : "확인할 파일을 골라 주세요"}
               </p>
               <p className="text-[13px]" style={{ color: "var(--ink-secondary)" }}>
-                바뀔 위치와 태그, 안전 확인 결과를 본 뒤에만 파일을 정리해요.
+                위치와 태그를 확인하세요.
               </p>
             </div>
           </div>

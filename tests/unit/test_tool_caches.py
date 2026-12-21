@@ -1,5 +1,8 @@
 """Only private HOME fixtures. Never invoke a host tool from the unit suite."""
 
+import base64
+import hashlib
+import json
 import time
 from pathlib import Path
 
@@ -25,6 +28,8 @@ def commands(client, monkeypatch):
     def execute(argv, **kwargs):
         if argv[-1] == "version":
             return 0, "go version go1.25.2 darwin/arm64", "", False
+        if argv[-1] == "--version":
+            return 0, "11.0.0", "", False
         calls.append((argv, kwargs))
         return 0, "", "", False
 
@@ -162,3 +167,75 @@ def test_unknown_npm_storage_version_is_explicit(client, commands, monkeypatch):
     result = client.get(URL).json()
     assert not result["items"]
     assert result["exclusions"][0]["reason"] == "unsupported"
+
+
+def npm_pair(url: str = "https://registry.npmjs.org/demo", public: bool = True):
+    data = json.dumps({"name": url.rpartition("/")[2], "versions": {}}).encode()
+    key = "make-fetch-happen:request-cache:" + url
+    content = hashlib.sha512(data).digest()
+    entry = json.dumps(
+        {
+            "key": key,
+            "size": len(data),
+            "time": 1700000000000,
+            "integrity": "sha512-" + base64.b64encode(content).decode(),
+            "metadata": {
+                "url": url,
+                "reqHeaders": {},
+                "resHeaders": {
+                    "cache-control": "public, max-age=300" if public else "private",
+                    "content-type": "application/json",
+                },
+            },
+        }
+    ).encode()
+    index = b"\n" + hashlib.sha1(entry).hexdigest().encode() + b"\t" + entry
+
+    def path(folder, digest):
+        return ".npm/_cacache/" + folder + "/" + "/".join((digest[:2], digest[2:4], digest[4:]))
+
+    return (
+        old(path("index-v5", hashlib.sha256(key.encode()).hexdigest()), index),
+        old(path("content-v2/sha512", content.hex()), data),
+    )
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "https://registry.npmjs.org.example.invalid/demo",
+        "file:///local/demo",
+        "https://registry.npmjs.org/@team%2fdemo",
+        "private",
+        "orphan",
+        "corrupt",
+        "checksum",
+    ],
+)
+def test_npm_refuses_the_whole_unverified_store(client, commands, other):
+    index, content = npm_pair()
+    if other == "private":
+        npm_pair("https://registry.npmjs.org/another", public=False)
+    elif other == "orphan":
+        old(".npm/_cacache/content-v2/sha512/aa/bb/" + "f" * 124, b"unknown")
+    elif other == "corrupt":
+        content.write_bytes(b"x" * content.stat().st_size)
+    elif other == "checksum":
+        index.write_bytes(index.read_bytes() + b" ")
+    else:
+        npm_pair(other)
+    result = client.get(URL).json()
+    assert not result["items"] and result["exclusions"][0]["reason"] == "unverified"
+    assert index.exists() and content.exists() and not commands
+
+
+def test_npm_verified_store_rechecks_before_command(client, commands):
+    npm_pair()
+    (item,) = client.get(URL).json()["items"]
+    assert item["tool"] == "npm"
+    assert client.post(URL + "/run", json={"token": item["token"]}).json()["outcome"] == "completed"
+    assert commands[0][0][-5:-1] == ["cache", "clean", "--force", "--cache"]
+    (item,) = client.get(URL).json()["items"]
+    npm_pair("file:///local/demo")
+    assert client.post(URL + "/run", json={"token": item["token"]}).json()["outcome"] == "skipped"
+    assert len(commands) == 1

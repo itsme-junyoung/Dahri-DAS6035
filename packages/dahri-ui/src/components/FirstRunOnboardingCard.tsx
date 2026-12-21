@@ -55,20 +55,20 @@ const ORGANIZATION_MODE_OPTIONS: Array<{
     id: "tag_in_place",
     title: "태그만 붙이기",
     description:
-      "파일 위치와 이름은 그대로 두고 Finder 태그를 달고 검색할 수 있게 정리해요.",
+      "Finder에서 태그로 파일을 찾습니다.",
   },
   {
     id: "rename_in_place",
     title: "이름만 다듬기",
     recommended: true,
     description:
-      "현재 폴더에서 파일 이름을 알기 쉽게 바꾸고 태그를 붙여요.",
+      "현재 폴더에서 이름과 태그를 정리합니다.",
   },
   {
     id: "move_and_rename",
     title: "폴더로 옮기고 이름 다듬기",
     description:
-      "주제별 폴더로 모으면서 파일명과 태그를 함께 정리해요.",
+      "주제별 폴더로 옮기고 태그도 붙입니다.",
   },
 ];
 
@@ -94,7 +94,7 @@ export function FirstRunOnboardingCard({
   const [chatBusy, setChatBusy] = useState(false);
   const [busyAction, setBusyAction] = useState<BusyAction>(null);
 
-  const zeroEgressActive = governance ? governance.zero_egress_active : true;
+  const zeroEgressActive = governance?.zero_egress_active === true;
   const organizationMode = resolveGovernanceMode(governance);
   const sampleSeeded = Boolean(governance?.sample_seeded);
   const managedRoots = governance?.w1_managed_roots ?? [];
@@ -127,7 +127,7 @@ export function FirstRunOnboardingCard({
       () => onUpdateGovernance({ organization_mode: mode }),
       () => {
         onNotify(
-          `기본 정리 방식을 '${opt?.title ?? mode}'로 바꿨어요.`,
+          `기본 정리 방식 · ${opt?.title ?? mode}`,
           "safe",
         );
       },
@@ -145,7 +145,7 @@ export function FirstRunOnboardingCard({
       () => onUpdateGovernance({ w1_managed_roots: nextPaths }),
       () => {
         onNotify(
-          "macOS 스크린샷 폴더를 연결했어요. '이름만 다듬기'와 함께 쓰면 깔끔해요.",
+          "스크린샷 폴더를 연결했습니다.",
           "safe",
         );
       },
@@ -184,12 +184,6 @@ export function FirstRunOnboardingCard({
             >
               따리 시작하기
             </h2>
-            <p
-              className="text-[14px] leading-[1.55] max-w-[65ch]"
-              style={{ color: "var(--ink-secondary)" }}
-            >
-              내 파일은 건드리지 않고 먼저 써볼 수 있어요.
-            </p>
           </div>
         </header>
 
@@ -220,7 +214,7 @@ export function FirstRunOnboardingCard({
                     className="text-[15px] font-semibold leading-[1.35] tracking-[-0.015em]"
                     style={{ color: "var(--ink-primary)" }}
                   >
-                    이 Mac에서만 안전하게 작동해요
+                    이 Mac의 AI 모델
                   </h3>
                   <span
                     className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[4px] border text-[12px] font-medium"
@@ -240,7 +234,7 @@ export function FirstRunOnboardingCard({
                     data-testid="onboarding-shield-status"
                   >
                     <ShieldCheck size={14} strokeWidth={1.5} aria-hidden="true" />
-                    {zeroEgressActive ? "외부 전송 없음" : "보안 상태 확인 중"}
+                    {zeroEgressActive ? "파일 외부 전송 없음" : "전송 설정 미확인"}
                   </span>
                 </div>
 
@@ -270,7 +264,7 @@ export function FirstRunOnboardingCard({
                   className="text-[15px] font-semibold leading-[1.35] tracking-[-0.015em]"
                   style={{ color: "var(--ink-primary)" }}
                 >
-                  정리할 폴더를 확인해요
+                  정리할 폴더
                 </h3>
 
                 {/* Managed Roots List */}
@@ -352,8 +346,8 @@ export function FirstRunOnboardingCard({
                     }}
                   >
                     {governance
-                      ? "아직 등록한 폴더가 없어요. 폴더 · 보호 설정에서 추가해 주세요."
-                      : "정리할 폴더를 불러오고 있어요."}
+                      ? "‘폴더 · 보호’ 설정에서 폴더를 추가하세요."
+                      : "폴더 확인 중…"}
                   </p>
                 )}
 
@@ -373,7 +367,7 @@ export function FirstRunOnboardingCard({
                         style={{ color: "var(--pending)" }}
                       >
                         <AlertTriangle size={14} strokeWidth={1.5} aria-hidden="true" />
-                        <span>macOS 스크린샷 폴더를 바로 연결할 수 없어요</span>
+                        <span>스크린샷 폴더를 연결할 수 없습니다</span>
                       </div>
                       <p
                         className="font-mono-tabular text-[12px] truncate"
@@ -403,7 +397,7 @@ export function FirstRunOnboardingCard({
                             style={{ color: "var(--accent)" }}
                             aria-hidden="true"
                           />
-                          <span>macOS 스크린샷 폴더를 바로 연결할 수 있어요</span>
+                          <span>스크린샷 저장 위치</span>
                         </div>
                         <p
                           className="font-mono-tabular text-[12px] truncate"
@@ -552,7 +546,7 @@ export function FirstRunOnboardingCard({
                     className="text-[15px] font-semibold leading-[1.35] tracking-[-0.015em]"
                     style={{ color: "var(--ink-primary)" }}
                   >
-                    샘플 파일로 먼저 써봐요
+                    샘플로 시작하기
                   </h3>
                   {sampleSeeded && (
                     <span
@@ -574,10 +568,7 @@ export function FirstRunOnboardingCard({
                   className="text-[13.5px] leading-[1.55] max-w-[65ch]"
                   style={{ color: "var(--ink-secondary)" }}
                 >
-                  샘플 3개로 태그 정리와 되돌리기를 바로 체험해 보세요. 내 폴더는 건드리지 않아요.
-                </p>
-                <p className="text-[13px] leading-relaxed steward-secondary max-w-[65ch]">
-                  내 문서를 검토하려면 ‘내 폴더 파일 찾기’를 누르세요.
+                  샘플 파일에 태그를 붙이고 되돌려 보세요.
                 </p>
 
                 {devMode && governance?.sample_inbox_path && (

@@ -183,7 +183,7 @@ function CareSettingsPanel({
 
   const check = () => {
     void run(async () => {
-      setNotice("연결한 폴더를 살펴보고 있어요.");
+      setNotice("연결한 폴더 점검 중…");
       try {
         const next = await dahriApi.checkCare();
         if (!Array.isArray(next?.items)) throw new Error("Missing care board");
@@ -191,12 +191,12 @@ function CareSettingsPanel({
         setNotice(
           next.check_notice || next.project_notice || next.items.length
             ? ""
-            : "새로 확인할 일이 없어요.",
+            : "새 제안이 없습니다.",
         );
         skipRefreshOnce.current = true;
         onChanged();
       } catch {
-        setNotice("점검 결과를 확인하지 못했어요.");
+        setNotice("점검 결과를 확인하지 못했습니다.");
       }
     });
   };
@@ -205,9 +205,9 @@ function CareSettingsPanel({
     void run(async () => {
       try {
         await dahriApi.stopCareRule(id);
-        setNotice("반복을 중지했어요.");
+        setNotice("반복을 중지했습니다.");
       } catch {
-        setNotice("반복이 중지됐는지 확인하지 못했어요.");
+        setNotice("반복 중지 여부를 확인하지 못했습니다.");
       }
       onChanged();
     });
@@ -277,8 +277,8 @@ function CareSettingsPanel({
     updateStewardToggle(
       { proactive_screenshot_care: nextValue },
       nextValue
-        ? "자동 스크린샷 정리 제안을 켰어요."
-        : "자동 스크린샷 정리 제안을 껐어요.",
+        ? "스크린샷 정리 제안을 켰습니다."
+        : "스크린샷 정리 제안을 껐습니다.",
     );
   };
 
@@ -287,8 +287,8 @@ function CareSettingsPanel({
     updateStewardToggle(
       { trash_sentinel_enabled: nextValue },
       nextValue
-        ? "앱 삭제 시 남은 파일 자동 안내를 켰어요."
-        : "앱 삭제 시 남은 파일 자동 안내를 껐어요.",
+        ? "남은 파일 안내를 켰습니다."
+        : "남은 파일 안내를 껐습니다.",
     );
   };
 
@@ -297,8 +297,8 @@ function CareSettingsPanel({
     updateStewardToggle(
       { trash_sentinel_watch_trash: nextValue },
       nextValue
-        ? "휴지통 보조 감시를 켰어요."
-        : "휴지통 보조 감시를 껐어요.",
+        ? "휴지통 확인을 켰습니다."
+        : "휴지통 확인을 껐습니다.",
     );
   };
 
@@ -311,10 +311,10 @@ function CareSettingsPanel({
       >
         <div className="space-y-0.5 min-w-0 flex-1">
           <div className="text-[14px] font-medium" style={{ color: "var(--ink-primary)" }}>
-            자동 스크린샷 정리 제안
+            스크린샷 정리 제안
           </div>
           <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-            켜면 미정리 스크린샷이 10장 이상 쌓이고 마지막 거절 후 24시간이 지났을 때만 홈에서 한 번 물어봐요.
+            미정리 스크린샷이 10장 이상이면 홈에서 제안합니다. 거절하면 24시간 동안 다시 묻지 않습니다.
           </p>
           {screenshotCareError && (
             <p role="alert" className="text-[12px]" style={{ color: "var(--blocked)" }}>
@@ -326,7 +326,7 @@ function CareSettingsPanel({
           type="button"
           role="switch"
           aria-checked={proactiveScreenshotCare}
-          aria-label="자동 스크린샷 정리 제안"
+          aria-label="스크린샷 정리 제안"
           disabled={busy || !stewardConfig}
           onClick={toggleScreenshotCare}
           className="steward-button min-w-[72px]"
@@ -353,17 +353,17 @@ function CareSettingsPanel({
       >
         <div className="space-y-0.5 min-w-0 flex-1">
           <div className="text-[14px] font-medium" style={{ color: "var(--ink-primary)" }}>
-            앱 삭제 시 남은 파일 자동 안내
+            앱 삭제 후 남은 파일 안내
           </div>
           <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-            응용 프로그램 폴더에서 앱을 지우면 남은 캐시와 설정 파일을 찾아 Finder 휴지통으로 옮길지 알려 드려요.
+            남은 캐시와 설정 파일을 휴지통으로 옮길지 묻습니다.
           </p>
         </div>
         <button
           type="button"
           role="switch"
           aria-checked={trashSentinelEnabled}
-          aria-label="앱 삭제 시 남은 파일 자동 안내"
+          aria-label="앱 삭제 후 남은 파일 안내"
           disabled={busy || !stewardConfig}
           onClick={toggleTrashSentinelEnabled}
           className="steward-button min-w-[72px]"
@@ -390,17 +390,18 @@ function CareSettingsPanel({
       >
         <div className="space-y-0.5 min-w-0 flex-1">
           <div className="text-[14px] font-medium" style={{ color: "var(--ink-primary)" }}>
-            휴지통 보조 감시 (전체 디스크 접근 필요)
+            휴지통도 확인
           </div>
-          <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-            켜면 휴지통 폴더도 함께 살펴요. macOS 시스템 설정에서 따리에 전체 디스크 접근 권한을 허용해야 동작해요.
+          <p id="trash-access-hint" className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
+            시스템 설정에서 따리에 전체 디스크 접근 권한을 허용해야 합니다.
           </p>
         </div>
         <button
           type="button"
           role="switch"
           aria-checked={trashSentinelWatchTrash}
-          aria-label="휴지통 보조 감시 (전체 디스크 접근 필요)"
+          aria-label="휴지통도 확인"
+          aria-describedby="trash-access-hint"
           disabled={busy || !stewardConfig || !trashSentinelEnabled}
           onClick={toggleTrashSentinelWatchTrash}
           className="steward-button min-w-[72px]"
@@ -421,10 +422,10 @@ function CareSettingsPanel({
 
       <div className="care-settings">
         {board === undefined ? (
-        <p>정리 내역을 불러오고 있어요…</p>
+        <p>정리 내역 확인 중…</p>
       ) : board === null ? (
         <p role="alert">
-          정리 내역을 불러오지 못했어요.{" "}
+          정리 내역을 불러오지 못했습니다.{" "}
           <button
             type="button"
             disabled={busy}
@@ -440,7 +441,7 @@ function CareSettingsPanel({
         <>
           <div className="care-row">
             <span>
-              {offer ? offer.label : "연결한 폴더에서 정리할 일을 찾아요."}
+              {offer ? offer.label : "연결한 폴더"}
             </span>
             {offer && (
               <button
@@ -457,7 +458,7 @@ function CareSettingsPanel({
           </div>
           {notice && <p role="status">{notice}</p>}
           <h3>반복해서 맡긴 일</h3>
-          {!board.rules.length && <p>반복해서 맡긴 일이 없어요.</p>}
+          {!board.rules.length && <p>등록된 작업이 없습니다.</p>}
           {board.rules.map((rule) => (
             <div key={rule.id} className="care-row">
               <div>
@@ -494,7 +495,7 @@ function CareSettingsPanel({
                     {entry.status === "done" &&
                       entry.batch_id &&
                       ruleFor(entry, board.rules) && (
-                        <p>복원하면 이 작업의 반복도 중지해요.</p>
+                        <p>복원하면 반복도 중지됩니다.</p>
                       )}
                   </div>
                   <RestoreCare
@@ -553,7 +554,7 @@ function NotificationSettingsTab({
         if (active) setSubjects(value);
       })
       .catch(() => {
-        if (active) onNotify("점검 항목을 불러오지 못했어요.", "pending");
+        if (active) onNotify("점검 항목을 불러오지 못했습니다.", "pending");
       });
     return () => {
       active = false;
@@ -700,9 +701,6 @@ export function SettingsDialog({
                   <div className="text-[14px] font-medium" style={{ color: "var(--ink-primary)" }}>
                     화면 테마
                   </div>
-                  <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-                    라이트 모드와 다크 모드 중 편한 화면을 고를 수 있어요.
-                  </p>
                 </div>
                 <div className="steward-segments" role="group" aria-label="화면 테마 선택">
                   <button
@@ -735,9 +733,6 @@ export function SettingsDialog({
                   <div className="text-[14px] font-medium" style={{ color: "var(--ink-primary)" }}>
                     사진 미리보기
                   </div>
-                  <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-                    사진을 검토할 때 미리보기를 함께 보여 줘요.
-                  </p>
                 </div>
                 <button
                   type="button"
@@ -768,7 +763,7 @@ export function SettingsDialog({
                     시작 가이드
                   </div>
                   <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-                    샘플 파일 체험과 로컬 AI 모델 준비 과정을 다시 열어볼 수 있어요.
+                    샘플 파일 체험과 AI 모델 설정
                   </p>
                 </div>
                 <button
@@ -833,7 +828,7 @@ export function SettingsDialog({
                     개발자 정보
                   </div>
                   <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-                    모델 ID, API 경로, SQLite FTS5 표시와 실시간 개발자 로그 콘솔을 함께 보여줘요.
+                    모델 ID, API 경로, SQLite FTS5 상태와 로그를 표시합니다.
                   </p>
                 </div>
                 <button
@@ -865,13 +860,11 @@ export function SettingsDialog({
               >
                 <div className="space-y-0.5 min-w-0 flex-1">
                   <div className="text-[14px] font-medium" style={{ color: "var(--ink-primary)" }}>
-                    실시간 개발자 로그 콘솔
+                    실시간 로그
                   </div>
-                  <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-                    {devMode
-                      ? "화면 하단에서 실시간 백그라운드 로그 콘솔을 펼치거나 접을 수 있어요."
-                      : "먼저 ‘개발자 정보’를 켜면 실시간 로그 콘솔을 열 수 있어요."}
-                  </p>
+                  {!devMode && <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
+                    먼저 ‘개발자 정보’를 켜세요.
+                  </p>}
                 </div>
                 <button
                   type="button"

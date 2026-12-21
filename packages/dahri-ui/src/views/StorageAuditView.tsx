@@ -110,10 +110,10 @@ function formatExclusionDetailKo(reason?: string | null): string | null {
   if (!reason) return null;
   const lower = reason.toLowerCase();
   if (lower.includes("git") || lower.includes("14")) {
-    return "최근 14일 안에 작업했거나 커밋하지 않은 변경 사항이 있는 프로젝트라 자동으로 보호했어요.";
+    return "최근 14일 안에 작업했거나 미커밋 변경이 있습니다.";
   }
   if (lower.includes("deadline") || lower.includes("마감") || lower.includes("7")) {
-    return "마감이 7일 이내로 가까운 과제와 연결되어 있어 자동으로 보호했어요.";
+    return "연결된 과제의 마감까지 7일 이내입니다.";
   }
   return null;
 }
@@ -674,7 +674,7 @@ export function StorageAuditView({
       );
       setQuarantinePlan(staged);
       notify(
-        "복원 대기함으로 옮길 준비가 끝났어요. 아래에서 확인한 뒤 진행해 주세요.",
+        "복원 대기함으로 옮길 항목을 확인하세요.",
         "pending",
       );
     } catch (err) {
@@ -701,7 +701,7 @@ export function StorageAuditView({
         reviewed_path_hash: quarantinePlan.path_hash,
       });
       notify(
-        "선택한 캐시를 복원 대기함으로 옮겼어요. 정리 내역에서 원래대로 되돌릴 수 있어요.",
+        "선택한 캐시를 복원 대기함으로 옮겼습니다.",
         "safe",
       );
       setQuarantinePlan(null);
@@ -1192,7 +1192,7 @@ export function StorageAuditView({
                 }}
               >
                 <div className="text-[12px]" style={{ color: "var(--ink-muted)" }}>
-                  안전하게 비울 수 있는 캐시
+                  정리 후보
                 </div>
                 <div
                   className="text-[18px] font-semibold font-mono-tabular mt-1"
@@ -1354,7 +1354,7 @@ export function StorageAuditView({
               </span>
             </div>
             <p className="text-[12px]" style={{ color: "var(--ink-muted)" }}>
-              대기함에 옮긴 항목은 디스크에 남아요. 영구 삭제하면 되돌릴 수 없어요.
+              대기함을 비우면 디스크에서 삭제됩니다.
             </p>
           </div>
           <button
@@ -1405,7 +1405,7 @@ export function StorageAuditView({
                 className="text-[15px] font-semibold"
                 style={{ color: "var(--ink-primary)" }}
               >
-                복원 대기함을 영구 비울까요?
+                복원 대기함을 비울까요?
               </h3>
               <p className="text-[13px] leading-relaxed" style={{ color: "var(--ink-secondary)" }}>
                 복원 대기함에 있는{" "}
@@ -1413,7 +1413,7 @@ export function StorageAuditView({
                   {formatBytes(quarantineStatus.staged_bytes)}
                 </strong>
                 ({quarantineStatus.item_count}개 항목, {quarantineStatus.batch_count}개 작업)을
-                디스크에서 영구 삭제해요. 비운 뒤에는 정리 내역에서 원래 위치로 되돌릴 수 없어요.
+                삭제하면 복원할 수 없습니다.
               </p>
             </div>
 
@@ -1442,7 +1442,7 @@ export function StorageAuditView({
                 className="mt-0.5 w-4 h-4 accent-[var(--blocked)]"
                 data-testid="empty-quarantine-confirm-checkbox"
               />
-              <span>영구 삭제 후에는 원래 위치로 되돌릴 수 없다는 점을 확인했어요.</span>
+              <span>영구 삭제에 동의합니다.</span>
             </label>
 
             <div className="flex items-center justify-end gap-2 pt-1">
@@ -1583,7 +1583,7 @@ export function StorageAuditView({
                 {section === "candidates" ? "진단한 파일과 폴더 · 크기순" : "비울 수 있는 캐시"}
               </h2>
               <p className="text-[12px]" style={{ color: "var(--ink-secondary)" }}>
-                바로 지우지 않고 복원 대기함으로 옮겨 필요할 때 되돌릴 수 있어요.
+                대기함을 비우기 전까지 정리 내역에서 복원할 수 있습니다.
               </p>
             </div>
             <button
@@ -1602,8 +1602,8 @@ export function StorageAuditView({
                 {stagingQuarantine
                   ? "준비하는 중…"
                   : selectedPaths.size > 0
-                    ? `안전하게 비우기 (${selectedPaths.size}개)`
-                    : "안전하게 비우기"}
+                    ? `선택 항목 확인 (${selectedPaths.size}개)`
+                    : "선택 항목 확인"}
               </span>
             </button>
           </div>
@@ -1880,7 +1880,7 @@ export function StorageAuditView({
                 >
                   <FolderLock size={15} />
                   <span>
-                    안전하게 비우기 확인 ({quarantinePlan.plan.actions.length}개)
+                    복원 대기함 이동 확인 ({quarantinePlan.plan.actions.length}개)
                   </span>
                 </div>
                 {devMode && (
@@ -1891,7 +1891,7 @@ export function StorageAuditView({
               </div>
 
               <p className="text-[12.5px]" style={{ color: "var(--ink-primary)" }}>
-                바로 지우지 않고 복원 대기함으로 옮겨 필요할 때 되돌릴 수 있어요.
+                대기함을 비우기 전까지 정리 내역에서 복원할 수 있습니다.
                 {devMode && (
                   <>
                     {" "}
@@ -1938,7 +1938,7 @@ export function StorageAuditView({
                   }}
                   data-testid="approve-quarantine-button"
                 >
-                  {committingQuarantine ? "비우는 중…" : "안전하게 비우기"}
+                  {committingQuarantine ? "옮기는 중…" : "복원 대기함으로 옮기기"}
                 </button>
                 <button
                   type="button"

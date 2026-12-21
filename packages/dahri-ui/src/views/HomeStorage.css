@@ -103,6 +103,5 @@
   border-left: 2px solid var(--line);
   overflow-wrap: anywhere;
 }
-.home-storage .cache-conditional p:not(:last-child) { color: var(--ink-primary); }
-.home-storage .cache-conditional p:last-child { margin-top: 3px; }
+.home-storage .cache-conditional p { color: var(--ink-primary); }
 .home-storage .cache-groups p + p { margin-top: 3px; }

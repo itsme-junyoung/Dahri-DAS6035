@@ -31,10 +31,11 @@ from dahri_core.maintenance.path_validator import (
 )
 from dahri_core.maintenance.plans import publish_maintenance_ledger_committed
 from dahri_core.maintenance.protection import (
-    PROTECTED_SW_DOMAINS,
     is_protected_cache_name,
 )
 from dahri_core.maintenance.schemas import (
+    REGRET_TIER_LABEL_KO,
+    REGRET_TIER_RECOVERABILITY_KO,
     CleanPlanRequest,
     CleanPlanResponse,
     ExplanationTuple,
@@ -56,21 +57,6 @@ from dahri_core.storage.quarantine_plan import build_quarantine_plan
 if TYPE_CHECKING:
     from dahri_core.api.app import DahriAppState
 
-_REGRET_TIER_RECOVERABILITY_KO: dict[RegretTier, str] = {
-    0: "바로 재생성 · 복원 대기함에서 되돌릴 수 있어요",
-    1: "금방 복구 · 복원 대기함에서 되돌릴 수 있어요",
-    2: "시간 소요 · 복원 대기함에서 되돌릴 수 있어요",
-    3: "주의 필요 · 복원 대기함에서 되돌릴 수 있어요",
-}
-
-_REGRET_TIER_LABEL_KO: dict[RegretTier, str] = {
-    0: "바로 재생성",
-    1: "금방 복구",
-    2: "시간 소요",
-    3: "주의 필요",
-}
-
-_MAX_INDEX_TXT_BYTES = 256 * 1024
 _DEFAULT_WALK_TIMEOUT_S = 2.0
 _DEFAULT_WALK_MAX_ENTRIES = 50_000
 _SW_CACHE_STORAGE_SUBDIRS = ("Service Worker", "CacheStorage")
@@ -91,7 +77,7 @@ class CacheTargetSpec:
     service_worker: bool = False
     orphan_only: bool = False
     requires_docker_flag: bool = False
-    why_safe_ko: str = "필요할 때 다시 만들어지는 캐시라 비워도 안전해요."
+    why_safe_ko: str = "앱이 임시로 저장한 파일입니다."
 
 
 # 35 non-sudo user & developer toolchain cache targets (ADR-0015 / US-02)
@@ -110,7 +96,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
             "Library/Caches/*Crash*",
             "Library/Caches/*crashpad*",
         ),
-        why_safe_ko="이미 끝난 앱 충돌·오류 진단 기록이에요.",
+        why_safe_ko="앱 오류 진단 기록입니다.",
     ),
     CacheTargetSpec(
         spec_id="saved_app_state",
@@ -118,7 +104,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         category="user_cache",
         regret_tier=1,
         rel_patterns=("Library/Saved Application State/*.savedState",),
-        why_safe_ko="다음 실행 시 창 위치만 새로 저장되는 상태 폴더예요.",
+        why_safe_ko="다음 실행 시 창 위치가 바뀔 수 있습니다.",
     ),
     CacheTargetSpec(
         spec_id="quicklook_thumbnails",
@@ -126,7 +112,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         category="user_cache",
         regret_tier=0,
         rel_patterns=("Library/Caches/com.apple.QuickLook.thumbnailcache",),
-        why_safe_ko="Finder 미리보기 아이콘이 필요할 때 다시 그려져요.",
+        why_safe_ko="Finder 미리보기 이미지입니다.",
     ),
     CacheTargetSpec(
         spec_id="container_caches",
@@ -134,7 +120,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         category="container_cache",
         regret_tier=0,
         rel_patterns=("Library/Containers/*/Data/Library/Caches/*",),
-        why_safe_ko="앱 컨테이너 안의 재성성 가능한 캐시예요.",
+        why_safe_ko="앱 컨테이너의 임시 파일입니다.",
     ),
     CacheTargetSpec(
         spec_id="app_support_caches",
@@ -148,7 +134,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
             "Library/Application Support/*/Code Cache",
             "Library/Application Support/*/CachedData",
         ),
-        why_safe_ko="앱 성능 보조를 위해 잠시 저장한 캐시예요.",
+        why_safe_ko="앱 실행 중 저장한 임시 파일입니다.",
     ),
     # 6-11: Browser Service Workers & Firefox cache
     CacheTargetSpec(
@@ -161,7 +147,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         ),
         app_tokens=("chrome", "google chrome"),
         service_worker=True,
-        why_safe_ko="웹사이트가 오프라인 캐시를 다시 받아 복구할 수 있어요.",
+        why_safe_ko="오프라인 자료가 포함될 수 있습니다.",
     ),
     CacheTargetSpec(
         spec_id="arc_sw_cache",
@@ -173,7 +159,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         ),
         app_tokens=("arc",),
         service_worker=True,
-        why_safe_ko="웹사이트가 오프라인 캐시를 다시 받아 복구할 수 있어요.",
+        why_safe_ko="오프라인 자료가 포함될 수 있습니다.",
     ),
     CacheTargetSpec(
         spec_id="brave_sw_cache",
@@ -185,7 +171,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         ),
         app_tokens=("brave",),
         service_worker=True,
-        why_safe_ko="웹사이트가 오프라인 캐시를 다시 받아 복구할 수 있어요.",
+        why_safe_ko="오프라인 자료가 포함될 수 있습니다.",
     ),
     CacheTargetSpec(
         spec_id="vivaldi_sw_cache",
@@ -195,7 +181,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         rel_patterns=("Library/Application Support/Vivaldi/*/Service Worker/CacheStorage/*",),
         app_tokens=("vivaldi",),
         service_worker=True,
-        why_safe_ko="웹사이트가 오프라인 캐시를 다시 받아 복구할 수 있어요.",
+        why_safe_ko="오프라인 자료가 포함될 수 있습니다.",
     ),
     CacheTargetSpec(
         spec_id="edge_sw_cache",
@@ -207,7 +193,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         ),
         app_tokens=("msedge", "microsoft edge"),
         service_worker=True,
-        why_safe_ko="웹사이트가 오프라인 캐시를 다시 받아 복구할 수 있어요.",
+        why_safe_ko="오프라인 자료가 포함될 수 있습니다.",
     ),
     CacheTargetSpec(
         spec_id="firefox_caches",
@@ -216,7 +202,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=0,
         rel_patterns=("Library/Caches/Firefox/Profiles/*",),
         app_tokens=("firefox",),
-        why_safe_ko="브라우저 웹 리소스 캐시라 다시 방문하면 채워져요.",
+        why_safe_ko="웹 페이지를 불러올 때 저장한 파일입니다.",
     ),
     # 12-14: Homebrew
     CacheTargetSpec(
@@ -254,7 +240,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=1,
         rel_patterns=("Library/Caches/go-build",),
         app_tokens=("go", "gopls"),
-        why_safe_ko="다음 빌드 때 다시 컴파일할 수 있는 Go 중간 캐시예요.",
+        why_safe_ko="Go 빌드 중간 파일입니다.",
     ),
     CacheTargetSpec(
         spec_id="go_mod_cache",
@@ -263,7 +249,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=1,
         rel_patterns=("go/pkg/mod/cache",),
         app_tokens=("go", "gopls"),
-        why_safe_ko="공개 Go 모듈 저장소라 필요할 때 다시 받아져요.",
+        why_safe_ko="Go 모듈 다운로드 기록과 사본입니다.",
     ),
     CacheTargetSpec(
         spec_id="cargo_registry_cache",
@@ -272,7 +258,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=1,
         rel_patterns=(".cargo/registry/cache",),
         app_tokens=("cargo", "rustc"),
-        why_safe_ko="원격 레지스트리에서 다시 받을 수 있는 압축 패키지예요.",
+        why_safe_ko="레지스트리에서 받은 패키지 압축본입니다.",
     ),
     CacheTargetSpec(
         spec_id="rustup_cache",
@@ -290,7 +276,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=0,
         rel_patterns=(".bun/install/cache",),
         app_tokens=("bun", "bunx"),
-        why_safe_ko="패키지 설치 시 다시 내려받을 수 있는 캐시예요.",
+        why_safe_ko="Bun 설치용 패키지입니다.",
     ),
     CacheTargetSpec(
         spec_id="pip_cache",
@@ -299,7 +285,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=0,
         rel_patterns=("Library/Caches/pip",),
         app_tokens=("pip", "pip3", "python"),
-        why_safe_ko="PyPI에서 다시 받을 수 있는 wheel·HTTP 캐시예요.",
+        why_safe_ko="pip의 wheel과 HTTP 캐시입니다.",
     ),
     CacheTargetSpec(
         spec_id="uv_cache",
@@ -308,7 +294,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=0,
         rel_patterns=(".cache/uv/*",),
         app_tokens=("uv", "uvx"),
-        why_safe_ko="Python 패키지 재설치 시 빠르게 복구되는 캐시예요.",
+        why_safe_ko="Python 패키지 설치 캐시입니다.",
     ),
     CacheTargetSpec(
         spec_id="npm_cacache",
@@ -317,7 +303,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=0,
         rel_patterns=(".npm/_cacache/*",),
         app_tokens=("npm", "node"),
-        why_safe_ko="레지스트리에서 다시 내려받는 패키지 캐시예요.",
+        why_safe_ko="npm 패키지 다운로드 사본입니다.",
     ),
     CacheTargetSpec(
         spec_id="pnpm_store",
@@ -326,7 +312,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=1,
         rel_patterns=("Library/pnpm/store/*", "Library/Caches/pnpm/*"),
         app_tokens=("pnpm",),
-        why_safe_ko="패키지 설치 시 다시 구성되는 내용 기반 캐시예요.",
+        why_safe_ko="pnpm의 공유 패키지 저장소입니다.",
     ),
     CacheTargetSpec(
         spec_id="yarn_cache",
@@ -335,7 +321,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=0,
         rel_patterns=("Library/Caches/Yarn/*",),
         app_tokens=("yarn",),
-        why_safe_ko="원격 저장소에서 다시 받을 수 있는 Yarn 캐시예요.",
+        why_safe_ko="Yarn 패키지 사본입니다.",
     ),
     CacheTargetSpec(
         spec_id="cocoapods_cache",
@@ -344,7 +330,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=1,
         rel_patterns=("Library/Caches/CocoaPods",),
         app_tokens=("pod", "xcode"),
-        why_safe_ko="pod install로 다시 내려받을 수 있는 라이브러리 캐시예요.",
+        why_safe_ko="CocoaPods 라이브러리 사본입니다.",
     ),
     CacheTargetSpec(
         spec_id="gradle_caches",
@@ -353,7 +339,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=2,
         rel_patterns=(".gradle/caches",),
         app_tokens=("gradle", "java"),
-        why_safe_ko="프로젝트 빌드 때 다시 다운로드·컴파일되는 캐시예요.",
+        why_safe_ko="Gradle 빌드에 사용한 파일입니다.",
     ),
     CacheTargetSpec(
         spec_id="maven_cache",
@@ -362,7 +348,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=1,
         rel_patterns=("Library/Caches/Maven", "Library/Caches/org.apache.maven"),
         app_tokens=("mvn", "java"),
-        why_safe_ko="빌드 도구 캐시라 필요할 때 다시 생성돼요.",
+        why_safe_ko="Maven의 로컬 저장소입니다.",
     ),
     CacheTargetSpec(
         spec_id="typescript_cache",
@@ -371,7 +357,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         regret_tier=0,
         rel_patterns=("Library/Caches/typescript", "Library/Caches/TypeScript"),
         app_tokens=("tsserver", "vtsls", "node"),
-        why_safe_ko="에디터가 프로젝트를 열 때 다시 만드는 타입 캐시예요.",
+        why_safe_ko="편집기가 저장한 타입 정보입니다.",
     ),
     # 29-31: Xcode DerivedData / CoreSimulator / Archives with grace window
     CacheTargetSpec(
@@ -413,7 +399,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         rel_patterns=(".docker/buildx/cache",),
         app_tokens=("docker", "buildx"),
         requires_docker_flag=True,
-        why_safe_ko="다음 이미지 빌드 때 다시 만들어지는 BuildKit 캐시예요.",
+        why_safe_ko="Docker 이미지 빌드 캐시입니다.",
     ),
     # 33-35: General user caches, orphan caches, user logs
     CacheTargetSpec(
@@ -431,7 +417,7 @@ CLEAN_CATALOG_SPECS: tuple[CacheTargetSpec, ...] = (
         category="user_cache",
         regret_tier=0,
         rel_patterns=("Library/Caches/*",),
-        why_safe_ko="앱이 실행될 때 다시 만드는 임시 캐시예요.",
+        why_safe_ko="앱의 임시 파일입니다.",
     ),
     CacheTargetSpec(
         spec_id="user_app_logs",
@@ -533,34 +519,6 @@ def _dir_has_entries(path: Path) -> bool:
         return False
 
 
-def _service_worker_protected_reason(origin_dir: Path) -> str | None:
-    """Return Korean reason if Service Worker origin matches PROTECTED_SW_DOMAINS or unreadable index.txt."""
-    lower_str = str(origin_dir).lower()
-    for dom in PROTECTED_SW_DOMAINS:
-        if dom in lower_str:
-            return f"로그인 세션을 지키는 서비스 워커({dom})는 보호하고 있어요."
-    index_txt = origin_dir / "index.txt"
-    if os.path.lexists(str(index_txt)):
-        try:
-            fd = os.open(str(index_txt), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-        except OSError:
-            return "서비스 워커 출처를 확인할 수 없어 안전을 위해 보관했어요."
-        try:
-            st = os.fstat(fd)
-            if not stat.S_ISREG(st.st_mode) or (getattr(st, "st_flags", 0) & SF_DATALESS):
-                return "서비스 워커 출처를 확인할 수 없어 안전을 위해 보관했어요."
-            data = os.read(fd, _MAX_INDEX_TXT_BYTES).decode("utf-8", errors="ignore").lower()
-        except OSError:
-            return "서비스 워커 출처를 확인할 수 없어 안전을 위해 보관했어요."
-        finally:
-            with contextlib.suppress(OSError):
-                os.close(fd)
-        for dom in PROTECTED_SW_DOMAINS:
-            if dom in data:
-                return f"로그인 세션을 지키는 서비스 워커({dom})는 보호하고 있어요."
-    return None
-
-
 def _expand_glob_pattern(home: Path, rel_pattern: str) -> tuple[list[Path], bool]:
     """Expand a home-relative pattern safely without following symlinks."""
     parts = [p for p in rel_pattern.split("/") if p]
@@ -634,14 +592,14 @@ def _make_protected_item(
             source_rule=spec.spec_id,
             size_bytes=size_bytes,
             regret_tier=spec.regret_tier,
-            recoverability=_REGRET_TIER_RECOVERABILITY_KO[spec.regret_tier],
+            recoverability=REGRET_TIER_RECOVERABILITY_KO[spec.regret_tier],
             why_safe=spec.why_safe_ko,
             why_kept_if_filtered=reason_ko,
         ),
         expected_stat=expected_stat,
         protected_reason=reason_ko,
         metadata={
-            "regret_label_ko": _REGRET_TIER_LABEL_KO[spec.regret_tier],
+            "regret_label_ko": REGRET_TIER_LABEL_KO[spec.regret_tier],
             **(metadata or {}),
         },
     )
@@ -767,26 +725,24 @@ def plan_clean_caches(
                                 spec=spec,
                                 path=valid_path,
                                 size_bytes=0,
-                                reason_ko="모델·로그인·시스템 핵심 캐시라 보호하고 있어요.",
+                                reason_ko="모델·로그인 또는 시스템 보호 대상입니다.",
                             )
                         )
                     continue
 
-                # 3. Service Worker domain protection
+                # An origin or index alone cannot rule out offline-only content.
                 if spec.service_worker:
-                    sw_reason = _service_worker_protected_reason(valid_path)
-                    if sw_reason is not None:
-                        if norm_key not in seen_protected_paths:
-                            seen_protected_paths.add(norm_key)
-                            protected_items.append(
-                                _make_protected_item(
-                                    spec=spec,
-                                    path=valid_path,
-                                    size_bytes=0,
-                                    reason_ko=sw_reason,
-                                )
+                    if norm_key not in seen_protected_paths:
+                        seen_protected_paths.add(norm_key)
+                        protected_items.append(
+                            _make_protected_item(
+                                spec=spec,
+                                path=valid_path,
+                                size_bytes=0,
+                                reason_ko="오프라인 자료가 포함될 수 있습니다.",
                             )
-                        continue
+                        )
+                    continue
 
                 # Stat & empty directory filter
                 try:
@@ -842,7 +798,7 @@ def plan_clean_caches(
                                     spec=spec,
                                     path=valid_path,
                                     size_bytes=size_bytes,
-                                    reason_ko=f"최근 {spec.grace_days}일 안에 사용한 캐시라 보호 기간 동안 남겨 뒀어요.",
+                                    reason_ko=f"최근 {spec.grace_days}일 내 사용",
                                     expected_stat=stat_id,
                                 )
                             )
@@ -861,7 +817,7 @@ def plan_clean_caches(
                                 spec=spec,
                                 path=valid_path,
                                 size_bytes=size_bytes,
-                                reason_ko=active_reason or "현재 사용 중인 캐시라 안전하게 보관했어요.",
+                                reason_ko=active_reason or "사용 중",
                                 expected_stat=stat_id,
                             )
                         )
@@ -880,12 +836,12 @@ def plan_clean_caches(
                 item_churn_score = churn_scores.get(norm_key, 0.0)
                 is_churn_demoted = norm_key in regen_paths or item_churn_score > 0.0
                 cand_metadata: dict[str, Any] = {
-                    "regret_label_ko": _REGRET_TIER_LABEL_KO[spec.regret_tier],
+                    "regret_label_ko": REGRET_TIER_LABEL_KO[spec.regret_tier],
                     "app_tokens": list(spec.app_tokens),
                 }
                 if is_churn_demoted:
                     cand_metadata["churn_demoted"] = True
-                    cand_metadata["churn_note_ko"] = "정리한 뒤 다시 쌓인 기록이 있어요"
+                    cand_metadata["churn_note_ko"] = "정리 후 다시 쌓임"
                     if item_churn_score > 0.0:
                         cand_metadata["churn_score"] = item_churn_score
                 items.append(
@@ -906,7 +862,7 @@ def plan_clean_caches(
                             source_rule=spec.spec_id,
                             size_bytes=size_bytes,
                             regret_tier=spec.regret_tier,
-                            recoverability=_REGRET_TIER_RECOVERABILITY_KO[spec.regret_tier],
+                            recoverability=REGRET_TIER_RECOVERABILITY_KO[spec.regret_tier],
                             why_safe=spec.why_safe_ko,
                         ),
                         expected_stat=stat_id,
@@ -1071,6 +1027,9 @@ def execute_clean_caches(
             continue
 
         target_path = validator.validate_path(Path(item.path), scope="cache")
+        if target_path.parent.parts[-2:] == _SW_CACHE_STORAGE_SUBDIRS:
+            # A still-live plan from a previous app version cannot bypass the new boundary.
+            raise PolicyDeniedError("오프라인 자료는 정리할 수 없습니다.")
         if target_path.is_dir():
             validator.validate_tree_safe(target_path, max_entries=4096)
 
@@ -1153,7 +1112,7 @@ def execute_clean_caches(
             platform=state.platform,
             policy=state.policy,
             extra_allowed_quarantine_roots=extra_roots,
-            reason_note="안전 비우기: 캐시 복원 대기함 이동",
+            reason_note="캐시 대기함 이동",
             maintenance_scope="cache",
         )
         batch_id = state.ledger.stage_batch(
@@ -1206,7 +1165,7 @@ def execute_clean_caches(
                         outcome="quarantined",
                         bytes_reclaimed=reclaimed,
                         batch_id=batch_id,
-                        detail_ko="복원 대기함으로 안전하게 옮겼어요.",
+                        detail_ko="복원 대기함으로 옮겼습니다.",
                     )
                 )
                 audit_ids.append(
@@ -1308,7 +1267,7 @@ def execute_clean_caches(
     if quarantine_batch_id and cross_volume_items:
         guidance = "같은 디스크 항목은 복원 대기함으로, 다른 볼륨 항목은 Finder 휴지통으로 옮겨요."
     elif quarantine_batch_id:
-        guidance = "복원 대기함으로 옮겼어요. 정리 내역에서 언제든 되돌릴 수 있어요."
+        guidance = "대기함을 비우기 전까지 정리 내역에서 복원할 수 있습니다."
     elif cross_volume_items:
         guidance = "다른 볼륨 항목을 Finder 휴지통으로 옮겨요. Finder 휴지통에서 복원할 수 있어요."
     else:

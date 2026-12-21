@@ -47,7 +47,7 @@ it("shows the irreversible cache scope before one click and reports skipped file
   fireEvent.click(card.getByText(/정리 항목/));
   expect(card.getByText(/Homebrew/)).toHaveTextContent("2개");
   expect(card.getByText(/Cargo/)).toHaveTextContent("1개");
-  expect(clean).toHaveAccessibleDescription(/되돌릴 수 없습니다/);
+  expect(clean).toHaveAccessibleDescription(/영구 삭제/);
   expect(writes).toEqual([]);
   fireEvent.click(clean);
   fireEvent.click(clean);
@@ -71,7 +71,7 @@ it("requires a fresh check after expiry, distinguishing incomplete checks, error
   });
   expect(await screen.findByText(/일부 캐시만 점검/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "캐시 정리하기" }));
-  expect(await screen.findByText(/다시 점검해 주세요/)).toBeVisible();
+  expect(await screen.findByText(/다시 점검하세요/)).toBeVisible();
   const check = () => fireEvent.click(screen.getByRole("button", { name: "다시 점검" }));
   data[preview] = new Response("", { status: 503 });
   check();
@@ -81,7 +81,7 @@ it("requires a fresh check after expiry, distinguishing incomplete checks, error
   expect(await screen.findByText(/일부 캐시만 점검/)).toBeVisible();
   data[preview] = { groups: [], token: null, partial: false };
   check();
-  expect(await screen.findByText("지금 정리할 캐시가 없습니다.")).toBeVisible();
+  expect(await screen.findByText("정리할 캐시가 없습니다.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "캐시 정리하기" })).toBeNull();
   expect(writes).toEqual([["POST", run, { token: "expired" }]]);
 });
@@ -265,11 +265,31 @@ it("shows tool-specific reasons even when no command can run", async () => {
       { label: "npm", reason: "busy", action: "recheck", occupied_bytes: 1024 },
     ] },
   });
-  fireEvent.click(await screen.findByRole("button", {name: "개발 도구 캐시"}));
+  await screen.findByText("정리할 캐시가 없습니다.");
+  fireEvent.click(screen.getByRole("button", {name: "개발 도구 캐시"}));
   expect(await screen.findByText(/npm.*1.0 KiB/)).toBeVisible();
   fireEvent.click(screen.getByText(/제외 이유/));
-  expect(screen.getByText(/pnpm v10.*지원하지 않는 버전/)).toBeVisible();
+  expect(screen.getByText(/pnpm v10.*미지원 버전/)).toBeVisible();
   expect(screen.getByText(/uv.*보호 대상/)).not.toHaveTextContent("0 B");
   expect(screen.getByRole("button", {name: "도구 다시 점검"})).toBeEnabled();
   expect(writes).toEqual([]);
+});
+
+it("confirms one installer separately and never adds it to the cache amount", async () => {
+  const path = "maintenance/clean-now/ollama";
+  const { writes } = home({
+    [preview]: { groups, token: "cache-only", partial: false },
+    [path]: { version: "0.40.25", bytes: 200 * 1024 ** 2, token: "zip-only" },
+    [path + "/run"]: { deleted_count: 1, deleted_bytes: 200 * 1024 ** 2, skipped_count: 0, free_delta_bytes: null },
+  });
+  const section = within(await screen.findByRole("region", { name: "Ollama 설치 파일" }));
+  expect(screen.queryByText(/검토할 제안이 없습니다/)).toBeNull();
+  expect(section.getByText(/0.40.25/)).toHaveTextContent("200.0 MiB");
+  expect(await screen.findByText("1.5 GiB")).toBeVisible();
+  fireEvent.click(section.getByRole("button", { name: "검토하기" }));
+  expect(writes).toEqual([]);
+  fireEvent.click(section.getByRole("button", { name: "ZIP 영구 삭제" }));
+  expect(await section.findByText(/1개 삭제/)).toHaveTextContent("200.0 MiB");
+  expect(section.queryByRole("button", { name: "ZIP 영구 삭제" })).toBeNull();
+  expect(writes).toEqual([["POST", path + "/run", { token: "zip-only" }]]);
 });

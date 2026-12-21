@@ -345,7 +345,7 @@ async def test_trash_sentinel_threshold_dangling_launch_agent_and_put_back_inval
     assert ins.kind == "personal_suggestion"
     assert ins.payload.personal_topic == "app_remnants"
     assert ins.payload.has_dangling_launch_agent is True
-    assert "남은 파일이 있어요" in ins.title_ko
+    assert "삭제 후 남은 파일" in ins.title_ko
 
     # Case C: Put Back / reinstall -> auto-invalidates to status="dismissed" (reinstalled_or_restored)
     _make_bundle(apps_dir, "AgentApp.app", bundle_id="com.acme.agent", version="1.0.0")

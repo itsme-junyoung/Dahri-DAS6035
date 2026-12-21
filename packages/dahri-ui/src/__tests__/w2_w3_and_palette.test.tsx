@@ -371,7 +371,7 @@ describe("Wave 4 #10b Frontend — RulesGraduationPanel, StorageAuditView & Glob
     expect(screen.getByText("바로 쓸 수 있는 공간")).toBeInTheDocument();
     expect(screen.getByText("macOS 자동 회수")).toBeInTheDocument();
     expect(screen.getByText("로컬 스냅샷")).toBeInTheDocument();
-    expect(screen.getByText("안전하게 비울 수 있는 캐시")).toBeInTheDocument();
+    expect(screen.getByText("정리 후보")).toBeInTheDocument();
     expect(screen.queryByText(/Literal Free|Purgeable|Snapshots|Reclaimable|Mole/i)).toBeNull();
     expect(screen.getByTestId("storage-dev-benchmark")).toBeInTheDocument();
     expect((screen.getByTestId("storage-dev-benchmark") as HTMLDetailsElement).open).toBe(false);
@@ -393,7 +393,7 @@ describe("Wave 4 #10b Frontend — RulesGraduationPanel, StorageAuditView & Glob
     expect(
       screen.getByTestId("excluded-detail-/Users/example/Desktop/Yonsei/DAS6035/project/node_modules"),
     ).toHaveTextContent(
-      "최근 14일 안에 작업했거나 커밋하지 않은 변경 사항이 있는 프로젝트라 자동으로 보호했어요.",
+      "최근 14일 안에 작업했거나 미커밋 변경이 있습니다.",
     );
 
     // Select safe candidate -> Stage Safe Clean -> Check confirmation -> Approve
@@ -401,7 +401,7 @@ describe("Wave 4 #10b Frontend — RulesGraduationPanel, StorageAuditView & Glob
       "/Users/example/Projects/old-app/node_modules 비우기 선택",
     );
     await user.click(checkbox);
-    expect(screen.getByTestId("stage-quarantine-button")).toHaveTextContent("안전하게 비우기");
+    expect(screen.getByTestId("stage-quarantine-button")).toHaveTextContent("선택 항목 확인");
     await user.click(screen.getByTestId("stage-quarantine-button"));
 
     await waitFor(() => {

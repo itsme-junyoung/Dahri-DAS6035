@@ -1056,7 +1056,7 @@ describe("Ticket T6 — Modular 4-Tab Storage & Maintenance Workspace", () => {
     expect(screen.queryByTestId("nav-maintenance")).not.toBeInTheDocument();
   });
 
-  it("renders StorageCleanupPanel regret_tier badges, covered_by dedup, partial scan banner, 왜 안전한가요?, and 2-phase clean vs installer trash", async () => {
+  it("renders StorageCleanupPanel regret_tier badges, covered_by dedup, partial scan banner, 항목 정보, and 2-phase clean vs installer trash", async () => {
     const fetchMock = installWorkspaceFetchMock();
     const user = userEvent.setup();
     render(<StorageAuditView activeTab="cleanup" onNotify={vi.fn()} />);
@@ -1065,18 +1065,18 @@ describe("Ticket T6 — Modular 4-Tab Storage & Maintenance Workspace", () => {
     expect(screen.getByTestId("cleanup-dedup-notice")).toHaveTextContent("700.0 MB");
     expect(screen.getByText("정리 후보 크기")).toBeInTheDocument();
     expect(screen.queryByText(/실제 확보/)).toBeNull();
-    expect(screen.getByTestId("regret-badge-c-0")).toHaveTextContent("바로 재생성");
-    expect(screen.getByTestId("regret-badge-c-1")).toHaveTextContent("금방 복구");
+    expect(screen.getByTestId("regret-badge-c-0")).toHaveTextContent("영향 적음");
+    expect(screen.getByTestId("regret-badge-c-1")).toHaveTextContent("짧은 지연");
     expect(screen.getByTestId("regret-badge-c-2")).toHaveTextContent("시간 소요");
     expect(screen.getByTestId("regret-badge-c-3")).toHaveTextContent("주의 필요");
     expect(screen.getByTestId("covered-by-c-1")).toHaveTextContent("사용자 캐시 묶음");
-    expect(screen.getByTestId("why-safe-c-0")).toHaveTextContent("왜 안전한가요?");
+    expect(screen.getByTestId("why-safe-c-0")).toHaveTextContent("항목 정보");
 
     // 2-phase clean -> 복원 대기함
     await user.click(screen.getByTestId("cleanup-preview-button"));
     const confirmPanel = await screen.findByTestId("cleanup-confirm-panel");
-    expect(confirmPanel).toHaveTextContent("복원 대기함으로 옮겨요");
-    expect(screen.getByTestId("cleanup-execute-button")).toHaveTextContent("승인하고 안전 비우기");
+    expect(confirmPanel).toHaveTextContent("선택한 항목");
+    expect(screen.getByTestId("cleanup-execute-button")).toHaveTextContent("복원 대기함으로 옮기기");
     await user.click(screen.getByTestId("cleanup-execute-button"));
 
     await waitFor(() => {
@@ -1104,7 +1104,7 @@ describe("Ticket T6 — Modular 4-Tab Storage & Maintenance Workspace", () => {
     await user.click(screen.getByTestId("cleanup-subtab-installers"));
     expect(await screen.findByText("Raycast.dmg")).toBeInTheDocument();
     await user.click(screen.getByTestId("cleanup-preview-button"));
-    expect(screen.getByTestId("cleanup-execute-button")).toHaveTextContent("Finder 휴지통으로 옮겨요");
+    expect(screen.getByTestId("cleanup-execute-button")).toHaveTextContent("Finder 휴지통으로 옮기기");
     await user.click(screen.getByTestId("cleanup-execute-button"));
 
     await waitFor(() => {
@@ -1245,7 +1245,7 @@ describe("Ticket T6 — Modular 4-Tab Storage & Maintenance Workspace", () => {
     expect(await screen.findByTestId("maintenance-panel")).toBeInTheDocument();
   });
 
-  it("maps all 8 new maintenance subcodes to 해요체 in errorEmpathy and enforces zero forbidden copy & zero hardcoded hex", () => {
+  it("gives every maintenance error a next step without unverified safety claims or hardcoded colors", () => {
     const subcodes = [
       "E_FIRMLINK_ESCAPE",
       "E_ACTIVE_HANDLE",
@@ -1264,10 +1264,20 @@ describe("Ticket T6 — Modular 4-Tab Storage & Maintenance Workspace", () => {
         details: { subcode },
       });
       expect(formatted.subcode).toBe(subcode);
+      expect(formatted.title).toBeTruthy();
+      expect(formatted.actionHint).toBeTruthy();
+      if (subcode === "E_SLIM_SEAL_PROTECTED") expect(formatted.cause).toContain("열리지 않을 수");
       for (const field of [formatted.title, formatted.cause, formatted.actionHint, formatted.safetyNote]) {
-        expect(field).not.toMatch(/임시 보관|Mole|습니다|입니다|\([A-Za-z]/);
+        expect(field).not.toMatch(/임시 보관|Mole|원본 파일은 바뀌지|\([A-Za-z]/);
       }
     }
+    const unknown = formatApiErrorKo({
+      code: "E_POLICY_DENIED",
+      message: "unverified",
+      details: { subcode: "E_ACTIVE_HANDLE", lsof_status: "unknown" },
+    });
+    expect(unknown.title).toBe("파일 사용 여부를 확인하지 못했습니다");
+    expect(formatApiErrorKo(new Error("internal path")).safetyNote).toBe("");
 
     const storageDir = resolve(__dirname, "../components/storage");
     const files = readdirSync(storageDir);
@@ -1275,7 +1285,7 @@ describe("Ticket T6 — Modular 4-Tab Storage & Maintenance Workspace", () => {
       const content = readFileSync(join(storageDir, file), "utf8");
       expect(content).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
       if (file.endsWith(".tsx")) {
-        expect(content).not.toMatch(/임시 보관|Mole|습니다|입니다|[가-힣]\s*\([A-Za-z]/);
+        expect(content).not.toMatch(/임시 보관|Mole|다시 만들 수 있는 캐시|원본 파일은 바뀌지|[가-힣]\s*\([A-Za-z]/);
       }
     }
   });

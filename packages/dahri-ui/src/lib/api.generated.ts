@@ -486,6 +486,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maintenance/clean-now/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recheck After Exit */
+        post: operations["recheck_after_exit_api_v1_maintenance_clean_now_recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/maintenance/clean-now/run": {
         parameters: {
             query?: never;
@@ -497,6 +514,40 @@ export interface paths {
         put?: never;
         /** Run Clean Now */
         post: operations["run_clean_now_api_v1_maintenance_clean_now_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance/clean-now/ollama": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Ollama Update */
+        get: operations["preview_ollama_update_api_v1_maintenance_clean_now_ollama_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance/clean-now/ollama/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Ollama Update */
+        post: operations["remove_ollama_update_api_v1_maintenance_clean_now_ollama_run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4704,6 +4755,21 @@ export interface components {
             oldest_verified_at?: string | null;
             last_effect?: components["schemas"]["QuarantineEffect"] | null;
         };
+        /** Recheck */
+        Recheck: {
+            /**
+             * Retry
+             * @default false
+             */
+            retry: boolean;
+            /** Delivery Id */
+            delivery_id?: string | null;
+            /**
+             * Bytes
+             * @default 0
+             */
+            bytes: number;
+        };
         /** RecipePreviewPathItem */
         RecipePreviewPathItem: {
             /** Path */
@@ -5903,6 +5969,15 @@ export interface components {
              */
             selectable: boolean;
         };
+        /** UpdatePreview */
+        UpdatePreview: {
+            /** Token */
+            token: string;
+            /** Version */
+            version: string;
+            /** Bytes */
+            bytes: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -6891,7 +6966,9 @@ export interface operations {
     };
     preview_clean_now_api_v1_maintenance_clean_now_preview_get: {
         parameters: {
-            query?: never;
+            query?: {
+                app?: ("Chrome" | "Arc" | "Dia" | "Brave" | "Vivaldi" | "Claude" | "Cursor" | "VS Code" | "Codex") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6907,9 +6984,103 @@ export interface operations {
                     "application/json": components["schemas"]["CleanNowPreview"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recheck_after_exit_api_v1_maintenance_clean_now_recheck_post: {
+        parameters: {
+            query: {
+                app: "Chrome" | "Arc" | "Dia" | "Brave" | "Vivaldi" | "Claude" | "Cursor" | "VS Code" | "Codex";
+                notify?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     run_clean_now_api_v1_maintenance_clean_now_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanNowRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanNowResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_ollama_update_api_v1_maintenance_clean_now_ollama_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdatePreview"] | null;
+                };
+            };
+        };
+    };
+    remove_ollama_update_api_v1_maintenance_clean_now_ollama_run_post: {
         parameters: {
             query?: never;
             header?: never;

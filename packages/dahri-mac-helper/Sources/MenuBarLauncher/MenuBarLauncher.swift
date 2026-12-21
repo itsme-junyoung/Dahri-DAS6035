@@ -563,6 +563,9 @@ private struct MenuBarPopoverView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGSize.self, of: \.size) { store.onPopoverSizeChanged?($0) }
         .background(DahriTheme.canvas)
+        .onChange(of: store.cacheOwner) { _, owner in
+            if owner != nil { panel = .conversation }
+        }
         .onChange(of: store.isPopoverVisible) { _, visible in
             if !visible {
                 panel = .conversation
@@ -1390,7 +1393,16 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             },
             refreshStatus: { [weak self] in await self?.popoverStore.refreshStewardStatus() },
             onPermissionDenied: { [weak self] denied in self?.popoverStore.notificationPermissionDenied = denied },
-            openInsights: { [weak self] path in self?.popoverStore.onOpenControlCenter?(path) }
+            openInsights: { [weak self] path in self?.popoverStore.onOpenControlCenter?(path) },
+            openCache: { [weak self] owner in
+                guard let self, let button = self.statusItem?.button else { return }
+                self.popoverStore.focusCache(owner)
+                if self.popover?.isShown == true {
+                    Task { await self.popoverStore.previewCache() }
+                } else {
+                    self.togglePopover(relativeTo: button)
+                }
+            }
         )
         let launchEvent = NSAppleEventManager.shared().currentAppleEvent
         let isLoginLaunch = launchEvent?.eventID == kAEOpenApplication &&

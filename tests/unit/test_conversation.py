@@ -108,6 +108,55 @@ def test_completion_requires_a_receipt_even_when_the_model_claims_success(conver
         assert ask(client, "내 부탁대로 했다는 문장으로 대답해 줘")["text"] == missing
 
 
+def _record_cleanup(state, action, audit_outcome, **detail):
+    store = state.maintenance_plans
+    plan, _ = store.create_plan(
+        domain="clean", scan_status="complete", target_paths=[], payload={}, total_bytes=0,
+    )
+    store.record_audit_entry(
+        plan_id=plan, domain="clean", action_id=action, target_path=action, outcome=audit_outcome,
+        detail={
+            "deleted_count": 0, "deleted_bytes": 0, "skipped_count": 0,
+            "free_delta_bytes": None, **detail,
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("outcome", "detail", "expected"),
+    [
+        ("attention", {"deleted_count": 2, "deleted_bytes": 1024, "interrupted_stores": 1}, "중단 1곳"),
+        ("attention", {"unrestored_files": 1}, "파일 1개 복구 실패"),
+        ("skipped", {"skipped_count": 3}, "3개 건너뜀"),
+        ("applied", {"deleted_count": None}, "결과 미확인"),
+    ],
+)
+def test_cache_result_reports_latest_attempt_even_after_other_actions(conversation, outcome, detail, expected):
+    client, state = conversation
+    _record_cleanup(state, "clean_now", "applied", deleted_count=9, deleted_bytes=9000)
+    assert "9개 삭제" in ask(client, "최근 캐시 정리 결과")["text"]
+    _record_cleanup(state, "clean_now", outcome, **detail)
+    for question in ("캐시 정리 결과", "아까 어떻게 됐어?"):
+        text = ask(client, question)["text"]
+        assert expected in text and "9개 삭제" not in text and "마쳤" not in text
+
+    for _ in range(11):
+        _record_cleanup(state, "ollama_update", "applied", deleted_count=1, deleted_bytes=1024)
+    text = ask(client, "방금 캐시 정리했어?")["text"]
+    assert expected in text and "Ollama" not in text
+    assert "Ollama" in ask(client, "아까 어떻게 됐어?")["text"]
+
+
+def test_cache_result_never_substitutes_an_installer_or_tool_command(conversation):
+    client, state = conversation
+    _record_cleanup(state, "ollama_update", "skipped", skipped_count=1)
+    assert "1개 건너뜀" in ask(client, "정리 결과")["text"]
+    _record_cleanup(state, "tool_cache", "failed", tool="go", outcome="unknown")
+    text = ask(client, "정리 결과")["text"]
+    assert "결과 미확인" in text and "마치지 못" not in text
+    assert "기록을 찾지 못" in ask(client, "캐시 정리 결과")["text"]
+
+
 def test_local_search_rechecks_results_without_sending_or_storing_the_query(conversation, tmp_path):
     client, state = conversation
     marker = "neverlog987"

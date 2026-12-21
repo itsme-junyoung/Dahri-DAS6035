@@ -57,6 +57,7 @@ describe("정리 미리보기", () => {
     await user.click(opener);
     const dialog = await screen.findByRole("dialog");
     const cancel = within(dialog).getByRole("button", { name: "취소" });
+    expect(within(dialog).getByText("되돌릴 수 있어요.")).toBeInTheDocument();
     const submit = within(dialog).getByRole("button", { name: "복원 대기함으로 옮기기" });
     expect(cancel).toHaveFocus();
     expect(submit).toBeEnabled();
@@ -423,9 +424,9 @@ describe("저장 공간 추세와 루틴", () => {
       recipe_id: "uv_cache_prune",
       label_ko: "uv 캐시 정리",
       reversible: false,
-      reversibility_note_ko: "바로 지워져서 되돌릴 수 없어요.",
+      reversibility_note_ko: "영구 삭제",
       estimated_reclaim_bytes: 1024 ** 3,
-      preview_summary_ko: "약 1.0 GiB를 비울 수 있어요. 바로 지워져서 되돌릴 수 없어요.",
+      preview_summary_ko: "예상 용량 1.0 GiB",
       command_preview: ["/opt/homebrew/bin/uv", "cache", "prune"],
       preview_hash: "h-uv",
       nonce: "n-uv",
@@ -444,7 +445,7 @@ describe("저장 공간 추세와 루틴", () => {
     expect(await screen.findByTestId("cleanup-vm-sparse-section")).toBeInTheDocument();
     expect(screen.getByTestId("cleanup-dev-recipes-card")).toBeInTheDocument();
     await user.click(screen.getByTestId("cleanup-recipe-btn-uv_cache_prune"));
-    expect(await screen.findByTestId("recipe-irreversible-warning")).toHaveTextContent("되돌릴 수 없어요");
+    expect(await screen.findByTestId("recipe-irreversible-warning")).toHaveTextContent("영구 삭제");
     expect(screen.getByTestId("recipe-irreversible-warning")).toHaveTextContent("120초");
   });
 

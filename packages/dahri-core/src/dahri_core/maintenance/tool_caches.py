@@ -17,6 +17,7 @@ from dahri_core.errors import PolicyDeniedError
 from dahri_core.maintenance.cache_notes import Exclusion, Notes, Reason, occupied
 from dahri_core.maintenance.clean_now import CleanNowRun, _folder, _free, _protected
 from dahri_core.maintenance.plans import publish_maintenance_ledger_committed
+from dahri_core.maintenance.registry_cache import NpmStore
 from dahri_core.policy.seatbelt import SANDBOX_EXEC, run_subprocess_killpg
 from dahri_core.ports.platform import SF_DATALESS
 from dahri_core.steward.agent_paths import overlaps_agent_data
@@ -227,6 +228,7 @@ def _snapshot(
         raise _Unavailable("unsupported")
     digest.update(version.encode())
     total = count = allocated = 0
+    npm = NpmStore() if tool == "npm" else None
     seen: set[tuple[int, int]] = set()
     deadline = time.monotonic() + 5
     with _folder(root, markers) as fd:
@@ -243,11 +245,12 @@ def _snapshot(
                     for n in names
                 ):
                     raise _Unavailable("unsupported")
-                if tool == "npm" and (
-                    "content-v2" not in dirs
-                    or names - {"content-v2", "index-v5", "tmp", "_lastverified"}
-                ):
-                    raise ValueError
+                if npm is not None:
+                    if not {"index-v5", "content-v2"}.issubset(dirs):
+                        raise ValueError
+                    # Reject non-public indexes before reading any package content.
+                    dirs.remove("index-v5")
+                    dirs.insert(0, "index-v5")
                 if tool == "uv" and "CACHEDIR.TAG" not in files:
                     raise ValueError
                 if tool == "pnpm" and "index.db" not in files:
@@ -291,17 +294,13 @@ def _snapshot(
                     fences = fences.model_copy(update={"blocked_path_segments": segments})
                 if _protected(state, path, fences=fences) or name in markers:
                     raise _Unavailable("protected")
+                if npm is not None:
+                    npm.inspect(here, str(path.relative_to(root)), info, deadline)
                 if stat.S_ISREG(info.st_mode):
                     if (
                         tool == "go"
                         and name not in ("README", "trim.txt")
                         and not re.fullmatch("[0-9a-f]{64}-[ad]", name)
-                    ):
-                        raise ValueError
-                    if (
-                        tool == "npm"
-                        and name != "_lastverified"
-                        and not re.fullmatch("[0-9a-f]{60,124}", name)
                     ):
                         raise ValueError
                     identity_key = (info.st_dev, info.st_ino)
@@ -323,6 +322,8 @@ def _snapshot(
                 elif not stat.S_ISDIR(info.st_mode):
                     raise ValueError
                 add(str(path), info)
+    if npm is not None and not npm.verified():
+        raise ValueError
     if executing:
         # The probe can take seconds. Verify members again, then their containing
         # directories (mtime/ctime cover arrivals and removals) and the executables.

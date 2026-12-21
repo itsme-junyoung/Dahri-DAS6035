@@ -842,7 +842,7 @@ export function LedgerRulesView({
           safetyNote: "파일을 덮어쓰지 않도록 현재 상태를 그대로 두었어요.",
           conflicts,
         });
-        onNotify("충돌이 생겨 되돌리기를 안전하게 멈췄어요.", "pending");
+        onNotify("충돌이 발생해 복원을 멈췄습니다.", "pending");
       } else {
         onNotify(
           `${result.restored_count}개 파일을 원래 위치와 태그로 되돌렸어요.`,
@@ -938,7 +938,7 @@ export function LedgerRulesView({
               정리 내역
             </h1>
             <p className="text-[13.5px]" style={{ color: "var(--ink-secondary)" }}>
-              정리한 파일을 확인하고 원래대로 되돌릴 수 있어요.
+              작업별 결과와 복원 가능 여부를 확인하세요.
             </p>
           </div>
 

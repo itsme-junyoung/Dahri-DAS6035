@@ -1,6 +1,9 @@
 """Exercise the Home action against real files in a private temporary home."""
 
+import gzip
+import hashlib
 import io
+import json
 import os
 import tarfile
 import time
@@ -69,17 +72,75 @@ def test_one_click_only_runs_once_on_displayed_files(client: TestClient) -> None
     assert client.post(API + "/run", json={"token": token}).status_code == 403
 
 
+def pip_pair(
+    origin: str = "https://pypi.org", *, name: str = "Demo_Pkg", compressed: bool = False
+) -> tuple[Path, Path]:
+    key = hashlib.sha224(f"{origin}/simple/demo-pkg/".encode()).hexdigest()
+    path = "Library/Caches/pip/http-v2/" + "/".join(key[:5]) + "/" + key
+    body = json.dumps(
+        {
+            "meta": {"api-version": "1.2"},
+            "name": name,
+            "files": [
+                {
+                    "filename": "demo.tar.gz",
+                    "url": "https://files.pythonhosted.org/packages/aa/bb/"
+                    + "c" * 60
+                    + "/demo.tar.gz",
+                    "hashes": {"sha256": "a" * 64},
+                }
+            ],
+        }
+    ).encode()
+    if compressed:
+        body = gzip.compress(body)
+    # CacheControl v4, separate body, HTTP 200 and an empty Vary map.
+    metadata = (
+        b"cc=4,\x82\xa8response\x86\xa4body\xc4\x00\xa7headers"
+        + (b"\x82\xb0Content-Encoding\xa4gzip" if compressed else b"\x81")
+        + b"\xacContent-Type\xd9\x23application/vnd.pypi.simple.v1+json"
+        b"\xa6status\xcc\xc8\xa7version\x0b\xa6reason\xa2OK\xaedecode_content\xc2\xa4vary\x80"
+    )
+    return old(path, metadata), old(path + ".body", body)
+
+
+def test_preserve_non_pypi_and_ambiguous_pairs(client: TestClient) -> None:
+    saved = [
+        *pip_pair("https://example.invalid"),
+        *pip_pair("file:///packages"),
+        *pip_pair(name="different"),
+    ]
+    response = client.get(API + "/preview").json()
+    assert not response["token"] and not response["groups"]
+    assert all(path.exists() for path in saved)
+
+
+@pytest.mark.parametrize("damage", ["metadata", "link", "gzip"])
+def test_pypi_key_alone_cannot_authorize_deletion(client: TestClient, damage: str) -> None:
+    metadata, body = pip_pair(compressed=damage == "gzip")
+    if damage == "metadata":
+        old(str(metadata), metadata.read_bytes()[:-1])
+    elif damage == "link":
+        old(str(body), body.read_bytes().replace(b"files.pythonhosted.org", b"example.invalid"))
+    else:
+        old(str(body), body.read_bytes()[:-8])
+    response = client.get(API + "/preview").json()
+    assert not response["token"] and not response["groups"]
+    assert metadata.exists() and body.exists()
+
+
 def test_only_verified_cache_formats_and_intact_pairs(client: TestClient) -> None:
     pip = "Library/Caches/pip/http-v2/a/b/c/d/e/abcde" + "1" * 51
     cargo = ".cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/"
     thumbs = "Library/Caches/Quick Look/"
     allowed = [
-        old(pip, b"cc=4,\x81metadata"),
-        old(pip + ".body", b"download"),
+        *pip_pair(compressed=True),
         old(cargo + "demo-0.1.0.crate"),
         old(thumbs + "a" * 32 + ".png", b"\x89PNG\r\n\x1a\nthumb"),
     ]
     saved = [
+        old(pip, b"cc=4,\x81metadata"),
+        old(pip + ".body", b"download"),
         old(pip[:-1] + "2.body"),
         old(cargo + "user.crate"),
         old(BREW, b"not an archive"),
@@ -139,9 +200,7 @@ def test_no_arbitrary_paths_no_redirects_no_unauthorized_run(client: TestClient)
 
 
 def test_pair_is_rechecked_after_preview(client: TestClient) -> None:
-    pip = "Library/Caches/pip/http-v2/a/b/c/d/e/abcde" + "1" * 51
-    meta = old(pip, b"cc=4,\x81metadata")
-    body = old(pip + ".body")
+    meta, body = pip_pair()
     token = client.get(API + "/preview").json()["token"]
     body.touch()
     result = client.post(API + "/run", json={"token": token}).json()

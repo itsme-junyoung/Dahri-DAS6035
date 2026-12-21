@@ -159,11 +159,11 @@ class ActiveHandleGuard:
         # 1. Exact/descendant open file match from lsof
         for open_p in snap.open_paths:
             if open_p == path_str or open_p.startswith(prefix):
-                return True, f"현재 사용 중인 파일이 열려 있어 안전을 위해 건너뛰었어요: {path.name}"
+                return True, f"{path.name} 파일 사용 중"
 
         # 2. Chromium / Electron SingletonLock presence check inside target tree
         if (path / "SingletonLock").exists() or path.name == "SingletonLock":
-            return True, f"실행 중인 브라우저·앱 잠금(SingletonLock)이 감지되어 보관했어요: {path.name}"
+            return True, f"{path.name} 앱 잠금 감지"
 
         # 3. Matching running process family token
         lower_name = path.name.lower()
@@ -175,7 +175,7 @@ class ActiveHandleGuard:
                     tokens.add(part)
         for cmd in snap.running_commands:
             if any(tok and tok in cmd for tok in tokens):
-                return True, f"관련 앱이 실행 중이어서 안전하게 보관했어요: {path.name}"
+                return True, f"{path.name} 관련 앱 사용 중"
 
         # 4. Fail-closed protection when probe failed / timed out
         if snap.state == "unknown":
@@ -186,7 +186,7 @@ class ActiveHandleGuard:
             if is_container or is_sqlite or is_rdns_cache or bool(snap.running_commands):
                 return (
                     True,
-                    "지금 쓰고 있는 파일인지 끝까지 확인하지 못해 컨테이너·데이터베이스 캐시를 안전하게 보관했어요.",
+                    "파일 사용 여부를 확인하지 못했습니다.",
                 )
 
         return False, None

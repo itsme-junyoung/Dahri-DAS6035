@@ -331,7 +331,7 @@ export function StorageDonutChart({ subjects, window, refreshSeq }: StorageDonut
           </div>
           <p className="storage-donut-leaf-note">
             {activeSubject.subject_id.startsWith("path:agent_")
-              ? "개인 작업 내용이 포함된 도구는 안전을 위해 하위 파일명 없이 합계 용량만 측정해요."
+              ? "이 도구는 합계 용량만 측정합니다."
               : "하위 폴더 세부 내역이 없거나 단일 항목으로 측정됐어요."}
           </p>
           <div>

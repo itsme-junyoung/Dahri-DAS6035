@@ -278,10 +278,10 @@ struct MenuBarPopoverStoreTests {
 
     @Test func koreanErrorEmpathyCoversNewSubcodes() {
         let cases: [(String, String, InlineFeedback.Tone, String)] = [
-            ("E_BATCH_ALREADY_COMMITTING", "E_QUARANTINE_BUSY", .pending, "복원 대기함 작업이 진행 중이에요"),
-            ("E_UNDO_CONFLICT", "E_QUARANTINE_STALE", .pending, "복원 대기함 목록이 바뀌었어요"),
-            ("E_TOCTOU_ANCHOR_DRIFT", "E_INBOX_PATH_CHANGED", .pending, "정리할 위치가 바뀌어 다시 확인이 필요해요"),
-            ("E_TOCTOU_ANCHOR_DRIFT", "E_RECIPE_PREVIEW_MISMATCH", .pending, "선택한 정리 대상이 미리보기와 달라졌어요"),
+            ("E_BATCH_ALREADY_COMMITTING", "E_QUARANTINE_BUSY", .pending, "복원 대기함 작업 중"),
+            ("E_UNDO_CONFLICT", "E_QUARANTINE_STALE", .pending, "복원 대기함 목록이 바뀌었습니다"),
+            ("E_TOCTOU_ANCHOR_DRIFT", "E_INBOX_PATH_CHANGED", .pending, "정리할 위치가 바뀌었습니다"),
+            ("E_TOCTOU_ANCHOR_DRIFT", "E_RECIPE_PREVIEW_MISMATCH", .pending, "정리 대상이 미리보기와 다릅니다"),
         ]
         for (code, subcode, expectedTone, expectedTitle) in cases {
             let dto = ApiErrorDTO(
@@ -291,7 +291,11 @@ struct MenuBarPopoverStoreTests {
             let fb = KoreanErrorEmpathy.format(.api(statusCode: 409, dto: dto))
             #expect(fb.tone == expectedTone)
             #expect(fb.title == expectedTitle)
+            #expect(!fb.detail.isEmpty)
         }
+        let unknown = KoreanErrorEmpathy.format(.httpStatus(500))
+        #expect(unknown.title == "요청 결과를 확인하지 못했습니다")
+        #expect(unknown.detail.contains("정리 내역"))
     }
 
     @Test func conversationSnapshotPresentedAtValidationAndMerge() throws {

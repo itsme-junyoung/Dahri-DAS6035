@@ -32,7 +32,7 @@ from dahri_core.errors import (
     LocalInferenceUnavailableError,
 )
 from dahri_core.index.korean_tokens import normalize_nfc
-from dahri_core.ledger.timeline import query_ledger_timeline
+from dahri_core.ledger.timeline import latest_cache_attempt, query_ledger_timeline
 from dahri_core.models.manager import ModelPullState
 from dahri_core.models.optional_chat import CHAT_MODEL
 from dahri_core.schemas import (
@@ -194,7 +194,7 @@ _RECEIPT_FOLLOWUP_RE = re.compile(
     r"(?:어|어요|나요|니|지|죠|습니까)"
 )
 _RESULT_RE = re.compile(
-    r"(?:아까|방금|조금전)?(?:선택한|고른|승인한|그|이)?"
+    r"(?:아까|방금|조금전|최근(?=캐시)|지난번(?=캐시))?(?:선택한|고른|승인한|그|이)?"
     r"(?:(?:사진|스크린샷|파일|작업|빌드캐시|캐시|임시보관|복원대기함|폴더|제안)들?[은는을를이가]?)?"
     r"(?:다|전부|모두)?(?:잘|제대로|정상적으로)?"
     r"(?:어떻게(?:됐|되었|되|진행됐|진행되었)|옮겼|옮긴거|옮겨졌|비웠|비워졌|되돌렸|"
@@ -461,8 +461,7 @@ def deterministic_proposal_fallback(item: CareItem) -> str:
             else ""
         )
         summary = (
-            f"{name}의 빌드 캐시 {item.count}개{size_part}를 복원 대기함으로 옮겨 비우는 제안이에요. "
-            "소스 코드는 건드리지 않으며 실행 후에도 원래 위치로 되돌릴 수 있어요."
+            f"{name} 빌드 캐시 {item.count}개{size_part}를 복원 대기함으로 옮기는 제안입니다."
         )
     elif item.kind == "installer":
         summary = (
@@ -896,10 +895,14 @@ class ConversationEngine:
 
     @staticmethod
     def _timeline_item_result(item: LedgerTimelineItem) -> ConversationResponse:
-        """Render one verified cross-ledger timeline entry in natural Korean 해요체."""
+        """Report the recorded outcome, including incomplete attempts."""
         title = item.title_ko
         if item.status in ("ROLLED_BACK", "restored"):
             return _reply(f"가장 최근에 진행한 '{title}' 작업은 원래 위치로 되돌렸어요.")
+        if item.status == "attention" or item.outcome == "attention":
+            return _reply(f"{title}\n정리 내역을 확인해 주세요.")
+        if item.status == "skipped" or item.outcome == "skipped":
+            return _reply(f"{title}\n다시 점검해 주세요.")
         if item.status in ("FAILED", "failed"):
             return _reply(
                 f"가장 최근에 시도한 '{title}' 작업을 마치지 못했어요. 정리 내역에서 상태를 확인해 주세요."
@@ -917,7 +920,7 @@ class ConversationEngine:
         if item.reversibility == "undoable" or item.can_undo:
             return _reply(
                 f"가장 최근에 '{title}'{size_note} 작업을 마쳤어요. "
-                "정리 내역에서 언제든 원래대로 되돌릴 수 있어요."
+                "정리 내역에서 복원할 수 있습니다."
             )
         if item.reversibility == "finder_trash" or item.outcome in ("trashed", "swapped"):
             return _reply(
@@ -970,6 +973,9 @@ class ConversationEngine:
                 and body.care_item_id is None
                 and hasattr(self.state, "db")
             ):
+                if "캐시" in command and "빌드캐시" not in command:
+                    attempt = latest_cache_attempt(self.state.db)
+                    return self._timeline_item_result(attempt) if attempt else _reply(_NO_RECEIPT)
                 timeline = query_ledger_timeline(
                     self.state.db, limit=10, include_sandbox=False, completed_only=True,
                     ledger=getattr(self.state, "ledger", None),
@@ -978,8 +984,7 @@ class ConversationEngine:
                     (
                         it
                         for it in timeline.items
-                        if it.category in ("cache_build", "dev_tools")
-                        or it.source != "action_batches"
+                        if it.category == "cache_build" and it.domain != "clean"
                     ),
                     None,
                 )
@@ -1019,8 +1024,7 @@ class ConversationEngine:
                 kind="reply",
                 proposal_id=item.id if item.status == "pending" else None,
                 text=(
-                    f"{name}에서 확인된 빌드 캐시 {item.count}개{size_part}만 비우기 대상이에요. "
-                    "소스 코드는 건드리지 않으며, 복원 대기함으로 옮겨 원래 위치로 되돌릴 수 있어요."
+                    f"{name} 빌드 캐시 {item.count}개{size_part}를 복원 대기함으로 옮깁니다."
                 ),
             )
         if _CARE_BUILD_IMPACT_RE.fullmatch(command):
@@ -1154,9 +1158,8 @@ class ConversationEngine:
                 "선택을 바꾸거나 옮기지 않았어요. ‘옮길 항목 고르기’에서 직접 확인해 주세요."
             )
         return _reply(
-            f"점검 당시 최근 7일간 변경이 없고 다시 만들 수 있는 빌드 캐시 {item.count}개를 추렸어요. "
-            "이 제안에는 제외한 폴더별 이유가 없어요. 저장 공간 → 프로젝트 빌드 폴더에서 "
-            "다시 점검하면 ‘안전을 위해 자동으로 남겨 둔 항목’에 현재 보호 사유가 표시돼요."
+            f"최근 7일간 변경이 없던 빌드 캐시 {item.count}개입니다. "
+            "현재 제외 이유는 저장 공간 → 프로젝트 빌드 폴더에서 다시 점검하세요."
         )
 
     def _interpret(

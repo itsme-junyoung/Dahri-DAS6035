@@ -218,8 +218,7 @@ def test_explicit_fences_and_truncated_enumeration_are_never_approved(
     assert protected["token"] is None
     assert [(n["label"], n["reason"]) for n in protected["exclusions"]] == [("Chrome", "protected")]
     monkeypatch.setattr(state, "config", cfg)
-    budget = app_caches.Budget
-    monkeypatch.setattr(app_caches, "Budget", lambda deadline: budget(deadline, remaining=2))
+    monkeypatch.setattr(app_caches, "STORE_MAX_MEMBERS", 2)
     preview = client.get(API + "/preview").json()
     assert preview["partial"] and preview["token"] is None and target.exists()
     assert [(n["label"], n["reason"]) for n in preview["exclusions"]] == [("Chrome", "incomplete")]
@@ -388,3 +387,262 @@ def test_unverified_retired_entries_hold_the_whole_claude_store(client: TestClie
     result = client.post(API + "/run", json={"token": token}).json()
     assert result["deleted_count"] == 0 and result["skipped_count"] == 4
     assert (target / "index").exists() and (other / "index").exists()
+
+
+def test_sparse_key_hash_matches_chromium_reference_for_each_tail_length() -> None:
+    from dahri_core.maintenance import chromium_sparse
+
+    key = b"1/0/https://example.test/media"
+    # Reference output from Chromium's C SuperFastHash, independently of the validator.
+    for size, expected in enumerate((0x349B4A84, 0xEC1ED457, 0xFB9D9768, 0xF74C8EE2), start=27):
+        assert chromium_sparse._persistent_hash(key[:size]) == expected
+
+
+def sparse_http(relative: str = PROFILE + "/Cache/Cache_Data", *, bad_field: str = "") -> Path:
+    """Model Chrome's disjoint, out-of-order Range requests in a synthetic profile."""
+    key = b"1/0/https://example.test/media"
+    root = simple(relative, key)
+    dense = next(root.glob("*_0"))
+    eof = 0xF4FA6F45970D41D8
+    # Independently calculated with Chromium's base::PersistentHash implementation.
+    fingerprint = 12345 if bad_field == "hash" else 0xF74C8EE2
+    headers = b"HTTP/1.1 206 Partial Content\0content-range: bytes 16-19/64\0Content-Length: 64\0\0"
+    if bad_field == "status":
+        headers = b"other data " + headers
+    meta = bytearray(struct.pack("<IIqqqI", 0x80040003, 6, 10, 20, 20, len(headers)))
+    meta.extend(headers + bytes(-len(headers) % 4))
+    meta.extend(struct.pack("<I9s3xHHiii", 9, b"127.0.0.1", 8080, 0, 1, -1, 0))
+    offsets = {"version": 0, "flags": 2, "extra": 4, "length": 32, "proxy": -4}
+    if bad_field in offsets:
+        meta[offsets[bad_field]] ^= 1
+    meta = struct.pack("<I", len(meta)) + meta
+    dense.write_bytes(
+        struct.pack("<QIIII", MAGIC, 5, len(key), fingerprint, 0)
+        + key
+        + struct.pack("<QIIII", eof, 1, 0, 0, 0)
+        + meta
+        + hashlib.sha256(key).digest()
+        + struct.pack("<QIIII", eof, 3, zlib.crc32(meta), len(meta), 0)
+    )
+    sparse = dense.with_name(dense.name[:-1] + "s")
+    data = struct.pack("<QIIII", MAGIC, 9, len(key), fingerprint, 0) + key
+    for start, body in ((16, b"ABCD"), (0, b"EFGH")):
+        data += struct.pack("<QQQII", 0xEB97BF016553676B, start, len(body), zlib.crc32(body), 0)
+        data += body
+    sparse.write_bytes(data)
+    index = root / "index-dir/the-real-index"
+    payload = bytearray(index.read_bytes()[8:])
+    struct.pack_into("<Q", payload, 20, 512)
+    struct.pack_into("<Q", payload, 48, 512)
+    index.write_bytes(struct.pack("<II", len(payload), zlib.crc32(payload)) + payload)
+    return sparse
+
+
+@pytest.mark.parametrize(
+    "field", ["hash", "version", "flags", "extra", "length", "status", "proxy"]
+)
+def test_sparse_rejects_invalid_headers_even_with_matching_crcs(
+    client: TestClient, field: str
+) -> None:
+    sparse = sparse_http(bad_field=field)
+    preview = client.get(API + "/preview").json()
+    assert not preview["token"] and sparse.exists()
+
+
+def test_sparse_body_missing_rejects_its_206_companion(client: TestClient) -> None:
+    sparse = sparse_http()
+    token = client.get(API + "/preview").json()["token"]
+    assert token
+    sparse.unlink()
+    assert client.get(API + "/preview").json()["token"] is None
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert not result["deleted_count"] and next(sparse.parent.glob("*_0")).exists()
+
+
+def test_sparse_requires_http_and_applies_only_to_the_requested_app(client: TestClient) -> None:
+    chrome = sparse_http()
+    vscode = sparse_http("Application Support/Code/Cache/Cache_Data")
+    code_cache = sparse_http(CODE)
+    preview = client.get(API + "/preview", params={"app": "Chrome"}).json()
+    assert [(g["label"], g["count"]) for g in preview["groups"]] == [("Chrome · HTTP", 4)]
+    assert [(r["label"], r["reason"]) for r in preview["exclusions"]] == [("Chrome", "format")]
+    result = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert result["deleted_count"] == 4 and not chrome.parent.exists()
+    assert code_cache.exists() and vscode.exists()
+    preview = client.get(API + "/preview").json()
+    assert [g["label"] for g in preview["groups"]] == ["VS Code · HTTP"]
+    result = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert result["deleted_count"] == 4 and not vscode.parent.exists()
+
+
+def test_sparse_invalid_pair_or_index_rejects_the_entire_store(client: TestClient) -> None:
+    sparse = sparse_http()
+    dense = next(sparse.parent.glob("*_0"))
+    index = sparse.parent / "index-dir/the-real-index"
+    token = client.get(API + "/preview").json()["token"]
+    raw = sparse.read_bytes()
+    header = 24 + struct.unpack_from("<I", raw, 12)[0]
+
+    def rejected() -> None:
+        response = client.get(API + "/preview")
+        assert response.json()["token"] is None
+        assert "example.test" not in response.text
+
+    for pos in (0, 8, 12, 16, 20, 24, header, header + 8, header + 16, header + 24, header + 32):
+        corrupt = bytearray(raw)
+        corrupt[pos] ^= 1
+        sparse.write_bytes(corrupt)
+        rejected()
+    for bad_offset in (14, 61, 2**64 - 1):
+        corrupt = bytearray(raw)
+        struct.pack_into("<Q", corrupt, header + 36 + 8, bad_offset)
+        sparse.write_bytes(corrupt)
+        rejected()
+    for invalid in (raw[:header], raw[:-1], raw + b"extra"):
+        sparse.write_bytes(invalid)
+        rejected()
+    sparse.write_bytes(raw)
+    companion = dense.read_bytes()
+    dense.unlink()
+    rejected()
+    dense.write_bytes(companion[:-30] + b"broken" + companion[-24:])
+    rejected()
+    dense.write_bytes(companion)
+    payload = bytearray(index.read_bytes()[8:])
+    for pos in (20, 32, 48):  # total bytes, associated key, entry charge (valid CRC).
+        corrupt = payload.copy()
+        corrupt[pos + 1] ^= 1
+        index.write_bytes(struct.pack("<II", len(corrupt), zlib.crc32(corrupt)) + corrupt)
+        rejected()
+    index.write_bytes(struct.pack("<II", len(payload), zlib.crc32(payload)) + payload)
+    assert client.get(API + "/preview").json()["token"]
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert result["deleted_count"] == 0 and result["skipped_count"] == 4 and sparse.exists()
+
+
+def test_partial_store_does_not_starve_other_profiles_or_apps(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dahri_core.maintenance import app_caches
+
+    big = sparse_http()
+    sibling = simple("Application Support/Google/Chrome/Profile 1/Code Cache/js")
+    desktop = simple("Application Support/Code/Code Cache/js")
+    monkeypatch.setattr(app_caches, "STORE_MAX_MEMBERS", 4)
+    preview = client.get(API + "/preview").json()
+    assert preview["partial"] and preview["token"]
+    assert {g["label"] for g in preview["groups"]} == {"Chrome · 코드", "VS Code · 코드"}
+    assert any(r["reason"] == "incomplete" for r in preview["exclusions"])
+    result = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert result["deleted_count"] == 6 and big.exists()
+    assert not sibling.exists() and not desktop.exists()
+
+
+def test_relaunch_during_claim_validation_prevents_sparse_deletion(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dahri_core.maintenance import app_caches
+
+    sparse = sparse_http()
+    token = client.get(API + "/preview").json()["token"]
+    snapshot = app_caches._snapshot
+    relaunched = False
+
+    def on_snapshot(*args, **kwargs):
+        nonlocal relaunched
+        result = snapshot(*args, **kwargs)
+        if kwargs.get("claimed"):
+            relaunched = True
+        return result
+
+    monkeypatch.setattr(app_caches, "_snapshot", on_snapshot)
+    monkeypatch.setattr(
+        client.app.state.dahri.handle_guard,
+        "probe",
+        lambda **_: HandleProbeResult(
+            "direct",
+            frozenset(),
+            frozenset({"google chrome"} if relaunched else ()),
+            time.monotonic(),
+        ),
+    )
+    result = client.post(API + "/run", json={"token": token}).json()
+    assert relaunched and result["deleted_count"] == 0 and result["skipped_count"] == 4
+    assert sparse.exists()
+
+
+@pytest.mark.parametrize(
+    "fence", ["blocked_prefixes", "blocked_path_segments", "secret_filename_globs"]
+)
+def test_member_guards_still_protect_entire_large_store(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, fence: str
+) -> None:
+    sparse = sparse_http("Caches/Google/Chrome/Default/Cache/Cache_Data")
+    state = client.app.state.dahri
+    cfg = state.config
+    value = str(sparse) if fence == "blocked_prefixes" else sparse.name
+    fences = cfg.sacred_fences.model_copy(update={fence: (value,)})
+    monkeypatch.setattr(state, "config", cfg.model_copy(update={"sacred_fences": fences}))
+    preview = client.get(API + "/preview").json()
+    assert not preview["token"] and preview["exclusions"][0]["reason"] == "protected"
+
+
+def test_batches_cover_large_store_and_independent_app(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Opt into 62,645 actual files on disk. The default covers the same batch boundaries."""
+    from dahri_core.maintenance import app_caches
+
+    scale = os.getenv("DAHRI_TEST_LARGE_CACHE") == "1"
+    count = 62645 if scale else 9
+    if not scale:
+        monkeypatch.setattr(app_caches, "BATCH_SIZE", 3)
+    root = Path.home() / "Library/Caches/Google/Chrome/Default/Cache/Cache_Data"
+    (root / "index-dir").mkdir(parents=True)
+    (root / "index").write_bytes(struct.pack("<QI12x", MAGIC, 9))
+    payload = bytearray(struct.pack("<8sIQQI", b"oy retne", 9, count - 2, (count - 2) * 256, 0))
+    for n in range(count - 2):
+        key = f"1/0/https://example.test/{n}".encode()
+        digest = hashlib.sha1(key).digest()[:8]
+        data = struct.pack("<QII8x", MAGIC, 5, len(key)) + key
+        data += struct.pack("<Q16x", 0xF4FA6F45970D41D8) * 2
+        (root / (digest[::-1].hex() + "_0")).write_bytes(data)
+        payload.extend(struct.pack("<8sQQ", digest, 3, 256))
+    payload.extend(bytes(8))
+    (root / "index-dir/the-real-index").write_bytes(
+        struct.pack("<II", len(payload), zlib.crc32(payload)) + payload
+    )
+    other = simple("Application Support/Code/Cache/Cache_Data", b"1/0/https://example.test/0")
+    preview = client.get(API + "/preview").json()
+    assert not preview["partial"]
+    assert {g["label"]: g["count"] for g in preview["groups"]} == {
+        "Chrome · HTTP": count,
+        "VS Code · HTTP": 3,
+    }
+    result = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert result["deleted_count"] == count + 3 and not result["skipped_count"]
+    assert result["deleted_bytes"] == sum(g["bytes"] for g in preview["groups"])
+    assert not root.exists() and not other.exists()
+
+
+def test_locked_app_without_a_measured_store_still_waits_for_unlock(client: TestClient) -> None:
+    root = Path.home() / "Library" / CHROME
+    root.mkdir(parents=True)
+    (root / "SingletonLock").symlink_to("host-1")
+    preview = client.get(API + "/preview", params={"app": "Chrome"}).json()
+    assert not preview["token"]
+    assert [(r["reason"], r["occupied_bytes"]) for r in preview["exclusions"]] == [("locked", 0)]
+
+
+def test_large_store_yields_to_small_store_and_finishes_same_request(client, monkeypatch):
+    from dahri_core.maintenance import app_caches
+
+    big = sparse_http()
+    small = simple("Application Support/Code/Code Cache/js")
+    monkeypatch.setattr(app_caches, "FIRST_PASS_MEMBERS", 4, raising=False)
+    preview = client.get(API + "/preview").json()
+    assert [g["label"] for g in preview["groups"]] == ["VS Code · 코드", "Chrome · HTTP"]
+    assert not preview["partial"]
+    result = client.post(API + "/run", json={"token": preview["token"]}).json()
+    assert result["deleted_count"] == 7
+    assert not small.exists() and not big.exists()
