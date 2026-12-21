@@ -1323,7 +1323,7 @@ private struct MenuBarPopoverView: View {
 @MainActor
 final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate, WKNavigationDelegate {
     private var statusItem: NSStatusItem?
-    private var popover: NSPopover?
+    private var popover: MenuBarPopover?
     private var outsideClickMonitor: Any?
     private var secondaryMenu: NSMenu?
     private var debugLoggingMenuItem: NSMenuItem?
@@ -1397,11 +1397,9 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             openCache: { [weak self] owner in
                 guard let self, let button = self.statusItem?.button else { return }
                 self.popoverStore.focusCache(owner)
-                if self.popover?.isShown == true {
-                    Task { await self.popoverStore.previewCache() }
-                } else {
-                    self.togglePopover(relativeTo: button)
-                }
+                let wasShown = self.popover?.isShown == true
+                self.popover?.present(relativeTo: button, fromNotification: true)
+                if wasShown { Task { await self.popoverStore.previewCache() } }
             }
         )
         let launchEvent = NSAppleEventManager.shared().currentAppleEvent
@@ -1444,16 +1442,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         popover?.performClose(nil)
     }
 
-    @objc private func popoverLostFocus(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow,
-              window === popover?.contentViewController?.view.window else { return }
-        popover?.performClose(nil)
-    }
-
     func popoverWillShow(_ notification: Notification) {
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(popoverLostFocus(_:)), name: NSWindow.didResignKeyNotification, object: nil
-        )
         // When another app stays active, Dahri won't receive a resign-active event.
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(activeApplicationChanged(_:)),
@@ -1488,7 +1477,6 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     private func stopMonitoringPopover() {
-        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         NSWorkspace.shared.notificationCenter.removeObserver(
             self, name: NSWorkspace.didActivateApplicationNotification, object: nil
         )
@@ -1556,9 +1544,8 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     private func setupPopover() {
-        let pop = NSPopover()
+        let pop = MenuBarPopover()
         pop.contentSize = NSSize(width: 360, height: 280)
-        pop.behavior = .transient
         pop.animates = true
         pop.delegate = self
         let hosting = NSHostingController(
@@ -1726,8 +1713,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         if popover.isShown {
             popover.performClose(nil)
         } else {
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+            popover.present(relativeTo: button, fromNotification: false)
         }
     }
 
