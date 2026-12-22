@@ -31,11 +31,11 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSDesktopFolderUsageDescription</key>
-    <string>Dahri observes and organizes screenshots and files in your configured Desktop/managed folders locally without network egress.</string>
+    <string>Dahri checks your Desktop for installers and files you choose to organize.</string>
     <key>NSDocumentsFolderUsageDescription</key>
-    <string>Dahri moves approved files into your canonical ~/Documents/Dahri folders with full Undo ledger tracking.</string>
+    <string>Dahri accesses Documents to organize files you select and move approved files into Documents/Dahri.</string>
     <key>NSDownloadsFolderUsageDescription</key>
-    <string>Dahri inspects and organizes files in your configured Downloads/managed folders only upon policy validation.</string>
+    <string>Dahri looks for installers and other files you choose to review in Downloads.</string>
     <key>DahriWorkspaceRoot</key>
     <string>__DAHRI_WORKSPACE_ROOT__</string>
 </dict>

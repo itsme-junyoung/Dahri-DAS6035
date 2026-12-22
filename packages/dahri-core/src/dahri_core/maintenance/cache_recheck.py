@@ -33,7 +33,7 @@ def _reserve(state: DahriAppState, app: CacheApp, fingerprint: str) -> str | Non
     service = state.steward_service
     now = service.clock.now()
     cfg = service.steward_config
-    if not cfg.enabled or in_quiet_hours(now, cfg.quiet_hours):
+    if not cfg.enabled or "cache" not in cfg.mac_notification_topics or in_quiet_hours(now, cfg.quiet_hours):
         return None
     prefix = "cache-" + app.lower().replace(" ", "-") + "-"
     delivery = prefix + fingerprint

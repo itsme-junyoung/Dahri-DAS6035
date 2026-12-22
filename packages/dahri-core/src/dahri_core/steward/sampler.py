@@ -378,6 +378,7 @@ class SubjectSampler:
         self._path_max_entries = path_max_entries
         self._home = home
         self._apfs = ApfsImportantUsageCache(platform, monotonic_fn=monotonic_fn)
+        self._measure_icloud = False
         self._icloud = IcloudPinnedCache(home=home, monotonic_fn=monotonic_fn)
         if low_power_probe is None:
             low_power_probe = LowPowerModeProbe(
@@ -401,6 +402,7 @@ class SubjectSampler:
     # --- Port: catalog ---
 
     def list_subjects(self, config: DahriConfig) -> list[WatchSubjectDef]:
+        self._measure_icloud = config.steward.measure_icloud
         self._fences = config.sacred_fences
         subjects = build_watch_subjects(
             config,
@@ -440,7 +442,7 @@ class SubjectSampler:
             outcome = probe_volume_root(
                 statvfs_fn=self._statvfs,
                 important_usage_available_bytes=self._apfs.get(),
-                icloud_pinned=self._icloud.get(),
+                icloud_pinned=self._icloud.get() if self._measure_icloud else None,
                 volume_path=str(subject.path or "/"),
             )
             return self._make_sample(

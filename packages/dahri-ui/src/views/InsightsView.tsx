@@ -109,8 +109,7 @@ export function InsightsView({ status, statusError, focusId, refreshSeq, measuri
   const enable = async () => {
     setEnabling(true);
     try {
-      const config = await dahriApi.getStewardSettings();
-      await dahriApi.updateStewardSettings({ ...config, enabled: true });
+      await dahriApi.updateStewardSettings({ enabled: true });
       setOpenSettings(false); onChanged(); onNotify("자동 저장 공간 점검을 켰어요.");
     } catch (err) { onNotify(formatApiErrorKo(err).title, "blocked"); }
     finally { setEnabling(false); }

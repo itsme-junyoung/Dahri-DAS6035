@@ -1,8 +1,9 @@
+import AppKit
 import Foundation
 import MenuBarCore
 import WebKit
 
-/// Only the bootstrapped app web view can exchange in-memory conversation state.
+/// Only the bootstrapped app web view can exchange state or request Mac permissions.
 /// Incoming operations cannot call the daemon, navigate, or perform file actions.
 @MainActor
 final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
@@ -13,6 +14,7 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let client: any DahriDaemonClient
     private let session: ConversationSession
     weak var webView: WKWebView?
+    var notificationAccess: ((Bool) async throws -> String)?
     var onOrganizingChange: ((Bool) -> Void)?
     var onModelStage: ((MenuBarPopoverStore.ModelStage) -> Void)?
     private var modelRevision = 0
@@ -106,6 +108,20 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
                     ready = true
                     replyHandler(try session.state.object(), nil)
                     if pendingPath != nil { await publish() }
+                case "notificationStatus", "requestNotifications":
+                    let request = op == "requestNotifications"
+                    guard let notificationAccess, !request || view.window?.isKeyWindow == true else {
+                        throw LoopbackError.decodeFailed
+                    }
+                    replyHandler(try await notificationAccess(request), nil)
+                case "openNotificationSettings", "openDiskSettings":
+                    let pane = op == "openDiskSettings" ? "com.apple.preference.security?Privacy_AllFiles"
+                        : "com.apple.Notifications-Settings.extension"
+                    guard view.window?.isKeyWindow == true,
+                          let url = URL(string: "x-apple.systempreferences:" + pane) else {
+                        throw LoopbackError.decodeFailed
+                    }
+                    replyHandler(NSWorkspace.shared.open(url), nil)
                 case "modelStage" where ready:
                     guard let raw = body["stage"] as? String,
                           let stage = MenuBarPopoverStore.ModelStage(rawValue: raw) else { throw LoopbackError.decodeFailed }

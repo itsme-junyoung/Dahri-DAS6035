@@ -1417,6 +1417,10 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 if wasShown { Task { await self.popoverStore.previewCache() } }
             }
         )
+        bridge.notificationAccess = { [weak self] request in
+            guard let notifier = self?.stewardNotifier else { throw LoopbackError.decodeFailed }
+            return try await notifier.notificationAccess(request: request)
+        }
         let launchEvent = NSAppleEventManager.shared().currentAppleEvent
         let isLoginLaunch = launchEvent?.eventID == kAEOpenApplication &&
             launchEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == keyAELaunchedAsLogInItem
@@ -1424,7 +1428,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         Task { @MainActor in
             let ready = await self.processManager.ensureDaemonRunning()
             let openWindow = !silent && self.stewardNotifier?.handledLaunchAction != true
-            self.stewardNotifier?.start(allowPermissionPrompt: openWindow)
+            self.stewardNotifier?.start()
             if ready && openWindow && navigationGeneration == 0 {
                 self.openControlCenter(nextPath: "/")
             }

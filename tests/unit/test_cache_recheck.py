@@ -88,6 +88,9 @@ def test_daily_cap_and_disabled_notifications(client: TestClient) -> None:
         state.config.model_copy(update={"steward": cfg.model_copy(update={"enabled": False})})
     )
     assert not reserve("Chrome")
+    low_only = cfg.model_copy(update={"mac_notification_topics": ("low",)})
+    service.apply_config(state.config.model_copy(update={"steward": low_only}))
+    assert not reserve("Chrome")
     service.apply_config(
         state.config.model_copy(
             update={"steward": cfg.model_copy(update={"daily_notification_cap": 1})}

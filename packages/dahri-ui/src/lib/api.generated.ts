@@ -1367,6 +1367,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/steward/trash-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trash Access
+         * @description Check the daemon's effective access only after explicit opt-in.
+         */
+        get: operations["trash_access_api_v1_steward_trash_access_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/steward/settings": {
         parameters: {
             query?: never;
@@ -5387,6 +5407,21 @@ export interface components {
              * @default false
              */
             trash_sentinel_watch_trash: boolean;
+            /**
+             * Measure Icloud
+             * @default false
+             */
+            measure_icloud: boolean;
+            /**
+             * Mac Notification Topics
+             * @default [
+             *       "cache",
+             *       "low",
+             *       "remnants",
+             *       "storage"
+             *     ]
+             */
+            mac_notification_topics: ("cache" | "low" | "remnants" | "storage")[];
         };
         /** StewardInsightItem */
         StewardInsightItem: {
@@ -8588,6 +8623,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trash_access_api_v1_steward_trash_access_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean | null;
                 };
             };
         };

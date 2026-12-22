@@ -1102,3 +1102,36 @@ def test_mcp_storage_trends_real_only_by_default_and_path_free(tmp_path: Path) -
     assert [s["subject_id"] for s in only["subjects"]] == ["app:docker"] and "insights" not in only
     with pytest.raises(ValueError):
         svc.dahri_get_storage_trends(window="1y")
+
+
+def test_notification_selection_preserves_inbox_and_blocks_even_urgent(tmp_path: Path) -> None:
+    h = Harness(tmp_path)
+    urgent = _insight("volume:root", kind="volume_pressure", severity="urgent")
+    ordinary = _insight("app:docker")
+    for item in (urgent, ordinary):
+        h.store.upsert_insight(item, fingerprint=item.id, delivery_category="INSIGHT")
+    with TestClient(h.app) as client:
+        url = "/api/v1/steward/settings"
+        assert client.put(url, headers=AUTH, json={"mac_notification_topics": ["cache"]}).is_success
+        assert h.svc.list_pending_notifications() == []
+        assert h.svc.steward_config.enabled
+        assert load_config(h.cfg.data_dir).steward.mac_notification_topics == ("cache",)
+        assert len(h.table_snapshot()["steward_insights"]) == 2
+        assert not h.table_snapshot()["steward_notification_deliveries"]
+        assert not client.put(url, headers=AUTH, json={"mac_notification_topics": ["bad"]}).is_success
+
+
+def test_only_probe_trash_after_opt_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    h = Harness(tmp_path)
+    probes: list[Path] = []
+
+    def denied(path: Path) -> bool:
+        probes.append(path)
+        return False
+
+    monkeypatch.setattr("dahri_core.api.routes_steward._is_dir_readable", denied)
+    with TestClient(h.app) as client:
+        url = "/api/v1/steward/trash-access"
+        assert client.get(url, headers=AUTH).json() is None and not probes
+        assert client.put("/api/v1/steward/settings", headers=AUTH, json={"trash_sentinel_watch_trash": True}).is_success
+        assert client.get(url, headers=AUTH).json() is False and probes == [Path.home() / ".Trash"]

@@ -1012,6 +1012,10 @@ export const dahriApi = {
     });
   },
 
+  getTrashAccess(): Promise<boolean | null> {
+    return apiRequest<boolean | null>("/api/v1/steward/trash-access");
+  },
+
   getStewardSettings(opts?: ReadRequestOptions): Promise<StewardConfig> {
     return apiRequest<StewardConfig>("/api/v1/steward/settings", withSignal(opts));
   },

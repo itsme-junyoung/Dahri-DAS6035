@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -178,6 +178,9 @@ export function StorageCleanupPanel({
   const [includeDocker, setIncludeDocker] = useState(false);
   const [includeZipArchives, setIncludeZipArchives] = useState(true);
 
+  const [installerConsent, setInstallerConsent] = useState(false);
+  const needsConsent = subTab === "installers" && !installerConsent;
+  const revision = useRef(0);
   const [plan, setPlan] = useState<UnifiedPlan | null>(null);
   const [loadingPlan, setLoadingPlan] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -227,6 +230,8 @@ export function StorageCleanupPanel({
       targetTab: CleanupSubTab,
       opts?: { docker?: boolean; zip?: boolean },
     ) => {
+      if (targetTab === "installers" && !installerConsent) return;
+      const current = ++revision.current;
       setLoadingPlan(true);
       setErrorInfo(null);
       setPreviewConfirmed(false);
@@ -249,6 +254,7 @@ export function StorageCleanupPanel({
           });
           nextPlan = { kind: "installers", data };
         }
+        if (current !== revision.current) return;
         setPlan(nextPlan);
         const items = nextPlan.data.items ?? [];
         setSelectedIds(
@@ -259,16 +265,20 @@ export function StorageCleanupPanel({
           ),
         );
       } catch (err) {
-        setErrorInfo(formatApiErrorKo(err));
+        if (current === revision.current) setErrorInfo(formatApiErrorKo(err));
       } finally {
-        setLoadingPlan(false);
+        if (current === revision.current) setLoadingPlan(false);
       }
     },
-    [includeDocker, includeZipArchives],
+    [includeDocker, includeZipArchives, installerConsent],
   );
 
   useEffect(() => {
+    setPlan(null);
+    setPreviewConfirmed(false);
+    setLoadingPlan(false);
     void loadPlan(subTab);
+    return () => { ++revision.current; };
   }, [subTab, loadPlan]);
 
   useEffect(() => {
@@ -489,7 +499,7 @@ export function StorageCleanupPanel({
             </label>
           )}
 
-          {subTab !== "ai_weights" && (
+          {!needsConsent && subTab !== "ai_weights" && (
             <button
               type="button"
               disabled={loadingPlan || executing}
@@ -508,7 +518,16 @@ export function StorageCleanupPanel({
         </div>
       </div>
 
-      {subTab === "ai_weights" ? (
+      {needsConsent ? (
+        <div className="dahri-cleanup-banner" data-tone="pending">
+          <div className="dahri-cleanup-banner-body">
+            <strong>남아 있는 설치 파일 찾기</strong>
+            <p>다운로드, 데스크탑, 문서, 공유 폴더와 라이브러리의 다운로드·Homebrew 캐시, 연결한 진단 폴더에서 설치 파일을 찾습니다.</p>
+            <p>macOS가 폴더별로 접근 허용을 요청할 수 있습니다. 휴지통으로 옮길 파일은 직접 선택합니다.</p>
+            <button type="button" className="dahri-btn-secondary" onClick={() => setInstallerConsent(true)}>설치 파일 찾기</button>
+          </div>
+        </div>
+      ) : subTab === "ai_weights" ? (
         <AiWeightDuplicatesCard
           onNotify={onNotify}
           onMutated={() =>

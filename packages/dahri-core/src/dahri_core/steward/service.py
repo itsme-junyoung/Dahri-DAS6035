@@ -1258,9 +1258,11 @@ class StewardService:
         now = self._now_local()
         cfg = self.steward_config
         cap = 0 if in_quiet_hours(now, cfg.quiet_hours) else cfg.daily_notification_cap
-        items = self.store.list_pending_deliveries(local_midnight=local_midnight_utc(now), daily_cap=cap)
+        items = self.store.list_pending_deliveries(
+            local_midnight=local_midnight_utc(now), daily_cap=cap, config=cfg
+        )
         ov = self._overlay_snapshot()
-        if ov is not None and not ov.acked:
+        if "low" in cfg.mac_notification_topics and ov is not None and not ov.acked:
             items = [ov.pending(), *items]
         return items
 

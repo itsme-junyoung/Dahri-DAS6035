@@ -1,3 +1,4 @@
+import { getBridge } from "../lib/conversation";
 import { productScope } from "../lib/productScope";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -246,6 +247,24 @@ function CareSettingsPanel({
     stewardConfig?.trash_sentinel_watch_trash ?? false,
   );
 
+  const watchTrash = Boolean(stewardConfig?.enabled && trashSentinelEnabled && trashSentinelWatchTrash);
+  const [trashAccess, setTrashAccess] = useState<boolean | null>();
+  useEffect(() => {
+    if (!watchTrash) return;
+    let active = true;
+    const refresh = async () => {
+      const access = await dahriApi.getTrashAccess().catch(() => null);
+      if (active) setTrashAccess(access);
+    };
+    void refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+      setTrashAccess(undefined);
+    };
+  }, [watchTrash]);
+
   const updateStewardToggle = (
     patch: Partial<StewardConfig>,
     notifyMessage: string,
@@ -254,13 +273,7 @@ function CareSettingsPanel({
     void run(async () => {
       setScreenshotCareError("");
       try {
-        const latest = await dahriApi
-          .getStewardSettings()
-          .catch(() => stewardConfig);
-        const updated = await dahriApi.updateStewardSettings({
-          ...latest,
-          ...patch,
-        });
+        const updated = await dahriApi.updateStewardSettings(patch);
         setStewardConfig(updated);
         onChanged();
         onNotify(notifyMessage, "safe");
@@ -382,6 +395,13 @@ function CareSettingsPanel({
         </button>
       </div>
 
+      <label className="flex items-center gap-3 text-[14px]">
+        <input type="checkbox" role="switch" checked={!!stewardConfig?.measure_icloud}
+          disabled={busy || !stewardConfig}
+          onChange={event => updateStewardToggle({ measure_icloud: event.target.checked }, "iCloud 점검 설정을 저장했습니다.")} />
+        이 Mac에 저장된 iCloud Drive 파일의 용량도 점검
+      </label>
+
       {/* Trash Sentinel Auxiliary ~/.Trash Watch Toggle (Default OFF, FDA required) */}
       <div
         className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b"
@@ -395,6 +415,17 @@ function CareSettingsPanel({
           <p id="trash-access-hint" className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
             시스템 설정에서 따리에 전체 디스크 접근 권한을 허용해야 합니다.
           </p>
+          {trashSentinelWatchTrash && <div role="status" className="text-[13px]">
+            {!watchTrash ? "자동 점검과 남은 파일 안내를 켜야 확인할 수 있습니다."
+              : trashAccess === true ? "휴지통 접근 가능" : trashAccess === false ? "휴지통 접근 불가 · 권한 확인 필요"
+              : trashAccess === null ? "접근 상태를 확인하지 못했습니다." : "접근 확인 중…"}
+            {watchTrash && trashAccess === false && getBridge() &&
+              <button type="button" className="steward-link ml-2" onClick={async () => {
+                if (!await getBridge()?.postMessage({ op: "openDiskSettings" }).catch(() => false)) {
+                  onNotify("시스템 설정의 개인정보 보호 및 보안에서 전체 디스크 접근 권한을 확인해 주세요.", "pending");
+                }
+              }}>시스템 설정 열기</button>}
+          </div>}
         </div>
         <button
           type="button"

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from dahri_core.api.app import DahriAppState, require_auth
+from dahri_core.api.app import DahriAppState, _is_dir_readable, require_auth
 from dahri_core.config import update_steward_config
 from dahri_core.schemas import (
     CleanupRecipePreview,
@@ -226,6 +227,15 @@ async def simulate_steward(
     return await svc.simulate(body)
 
 
+@router.get("/trash-access")
+async def trash_access(state: AuthState) -> bool | None:
+    """Check the daemon's effective access only after explicit opt-in."""
+    cfg = state.config.steward
+    if not (cfg.enabled and cfg.trash_sentinel_enabled and cfg.trash_sentinel_watch_trash):
+        return None
+    return await asyncio.to_thread(_is_dir_readable, Path.home() / ".Trash")
+
+
 @router.get("/settings", response_model=StewardConfig)
 async def get_steward_settings(state: AuthState) -> StewardConfig:
     return state.config.steward
@@ -240,7 +250,10 @@ async def update_steward_settings(
         body = state.config.steward.model_copy(update=body.model_dump(exclude_unset=True))
         await asyncio.to_thread(update_steward_config, state.config.data_dir, steward=body)
         # Merge into the live in-memory config (do not clobber DI-injected fields with on-disk defaults).
+        topics_changed = state.config.steward.mac_notification_topics != body.mac_notification_topics
         state.apply_config(state.config.model_copy(update={"steward": body}))
+        if topics_changed:
+            await asyncio.to_thread(state.steward_service.store.withdraw_disabled_banners, body)
     state.steward_service.log(
         "INFO", "settings_updated", "Steward settings updated", fields=body.model_dump(mode="json")
     )

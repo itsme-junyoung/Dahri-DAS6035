@@ -1165,6 +1165,19 @@ class StewardConfig(BaseModel):
     proactive_screenshot_care: bool = False
     trash_sentinel_enabled: bool = True
     trash_sentinel_watch_trash: bool = False
+    measure_icloud: bool = False
+    # Older installs already opted in through macOS. Fresh installs choose topics
+    # before the native permission request. An empty selection silences banners.
+    mac_notification_topics: tuple[Literal["cache", "low", "remnants", "storage"], ...] = (
+        "cache", "low", "remnants", "storage",
+    )
+
+    def allows_banner(self, kind: str, personal_topic: str | None) -> bool:
+        if personal_topic == "app_remnants":
+            return "remnants" in self.mac_notification_topics
+        if kind == "volume_pressure":
+            return "low" in self.mac_notification_topics
+        return "storage" in self.mac_notification_topics
 
     @field_validator("quiet_hours")
     @classmethod

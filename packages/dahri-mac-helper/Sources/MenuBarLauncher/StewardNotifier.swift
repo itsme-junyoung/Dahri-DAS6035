@@ -17,8 +17,7 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
     private let openCache: (CacheOwner) -> Void
     private var exitChecks: [CacheOwner: Task<Void, Never>] = [:]
     private var task: Task<Void, Never>?
-    private var askedForPermission = false
-    private var mayAskForPermission = false
+    private var requestingPermission = false
     private var submitted = Set<String>()
     private var pendingCacheAcks = Set<String>()
     private(set) var handledLaunchAction = false
@@ -67,8 +66,7 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
         return categories
     }
 
-    func start(allowPermissionPrompt: Bool) {
-        mayAskForPermission = mayAskForPermission || allowPermissionPrompt
+    func start() {
         guard task == nil else { return }
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didLaunchApplicationNotification] {
@@ -83,9 +81,8 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func popoverOpened() async {
-        mayAskForPermission = true
         // Surface changes from System Settings without waiting for the next tick.
-        _ = await authorization(allowPrompt: false)
+        _ = await authorization()
     }
 
     func stop() {
@@ -96,15 +93,24 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
         task = nil
     }
 
-    private func authorization(allowPrompt: Bool) async -> UNAuthorizationStatus {
-        var status = await center.notificationSettings().authorizationStatus
-        if status == .notDetermined, allowPrompt, !askedForPermission {
-            askedForPermission = true
-            _ = try? await center.requestAuthorization(options: [.alert, .badge])
-            status = await center.notificationSettings().authorizationStatus
-        }
+    // Polling, login, menu opens and app exits can only read the system decision.
+    private func authorization() async -> UNAuthorizationStatus {
+        let status = await center.notificationSettings().authorizationStatus
         onPermissionDenied(status == .denied)
         return status
+    }
+
+    func notificationAccess(request: Bool) async throws -> String {
+        if request, await authorization() == .notDetermined, !requestingPermission {
+            requestingPermission = true
+            defer { requestingPermission = false }
+            _ = try await center.requestAuthorization(options: [.alert, .badge])
+        }
+        switch await authorization() {
+        case .notDetermined: return "undecided"
+        case .authorized, .provisional: return "allowed"
+        default: return "denied"
+        }
     }
 
     @objc private func applicationChanged(_ event: Notification) {
@@ -129,7 +135,7 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func checkAfterExit(_ owner: CacheOwner) async -> Bool {
-        let permission = await authorization(allowPrompt: false)
+        let permission = await authorization()
         let allowed = permission == .authorized || permission == .provisional
         guard !Task.isCancelled else { return true }
         do {
@@ -173,7 +179,7 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
     private func poll() async {
         for id in pendingCacheAcks { await acknowledgeCache(id) }
         guard let status = await refreshStatus(), status.enabled else { return }
-        let permission = await authorization(allowPrompt: mayAskForPermission)
+        let permission = await authorization()
         guard permission == .authorized || permission == .provisional, !Task.isCancelled,
               let pending = try? await client.fetchPendingNotifications()
         else { return }

@@ -302,6 +302,8 @@ class StewardInsightEvaluator:
                 subject_label_override=labels.get(cand.subject_id),
             )
             category = category_for_kind(cand.kind) if decision != "queue" else None
+            if not config.allows_banner(item.kind, item.payload.personal_topic):
+                category = None  # Keep the finding in the inbox without reserving a banner.
             if not store.upsert_insight(item, fingerprint=cand.fingerprint, delivery_category=category):
                 continue
             if category is not None:
@@ -365,7 +367,8 @@ class StewardInsightEvaluator:
         eligible = [
             item
             for item in store.list_queued_insights(is_synthetic=is_synthetic)
-            if item.id not in undelivered
+            if config.allows_banner(item.kind, item.payload.personal_topic)
+            and item.id not in undelivered
             and item.is_synthetic == is_synthetic
             and not in_cooldown(
                 store.last_delivered_at_for(item.subject_id, item.kind, is_synthetic=is_synthetic),

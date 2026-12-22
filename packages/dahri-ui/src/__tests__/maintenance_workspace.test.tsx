@@ -1102,6 +1102,8 @@ describe("Ticket T6 — Modular 4-Tab Storage & Maintenance Workspace", () => {
 
     // Switch to 설치 파일 -> Finder 휴지통으로 옮겨요
     await user.click(screen.getByTestId("cleanup-subtab-installers"));
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/installers/plan"))).toBe(false);
+    await user.click(screen.getByRole("button", { name: "설치 파일 찾기" }));
     expect(await screen.findByText("Raycast.dmg")).toBeInTheDocument();
     await user.click(screen.getByTestId("cleanup-preview-button"));
     expect(screen.getByTestId("cleanup-execute-button")).toHaveTextContent("Finder 휴지통으로 옮기기");
