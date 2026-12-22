@@ -155,6 +155,22 @@ struct MenuBarPopoverStoreTests {
         #expect(!store.inboxUnavailable && store.ledgerUnavailable)
     }
 
+    @Test func closedWindowFinishesActiveDownloadWithoutOpeningPopover() async throws {
+        let client = FakeDaemonClient { state in
+            state.healthResult = .success(HealthDTO(model_setup_stage: "installed", chat_model_ready: false))
+        }
+        let store = makeStore(client: client)
+        store.controlWindowClosed = true
+        #expect(client.snapshot().fetchHealthCalls == 0)
+        store.modelStage = .finalizing
+        for _ in 0..<100 where store.modelStage.active {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.modelStage == .installed)
+        #expect(!store.isPopoverVisible)
+        #expect(client.snapshot().fetchHealthCalls == 1)
+    }
+
     @Test func modelSetupShowsDownloadActivationAndEnabledStates() async {
         let client = FakeDaemonClient()
         let store = makeStore(client: client)

@@ -1444,6 +1444,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     func windowWillClose(_ notification: Notification) {
+        popoverStore.controlWindowClosed = true
         NSApp.setActivationPolicy(.accessory)
     }
 
@@ -1789,6 +1790,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     private func presentWindow() {
+        popoverStore.controlWindowClosed = false
         NSApp.setActivationPolicy(.regular)
         updateStatusItemTitle()
         mainWindow?.makeKeyAndOrderFront(nil)

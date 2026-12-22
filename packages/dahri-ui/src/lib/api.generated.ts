@@ -2510,6 +2510,11 @@ export interface components {
              * @enum {string}
              */
             provider: "local" | "off";
+            /**
+             * Model Setup Stage
+             * @enum {string}
+             */
+            model_setup_stage: "starting" | "manifest" | "downloading" | "verifying" | "finalizing" | "error" | "installed" | "enabled" | "off";
             /** Configured */
             configured: boolean;
             /** Model */
@@ -3297,7 +3302,7 @@ export interface components {
             vector_enabled: boolean;
             thermal_memory: components["schemas"]["HostThermalMemoryState"];
             /** Model Setup Stage */
-            model_setup_stage?: string | null;
+            model_setup_stage?: ("starting" | "manifest" | "downloading" | "verifying" | "finalizing" | "error" | "installed" | "enabled" | "off") | null;
             /**
              * Chat Model Ready
              * @default false

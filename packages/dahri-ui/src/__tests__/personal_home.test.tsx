@@ -22,7 +22,7 @@ function proposal(id: string, isSample = false): InboxBatchSummary {
 // Null marks a failed read. Tests can change the next answer before refreshing.
 function serve(overrides: Record<string, unknown> = {}) {
   const data: Record<string, unknown> = {
-    "conversation/provider": { configured: false, provider: "off", pack_model: "qwen3.5:4b" },
+    "conversation/provider": { configured: false, provider: "off", model_setup_stage: "off", pack_model: "qwen3.5:4b" },
     inbox: [], ledger: [], traces: [], health: { status: "ok", omlx_ok: true },
     governance: { w1_managed_roots: [], onboarding_completed: true },
     "steward/status": { unread_insight_count: 0 }, scan: { queued_count: 0 },
@@ -320,12 +320,12 @@ describe("따리 홈", () => {
 
   it("keeps progress visible outside settings and offers activation without switching providers", async () => {
     const { data, fetchMock } = serve({
-      "conversation/provider": { provider: "off", pull: { active: true, phase: "downloading" } },
+      "conversation/provider": { provider: "off", model_setup_stage: "downloading", pull: { active: true, phase: "downloading" } },
     });
     render(<App enableSse={false} />);
     const activity = await screen.findByTestId("model-activity");
     expect(activity).toHaveTextContent("AI 모델 받는 중");
-    data["conversation/provider"] = { provider: "off", pack_installed: true, pull: { active: false, phase: "completed" } };
+    data["conversation/provider"] = { provider: "off", model_setup_stage: "installed", pack_installed: true, pull: { active: false, phase: "completed" } };
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     expect(activity).toHaveTextContent("AI 모델 설치됨 · 켜기");
     expect(await screen.findByTestId("app-toast")).toHaveTextContent("AI 모델을 받았습니다");
@@ -335,12 +335,12 @@ describe("따리 홈", () => {
   });
 
   it("respects a deliberate opt-out without asking to activate the installed model again", async () => {
-    const { data } = serve({ "conversation/provider": { provider: "local", configured: true, pack_installed: true } });
+    const { data } = serve({ "conversation/provider": { provider: "local", model_setup_stage: "enabled", configured: true, pack_installed: true } });
     render(<App enableSse={false} />);
     expect(await homeButton("남은 저장 공간")).toBeVisible();
     await userEvent.click(screen.getByTestId("sidebar-settings-button"));
     await userEvent.click(await screen.findByTestId("settings-tab-models"));
-    data["conversation/provider"] = { provider: "off", configured: true, pack_installed: true };
+    data["conversation/provider"] = { provider: "off", model_setup_stage: "off", configured: true, pack_installed: true };
     await userEvent.click(await screen.findByText("AI 기능 끄기"));
     expect(await screen.findByTestId("app-toast")).toHaveTextContent("AI를 껐습니다");
     expect(screen.queryByTestId("model-activity")).toBeNull();
@@ -354,7 +354,7 @@ describe("따리 홈", () => {
     const user = userEvent.setup();
     const { data, fetchMock } = serve({
       governance: { w1_managed_roots: [], onboarding_completed: false },
-      "conversation/provider": { provider: "off", pack_installed: true, pack_model: "qwen3.5:4b" },
+      "conversation/provider": { provider: "off", model_setup_stage: "installed", pack_installed: true, pack_model: "qwen3.5:4b" },
     });
     render(<App enableSse={false} />);
     const input = await screen.findByLabelText("따리에게 부탁하기");
@@ -366,7 +366,7 @@ describe("따리 홈", () => {
     await user.click(check);
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(input).toHaveValue("쓰던 초안");
-    data["conversation/provider"] = { provider: "local", pack_installed: true };
+    data["conversation/provider"] = { provider: "local", model_setup_stage: "enabled", pack_installed: true };
     await user.click(check);
     await waitFor(() => expect(screen.queryByTestId("model-readiness-badge")).toBeNull());
     expect(input).toHaveValue("쓰던 초안");

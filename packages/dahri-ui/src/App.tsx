@@ -178,7 +178,7 @@ function AppShell({
   const initialRoute = parseRouteParams(window.location.search, window.location.pathname);
   const organizing = useCleanupActivity();
   const model = useModelSetup();
-  const conversation = useConversation(organizing, model.stage);
+  const conversation = useConversation(organizing, model.status || model.failed ? model.stage : undefined);
   const [showPhotos, setShowPhotos] = useState(true);
   const [activeView, setActiveView] = useState<ControlCenterView>(
     () => initialView ?? pathToView(window.location.pathname, initialRoute),

@@ -125,14 +125,6 @@ async def get_health(state: AuthState) -> HealthResponse:
 
     telemetry = getattr(state.inference, "last_telemetry", None)
     ttft_ms = getattr(telemetry, "ttft_ms", None) if telemetry else None
-    pull = status.active_pull
-    setup_stage: str | None = pull.phase if pull and (pull.active or pull.phase == "error") else None
-    if status.active_chat_model_ready:
-        setup_stage = "enabled"
-    elif not status.active_missing_models and (
-        state.config.chat_provider != "off" or (pull and pull.phase == "completed")
-    ):
-        setup_stage = "installed"
     return HealthResponse(
         **status.selection(),
         status="ok" if status.active_chat_model_ready else "degraded",
@@ -147,7 +139,9 @@ async def get_health(state: AuthState) -> HealthResponse:
         thermal_memory=thermal,
         inference_deferred=thermal.defer_inference,
         profile_models={item.profile_id: item.chat_model for item in status.profiles},
-        model_setup_stage=setup_stage,
+        model_setup_stage=state.model_manager.chat_setup_stage(
+            state.config, installed=not status.active_missing_models
+        ),
         chat_model_ready=status.active_chat_model_ready,
         embed_model_ready=status.active_embed_model_ready,
         missing_models=status.active_missing_models,

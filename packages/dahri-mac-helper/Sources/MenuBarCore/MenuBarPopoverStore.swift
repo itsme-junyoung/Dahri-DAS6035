@@ -39,7 +39,7 @@ public struct MenuActivity: Sendable {
     }
 }
 
-// MARK: - Popover State Store (Refresh on Open Only — Zero Polling Timers)
+// MARK: - Popover State Store (Refresh on Open, Except Active Background Downloads)
 
 @MainActor
 @Observable
@@ -223,7 +223,38 @@ public final class MenuBarPopoverStore {
     }
 
     public var modelStage: ModelStage = .unknown {
-        didSet { if oldValue != modelStage { onCountsChanged?() } }
+        didSet {
+            guard oldValue != modelStage else { return }
+            onCountsChanged?()
+            syncDownloadWatch()
+        }
+    }
+
+    // A closed window can suspend WebKit. Only follow a known active transfer.
+    public var controlWindowClosed = false {
+        didSet { syncDownloadWatch() }
+    }
+    @ObservationIgnored private var downloadWatch: Task<Void, Never>?
+
+    private func syncDownloadWatch() {
+        guard controlWindowClosed, modelStage.active else {
+            downloadWatch?.cancel()
+            downloadWatch = nil
+            return
+        }
+        guard downloadWatch == nil else { return }
+        downloadWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let prior = self.modelStage
+                let status = try? await self.client.fetchHealth()
+                guard !Task.isCancelled else { return }
+                if prior == self.modelStage {
+                    self.modelStage = status?.model_setup_stage.flatMap(ModelStage.init(rawValue:)) ?? .unknown
+                }
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+        }
     }
 
     public var modelSetupLabel: String {

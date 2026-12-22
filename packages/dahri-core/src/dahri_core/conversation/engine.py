@@ -38,6 +38,7 @@ from dahri_core.models.optional_chat import CHAT_MODEL
 from dahri_core.schemas import (
     LedgerTimelineItem,
     ModelProfileSpec,
+    ModelSetupStage,
     PersonalReviewItem,
     QuarantineEffect,
     RecallHit,
@@ -91,6 +92,7 @@ class ProviderChoice(BaseModel):
 
 
 class ChatStatus(ProviderChoice):
+    model_setup_stage: ModelSetupStage
     configured: bool
     model: str
     pack_installed: bool
@@ -576,6 +578,7 @@ class ConversationEngine:
         config = self.state.config
         installed = self.state.model_manager.optional_chat(config).installed
         return ChatStatus(
+            model_setup_stage=self.state.model_manager.chat_setup_stage(config, installed=installed),
             provider=config.conversation_provider if installed else "off",
             configured=config.chat_provider == "off" or (installed and config.conversation_provider == "local"),
             model=CHAT_MODEL,
@@ -606,6 +609,9 @@ class ConversationEngine:
         return {"requested": False}
 
     async def _verify_pack(self) -> None:
+        pull = self.state.model_manager.chat_pull
+        if pull and pull.active:
+            raise BatchAlreadyCommittingError("모델 설치 확인이 끝난 뒤 다시 시도해 주세요.")
         if not self.state.model_manager.optional_chat(self.state.config).installed:
             raise LocalInferenceUnavailableError("먼저 Qwen3.5 4B를 다운로드해 주세요.")
         if not await self._can_prepare():

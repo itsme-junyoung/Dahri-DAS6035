@@ -23,6 +23,7 @@ export function ChatSetup({ busy, setBusy, onReady }: Props) {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const pull = status?.pull;
+  const installed = status?.pack_installed && pull?.phase !== "error";
 
   async function run(work: () => Promise<void>) {
     if (busy) return;
@@ -50,7 +51,7 @@ export function ChatSetup({ busy, setBusy, onReady }: Props) {
       onClick={() => void refresh()}>다시 확인</button></div> :
       !status ? <p role="status">설치 상태 확인 중…</p> : <>
         <strong role="status" data-testid="model-readiness-badge">Qwen3.5 4B · {pull?.active ? "다운로드 중" :
-          enabled ? "사용 중" : status.pack_installed ? "설치됨" : "선택 사항"}</strong>
+          enabled ? "사용 중" : installed ? "설치됨" : "선택 사항"}</strong>
         {!enabled && <p>자유 대화와 AI 파일 분석에 사용합니다. 캐시 정리와 저장 공간 분석은 바로 쓸 수 있습니다.</p>}
         {pull?.active ? <div className="chat-pack">
           <span role="status">{label}</span>
@@ -61,7 +62,7 @@ export function ChatSetup({ busy, setBusy, onReady }: Props) {
             await dahriApi.cancelModelPull(pull.started_at);
             await refresh();
           })}>내려받기 취소</button>
-        </div> : status.pack_installed ? <>
+        </div> : installed ? <>
           <p>AI 설정을 바꾸면 현재 대화와 작성 중인 내용이 지워질 수 있습니다.</p>
           <div className="chat-start-actions">
             {enabled ? <button className="steward-link" disabled={busy}

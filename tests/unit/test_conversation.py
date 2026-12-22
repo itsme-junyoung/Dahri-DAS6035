@@ -78,6 +78,29 @@ def test_only_downloaded_pack_can_enable_ai(conversation, monkeypatch, legacy):
     assert state.config.chat_provider == legacy
 
 
+def test_installation_stage_matches_health_until_verification_finishes(conversation, monkeypatch):
+    from dahri_core.models.manager import ModelPullState
+    from dahri_core.models.optional_chat import OptionalChat
+
+    client, state = conversation
+    state.apply_config(state.config.model_copy(update={"chat_provider": None}))
+    monkeypatch.setattr(OptionalChat, "installed", property(lambda self: True))
+    pull = ModelPullState(
+        active=True, conversation_pack=True, model="qwen3.5:4b", phase="finalizing",
+        status="success", started_at="test", updated_at="test",
+    )
+    for phase, expected in (("finalizing", "finalizing"), ("error", "error"), ("completed", "installed")):
+        state.model_manager._pull_state = pull.model_copy(
+            update={"phase": phase, "active": phase == "finalizing"}
+        )
+        for path in (API + "/provider", "/api/v1/health"):
+            assert client.get(path, headers=AUTH).json()["model_setup_stage"] == expected
+        if phase == "finalizing":
+            response = client.post(API + "/provider", headers=AUTH, json={"provider": "local"})
+            assert response.status_code == 409
+        assert state.config.conversation_provider == "off"
+
+
 def test_basic_mode_reads_measurements_and_defers_ambiguous_file_changes(conversation):
     client, state = conversation
     state.inference.converse = AsyncMock()

@@ -162,7 +162,7 @@ describe("Issue #38 — Qwen3.5 4B, ?setup=models & DebugLogConsole", () => {
     const close = vi.fn();
     const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
       Response.json(init?.method === "POST" ? { provider: "off" } :
-        { provider: "local", pack_model: "qwen3.5:4b", pack_installed: true }));
+        { provider: "local", model_setup_stage: "enabled", pack_model: "qwen3.5:4b", pack_installed: true }));
     vi.stubGlobal("fetch", fetchMock);
     render(<ModelProvider><ModelSettingsContent onClose={close} onBusyChange={vi.fn()} /></ModelProvider>);
     expect(await screen.findByTestId("model-readiness-badge")).toHaveTextContent("Qwen3.5 4B · 사용 중");
@@ -175,7 +175,7 @@ describe("Issue #38 — Qwen3.5 4B, ?setup=models & DebugLogConsole", () => {
   it("keeps a failed download retryable without activating a model", async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(async () => Response.json({
-      provider: "off", pack_installed: false, pack_model: "qwen3.5:4b",
+      provider: "off", model_setup_stage: "error", pack_installed: true, pack_model: "qwen3.5:4b",
       pull: { active: false, phase: "error", error: "디스크 공간이 부족합니다." },
     }));
     vi.stubGlobal("fetch", fetchMock);
