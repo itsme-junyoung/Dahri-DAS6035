@@ -271,13 +271,13 @@ describe("Dahri Control Center — Keyboard Guards, Inbox CSRF & Qwen ModelProfi
   it("triggers Approve with X-Dahri-CSRF: 1 and credentials: include on unfocused A, opens Edit on E, and navigates with J/K", async () => {
     render(<App initialView="inbox" enableSse={false} />);
 
+    // Wait for the selection and its shortcut handler, not just the list row.
     await waitFor(() => {
-      expect(screen.getByTestId("inbox-row-P-001")).toBeInTheDocument();
+      expect(screen.getByTestId("inbox-row-P-001")).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByTestId("edit-button")).toBeEnabled();
     });
-
-    // Pressing E opens inline Edit + Memory Scope drawer
-    fireEvent.keyDown(window, { key: "e" });
-    expect(screen.getByTestId("inline-edit-drawer")).toBeInTheDocument();
+    await userEvent.keyboard("e");
+    expect(await screen.findByTestId("inline-edit-drawer")).toBeInTheDocument();
 
     // Typing 'a' or 'r' inside an input in the Edit drawer must NOT trigger shortcuts
     const subpathInput = screen.getByPlaceholderText("예: DAS6035");

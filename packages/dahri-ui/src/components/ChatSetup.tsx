@@ -23,7 +23,7 @@ export function ChatSetup({ busy, setBusy, onReady }: Props) {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const pull = status?.pull;
-  const installed = status?.pack_installed && pull?.phase !== "error";
+  const installed = status?.pack_installed;
 
   async function run(work: () => Promise<void>) {
     if (busy) return;
@@ -53,6 +53,9 @@ export function ChatSetup({ busy, setBusy, onReady }: Props) {
         <strong role="status" data-testid="model-readiness-badge">Qwen3.5 4B · {pull?.active ? "다운로드 중" :
           enabled ? "사용 중" : installed ? "설치됨" : "선택 사항"}</strong>
         {!enabled && <p>자유 대화와 AI 파일 분석에 사용합니다. 캐시 정리와 저장 공간 분석은 바로 쓸 수 있습니다.</p>}
+        {pull?.phase === "error" && !error && <p role="alert">
+          {installed ? "설치 파일이 있습니다. 모델 응답을 다시 확인해 주세요." : pull.error || "모델을 받지 못했습니다."}
+        </p>}
         {pull?.active ? <div className="chat-pack">
           <span role="status">{label}</span>
           {pull.phase === "downloading" && pull.total_bytes > 0 &&
@@ -72,7 +75,6 @@ export function ChatSetup({ busy, setBusy, onReady }: Props) {
             {checking && <span role="status">모델 응답 확인 중…</span>}
           </div>
         </> : <>
-          {pull?.phase === "error" && !error && <p role="alert">{pull.error || "모델을 받지 못했습니다."}</p>}
           {pull?.phase === "cancelled" && <p role="status">다운로드를 취소했습니다.</p>}
           {!confirm ? <div className="chat-start-actions">
             <button type="button" className="steward-button steward-primary" disabled={busy}

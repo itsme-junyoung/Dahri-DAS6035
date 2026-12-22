@@ -175,7 +175,7 @@ describe("Issue #38 — Qwen3.5 4B, ?setup=models & DebugLogConsole", () => {
   it("keeps a failed download retryable without activating a model", async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(async () => Response.json({
-      provider: "off", model_setup_stage: "error", pack_installed: true, pack_model: "qwen3.5:4b",
+      provider: "off", model_setup_stage: "error", pack_installed: false, pack_model: "qwen3.5:4b",
       pull: { active: false, phase: "error", error: "디스크 공간이 부족합니다." },
     }));
     vi.stubGlobal("fetch", fetchMock);
@@ -185,6 +185,23 @@ describe("Issue #38 — Qwen3.5 4B, ?setup=models & DebugLogConsole", () => {
     await user.click(screen.getByRole("button", { name: "나중에" }));
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "응답 확인 후 사용" })).toBeNull();
+  });
+
+  it("rechecks the installed pack after a verification error without requesting another download", async () => {
+    const close = vi.fn();
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+      Response.json(init?.method === "POST" ? { provider: "local" } : {
+        provider: "off", model_setup_stage: "error", pack_installed: true, pack_model: "qwen3.5:4b",
+        pull: { active: false, phase: "error" },
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ModelProvider><ModelSettingsContent onClose={close} onBusyChange={vi.fn()} /></ModelProvider>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("모델 응답을 다시 확인");
+    expect(screen.queryByRole("button", { name: /AI 모델 받기/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "응답 확인 후 사용" }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("models/pull"))).toBe(false);
+    expect(JSON.parse(String(fetchMock.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body))).toEqual({ provider: "local" });
   });
 
   it("maps E_MODEL_PULL_IN_PROGRESS 409 subcode to natural Korean empathy copy", () => {

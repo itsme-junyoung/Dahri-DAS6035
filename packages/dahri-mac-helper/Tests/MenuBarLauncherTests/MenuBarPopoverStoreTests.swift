@@ -171,6 +171,25 @@ struct MenuBarPopoverStoreTests {
         #expect(client.snapshot().fetchHealthCalls == 1)
     }
 
+    @Test func closedWindowRecoversFromTransientModelStatusFailure() async throws {
+        let client = FakeDaemonClient { state in
+            state.healthResult = .failure(.unreachable("timeout"))
+        }
+        let store = makeStore(client: client)
+        store.modelStage = .downloading
+        store.controlWindowClosed = true
+        for _ in 0..<100 where client.snapshot().fetchHealthCalls == 0 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.modelStage == .downloading)
+        client.update { $0.healthResult = .success(HealthDTO(model_setup_stage: "installed", chat_model_ready: false)) }
+        for _ in 0..<100 where store.modelStage.active {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(store.modelStage == .installed)
+        #expect(client.snapshot().fetchHealthCalls == 2)
+    }
+
     @Test func modelSetupShowsDownloadActivationAndEnabledStates() async {
         let client = FakeDaemonClient()
         let store = makeStore(client: client)

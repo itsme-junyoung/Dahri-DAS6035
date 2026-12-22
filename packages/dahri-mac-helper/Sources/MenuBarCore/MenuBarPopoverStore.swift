@@ -244,13 +244,20 @@ public final class MenuBarPopoverStore {
         }
         guard downloadWatch == nil else { return }
         downloadWatch = Task { [weak self] in
+            var misses = 0
             while !Task.isCancelled {
                 guard let self else { return }
                 let prior = self.modelStage
                 let status = try? await self.client.fetchHealth()
                 guard !Task.isCancelled else { return }
                 if prior == self.modelStage {
-                    self.modelStage = status?.model_setup_stage.flatMap(ModelStage.init(rawValue:)) ?? .unknown
+                    if let stage = status?.model_setup_stage.flatMap(ModelStage.init(rawValue:)) {
+                        misses = 0
+                        self.modelStage = stage
+                    } else {
+                        misses += 1
+                        if misses >= 3 { self.modelStage = .unknown }
+                    }
                 }
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
             }
