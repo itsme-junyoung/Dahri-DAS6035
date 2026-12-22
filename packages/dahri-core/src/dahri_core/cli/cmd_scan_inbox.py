@@ -81,6 +81,8 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Scan images/PDFs under a managed root and stage a policy-validated ActionBatchPlan."""
         cfg = load_config()
+        if not (root or path or cfg.w1_managed_roots):
+            raise typer.BadParameter("먼저 설정에서 정리할 폴더를 연결해 주세요.")
         target = (root or path or cfg.w1_managed_roots[0]).expanduser()
         files = _collect_scan_files(target, config=cfg)
         if not files:

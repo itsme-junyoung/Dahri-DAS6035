@@ -88,7 +88,7 @@ describe("따리 홈", () => {
     expect(await screen.findByLabelText("정리할 폴더")).toHaveValue("");
   });
 
-  it.skip("opens search without offering a proposal when only file contents were indexed", async () => {
+  it("opens search without offering a proposal when only file contents were indexed", async () => {
     const user = userEvent.setup();
     serve({
       governance: { onboarding_completed: true, w1_managed_roots: [{ path: "/notes", exists: true }] },
@@ -104,6 +104,9 @@ describe("따리 홈", () => {
     expect(panel.getByRole("status")).toHaveTextContent("파일 1개를 검색할 수 있어요");
     expect(panel.getByText(/파일 1개는 이미 검토 중이에요/)).toBeVisible();
     expect(panel.queryByRole("button", { name: /제안 검토하기|기존 제안 보기/ })).toBeNull();
+    await user.click(panel.getByRole("button", { name: "AI 모델 설정" }));
+    expect(await screen.findByTestId("model-readiness-badge")).toBeVisible();
+    await user.keyboard("{Escape}");
     await user.click(panel.getByRole("button", { name: "파일 검색하기" }));
     expect(await screen.findByLabelText("검색어 입력")).toBeVisible();
   });
@@ -225,7 +228,10 @@ describe("따리 홈", () => {
   });
 
   it("replaces a stale proposal count after a failed refresh and retries the missing data", async () => {
-    const { data } = serve({ inbox: [proposal("report")] });
+    const { data } = serve({
+      inbox: [proposal("report")],
+      governance: { w1_managed_roots: [{ path: "/notes", exists: true }], onboarding_completed: true },
+    });
     const user = userEvent.setup();
     render(<App enableSse={false} />);
     await user.click(await homeButton("제안 살펴보기"));
@@ -266,22 +272,25 @@ describe("따리 홈", () => {
     const posts = (path: string) => fetchMock.mock.calls.filter(([url, init]) =>
       String(url).endsWith("/" + path) && init?.method === "POST").map(([, init]) => JSON.parse(String(init?.body)));
     render(<App enableSse={false} />);
-    expect(await screen.findByText(/자유 대화와 파일 분석/)).toBeVisible();
-    expect(screen.queryByRole("button", { name: "대화 시작" })).toBeNull();
-    await user.click(await homeButton("Qwen3.5 4B 다운로드"));
+    expect(await homeButton("남은 저장 공간")).toBeVisible();
+    expect(screen.queryByText("대화 준비")).toBeNull();
+    expect(screen.queryByText("건너뛰기")).toBeNull();
+    await user.click(await homeButton("자유 대화와 파일 분석용 AI 설정"));
+    await user.click(await screen.findByText("AI 모델 받기 · 약 3.5GB"));
+    expect(screen.getByText(/4.5GB/)).toBeVisible();
     expect(posts("models/pull")).toEqual([]);
-    await user.click(await homeButton("약 3.5GB 받기"));
+    await user.click(await screen.findByText("약 3.5GB 받기"));
     expect(posts("models/pull")).toEqual([{ model: "qwen3.5:4b", conversation_pack: true, additional_models: [] }]);
     expect(posts("conversation/provider")).toEqual([]);
-    await user.click(await homeButton("내려받기 취소"));
+    await user.click(await screen.findByText("내려받기 취소"));
     expect(posts("models/pull/cancel")).toEqual([{ started_at: "trial" }]);
-    await user.click(await homeButton("기본 기능으로 시작"));
-    expect(posts("conversation/provider")).toEqual([{ provider: "off" }]);
+    await user.keyboard("{Escape}");
+    expect(posts("conversation/provider")).toEqual([]);
     expect(await homeButton("남은 저장 공간")).toBeVisible();
   });
 
   it.each([
-    [false, "폴더 연결"],
+    [false, "새 파일 찾기"],
     [true, "새 파일 찾기"],
   ] as const)("offers the next step for an empty inbox (onboarding complete %s)", async (completed, name) => {
     serve({ governance: { w1_managed_roots: [], onboarding_completed: completed } });
@@ -295,10 +304,50 @@ describe("따리 홈", () => {
       "conversation/provider": null,
     });
     render(<App enableSse={false} />);
-    expect(await homeButton("다시 확인")).toBeVisible();
-    expect(await homeButton("기본 기능으로 시작")).toBeEnabled();
-    expect(await homeButton("폴더 연결")).toBeVisible();
+    expect(await homeButton("남은 저장 공간")).toBeVisible();
+    await userEvent.click(await homeButton("자유 대화와 파일 분석용 AI 설정"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("설치 상태를 확인하지 못했습니다");
     expect(fetchMock.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
+  });
+
+  it("opens folder setup before a first scan without a connected folder", async () => {
+    const { fetchMock } = serve();
+    render(<App enableSse={false} />);
+    await userEvent.click(await homeButton("새 파일 찾기"));
+    expect(await screen.findByTestId("governance-scope-panel")).toBeVisible();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/scan"))).toBe(false);
+  });
+
+  it("keeps progress visible outside settings and offers activation without switching providers", async () => {
+    const { data, fetchMock } = serve({
+      "conversation/provider": { provider: "off", pull: { active: true, phase: "downloading" } },
+    });
+    render(<App enableSse={false} />);
+    const activity = await screen.findByTestId("model-activity");
+    expect(activity).toHaveTextContent("AI 모델 받는 중");
+    data["conversation/provider"] = { provider: "off", pack_installed: true, pull: { active: false, phase: "completed" } };
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(activity).toHaveTextContent("AI 모델 설치됨 · 켜기");
+    expect(await screen.findByTestId("app-toast")).toHaveTextContent("AI 모델을 받았습니다");
+    await userEvent.click(activity);
+    expect(await screen.findByText("응답 확인 후 사용")).toBeVisible();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  });
+
+  it("respects a deliberate opt-out without asking to activate the installed model again", async () => {
+    const { data } = serve({ "conversation/provider": { provider: "local", configured: true, pack_installed: true } });
+    render(<App enableSse={false} />);
+    expect(await homeButton("남은 저장 공간")).toBeVisible();
+    await userEvent.click(screen.getByTestId("sidebar-settings-button"));
+    await userEvent.click(await screen.findByTestId("settings-tab-models"));
+    data["conversation/provider"] = { provider: "off", configured: true, pack_installed: true };
+    await userEvent.click(await screen.findByText("AI 기능 끄기"));
+    expect(await screen.findByTestId("app-toast")).toHaveTextContent("AI를 껐습니다");
+    expect(screen.queryByTestId("model-activity")).toBeNull();
+    expect(screen.queryByText("자유 대화와 파일 분석용 AI 설정")).toBeNull();
+    await userEvent.click(screen.getByTestId("sidebar-settings-button"));
+    await userEvent.click(await screen.findByTestId("settings-tab-models"));
+    expect(await screen.findByText("응답 확인 후 사용")).toBeVisible();
   });
 
   it("activates a downloaded pack only on request and preserves a failed draft", async () => {
@@ -308,17 +357,18 @@ describe("따리 홈", () => {
       "conversation/provider": { provider: "off", pack_installed: true, pack_model: "qwen3.5:4b" },
     });
     render(<App enableSse={false} />);
-    const check = await homeButton("응답 확인 후 사용");
-    const input = screen.getByLabelText("따리에게 부탁하기");
+    const input = await screen.findByLabelText("따리에게 부탁하기");
     await user.type(input, "쓰던 초안");
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+    await user.click(await screen.findByTestId("model-activity"));
+    const check = await screen.findByText("응답 확인 후 사용");
     data["conversation/provider"] = null;
     await user.click(check);
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(input).toHaveValue("쓰던 초안");
-    data["conversation/provider"] = { provider: "local" };
+    data["conversation/provider"] = { provider: "local", pack_installed: true };
     await user.click(check);
-    expect(await screen.findByText("무엇을 도와드릴까요?")).toBeVisible();
+    await waitFor(() => expect(screen.queryByTestId("model-readiness-badge")).toBeNull());
     expect(input).toHaveValue("쓰던 초안");
     expect(fetchMock.mock.calls.filter(([url, init]) =>
       String(url).endsWith("/provider") && init?.method === "POST").map(([, init]) =>
@@ -366,7 +416,8 @@ describe("따리 홈", () => {
     window.history.replaceState({}, "", "/?setup=models");
     serve({ inbox: [proposal("report")], "models/status": null });
     render(<App enableSse={false} />);
-    expect(await screen.findByTestId("first-run-onboarding")).toBeVisible();
+    expect(await screen.findByTestId("model-readiness-badge")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByRole("button", { name: "정리할 파일" }));
     expect(await screen.findByTestId("inbox-row-report")).toBeVisible();
     expect(screen.queryByTestId("first-run-onboarding")).not.toBeInTheDocument();
@@ -545,15 +596,15 @@ describe("따리 홈", () => {
     const { fetchMock, data } = serve({
       governance: { onboarding_completed: false, w1_managed_roots: [] },
       "conversation/provider": { provider: "off", pack_model: "qwen3.5:4b", configured: false },
-      conversation: { kind: "reply", text: "자유 대화는 꺼져 있습니다.", follow_up: "device" },
+      conversation: { kind: "reply", text: "자유 대화는 꺼져 있습니다.", follow_up: "models" },
     });
     render(<App enableSse />);
-    const start = await homeButton("Qwen3.5 4B 다운로드");
-    const input = screen.getByLabelText("따리에게 부탁하기");
+    const start = await homeButton("자유 대화와 파일 분석용 AI 설정");
+    const input = await screen.findByLabelText("따리에게 부탁하기");
     await user.type(input, "쓰던 초안");
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
     expect(start).toBeEnabled();
-    await user.click(await homeButton("기본 기능으로 시작"));
+    expect(screen.queryByText("기본 기능으로 시작")).toBeNull();
     await act(async () => stream.dispatchEvent(new MessageEvent("profile_changed", {
       data: JSON.stringify({ event_type: "profile_changed", data: { initial_setup: true, chat_provider: "off" } }),
     })));
@@ -561,7 +612,9 @@ describe("따리 홈", () => {
     await user.click(await homeButton("보내기"));
     expect(await screen.findByText("자유 대화는 꺼져 있습니다.")).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(await homeButton("메모리부터 보기")).toBeVisible();
+    await user.click(await homeButton("AI 모델 설정"));
+    expect(await screen.findByTestId("model-readiness-badge")).toBeVisible();
+    await user.keyboard("{Escape}");
     data.conversation = { kind: "unavailable", text: "연결 실패" };
     await user.type(input, "다른 문장{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("연결 실패");
@@ -673,7 +726,7 @@ describe("따리 홈", () => {
     expect(screen.getByLabelText("원래 이름 유지")).toBeChecked();
     expect(screen.getByRole("combobox", { name: "옮길 곳" })).toHaveValue("courses");
     expect(calls("/conversation")).toHaveLength(1);
-    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage.mock.calls).toEqual([[{ op: "ready" }], [{ op: "modelStage", stage: "off" }]]);
 
     data.conversation = { kind: "reply", text: "수업 사진입니다.", hits: [] };
     await userEvent.click(await homeButton("다시 보내기"));
@@ -732,7 +785,7 @@ describe("따리 홈", () => {
     await act(async () => finish({ kind: "reply", text: "늦은 응답", hits: [] }));
     expect(input()).toHaveValue("새로운 질문");
     expect(screen.queryByText("늦은 응답")).toBeNull();
-    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage.mock.calls).toEqual([[{ op: "ready" }], [{ op: "modelStage", stage: "off" }]]);
   });
 
   it.skip("keeps a failed thumbnail identifiable and removable before approval", async () => {

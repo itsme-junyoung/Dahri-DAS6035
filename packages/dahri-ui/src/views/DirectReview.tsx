@@ -68,7 +68,7 @@ export function DirectReview({ roots, inbox, busy, setBusy, onClose, onInbox, on
         {indexedOnly ? <>
           <p role="status"><AlertTriangle size={14} aria-hidden="true" className="inline mr-1" />
             {indexedOnlyMessage(result)}</p>
-          <p>대화 준비가 끝나면 다시 시도해 주세요.</p>
+          <button className="steward-link" onClick={() => onOpenSettings("models")}>AI 모델 설정</button>
         </> : <p role="status">아직 파일을 변경하지 않았어요.</p>}
         {!indexedOnly && !!result.pending_count && <p>이미 검토 중인 파일 {result.pending_count}개는 기존 제안에 남겨 뒀어요.</p>}
         {!indexedOnly && !!result.pending_count && !plan && !result.plan_id &&

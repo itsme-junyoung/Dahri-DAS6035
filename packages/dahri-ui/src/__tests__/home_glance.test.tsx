@@ -4,12 +4,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { dahriApi } from "../lib/apiClient";
 
-function home(status: Record<string, unknown> | null, review = false) {
+function home(status: Record<string, unknown> | null, review = false, connected = true) {
   window.history.replaceState({}, "", "/");
   const data: Record<string, unknown> = {
     "conversation/provider": { configured: true, provider: "profile", model: "test:4b" },
     inbox: review ? [{ batch_id: "demo", plan_id: "demo", is_sandbox: true, status: "AWAITING_APPROVAL" }] : [],
-    governance: { w1_managed_roots: [], onboarding_completed: true },
+    governance: { w1_managed_roots: connected ? [{ path: "/Notes" }] : [], onboarding_completed: true },
     care: { items: [], recent: [], rules: [] },
     health: { status: "ok", omlx_ok: true },
     "steward/status": status && { enabled: true, scheduler_running: true, unread_insight_count: 0, ...status },
@@ -30,7 +30,7 @@ it("puts review before unread news and the composer, keeping both links and the 
   const view = home({ last_tick_at: tick, unread_insight_count: 2 }, true);
   const review = await view.findByRole("button", { name: "제안 살펴보기" });
   const news = view.getByRole("button", { name: "알림 보기" });
-  expect(view.getByRole("heading")).toHaveTextContent("샘플 1건");
+  expect(view.getByRole("heading", { level: 1 })).toHaveTextContent("샘플 1건");
   expect(news).toHaveTextContent("읽지 않은 알림 2건");
   expect(review).toAppearBefore(news);
   expect(news).toAppearBefore(view.getByRole("textbox"));
@@ -45,7 +45,7 @@ it("puts review before unread news and the composer, keeping both links and the 
 it("discards the last attempt and unread count if a subsequent status lookup fails", async () => {
   const view = home({ last_tick_at: "2026-12-10T04:07:00Z", unread_insight_count: 2 });
   expect(await view.findByText(/최근 점검 시도/)).toBeVisible();
-  expect(view.getByRole("heading")).toHaveTextContent("읽지 않은 알림 2건");
+  expect(view.getByRole("heading", { level: 1 })).toHaveTextContent("읽지 않은 알림 2건");
   vi.spyOn(dahriApi, "getStewardStatus").mockRejectedValueOnce(new Error("offline"));
   fireEvent(window, new PopStateEvent("popstate"));
   expect(await view.findByText("저장 공간 점검 상태를 불러오지 못했어요")).toBeVisible();
@@ -53,6 +53,14 @@ it("discards the last attempt and unread count if a subsequent status lookup fai
   expect(view.getByRole("button", { name: "알림 보기" })).toBeEnabled();
   await userEvent.click(view.getByRole("button", { name: "점검 상태 다시 확인" }));
   expect(await view.findByText(/최근 점검 시도/)).toBeVisible();
+});
+
+it("opens on useful Mac checks without an empty folder or notification prompt", async () => {
+  const view = home({}, false, false);
+  expect(await view.findByRole("heading", { name: "Mac에서 무엇을 확인할까요?" })).toBeVisible();
+  expect(view.getByRole("button", { name: "남은 저장 공간" })).toBeEnabled();
+  expect(view.queryByRole("button", { name: "알림 보기" })).toBeNull();
+  expect(view.queryByRole("button", { name: "나중에" })).toBeNull();
 });
 
 it("only states there are no proposals after the relevant reads have succeeded", async () => {

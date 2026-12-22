@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, ChevronLeft, ChevronRight, FileText, History, Paperclip, ScanSearch, Square, SquarePen } from "lucide-react";
 import { DahriMascot, type DahriMascotState } from "../components/DahriMascot";
-import { ChatSetup } from "../components/ChatSetup";
+import { useModelSetup } from "../lib/modelSetup";
 import { ThinkingIndicator } from "../components/ThinkingIndicator";
 import type { SettingsTab } from "../components/SettingsDialog";
 import { dahriApi } from "../lib/apiClient";
@@ -22,7 +22,7 @@ import { ConversationMenu } from "./ConversationMenu";
 import { MovementReceipt, PhotoImage, PhotoReview, withMetadata, type PhotoMove } from "./PhotoReview";
 import "./PersonalHome.css";
 
-export type HomeState = "loading" | "review" | "news" | "error" | "welcome" | "quiet";
+export type HomeState = "loading" | "review" | "news" | "error" | "quiet";
 export interface PersonalHomeProps {
   session: Conversation;
   state: HomeState;
@@ -44,11 +44,8 @@ export interface PersonalHomeProps {
   onNews: (insightId?: string) => void;
   onSearch: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
-  settingsOpen?: boolean;
   onHistory: (batchId?: string) => void;
   onInbox: (planId?: string) => void;
-  onSample: () => Promise<void>;
-  onSkip: () => void;
   onNotify: NotifyFn;
   onOpenStorageTab?: (tab: StorageTab, subtab?: CleanupSubTab, section?: StorageSection) => void;
 }
@@ -235,8 +232,6 @@ function ConversationBody(props: BodyProps) {
   const [problem, setProblem] = useState("");
   const [retryDraft, setRetryDraft] = useState(false);
   const sendLabel = retryDraft ? "다시 보내기" : "보내기";
-  const [seeding, setSeeding] = useState(false);
-  const [setupBusy, setSetupBusy] = useState(false);
   const last = thread.messages.at(-1);
   const request = useRef<AbortController | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -282,8 +277,7 @@ function ConversationBody(props: BodyProps) {
     return applyUndoOverlay(combined, props.care.undoResults);
   })();
   const home = !id && !thread.messages.length && !waiting && !mergedHistory.length;
-  const start = home && !props.care.visible && state === "welcome" && thread.id === "chat:home";
-  const hasFolder = props.roots.some(root => root.exists);
+  const model = useModelSetup();
   const showCare = !id && props.care.visible && !direct;
   const offer = showCare && !props.care.receipt && props.care.item?.status === "pending" ? props.care.item : undefined;
 
@@ -344,7 +338,7 @@ function ConversationBody(props: BodyProps) {
       if (!ok) setProblem("이 제안을 확인할 수 없어요. 저장 공간을 다시 측정해 주세요.");
     });
   }, [session.ready, session.generation, id, thread.id, thread.careDetailOpen, thread.careItemId, thread.messages]);
-  const landing = home && !showCare && !direct && !start && state !== "loading" && state !== "error";
+  const landing = home && !showCare && !direct && state !== "loading" && state !== "error";
   // On first send the composer leaves the centered welcome layout. Move
   // the column as one so the composer never sweeps across the first reply.
   useLayoutEffect(() => {
@@ -523,16 +517,19 @@ function ConversationBody(props: BodyProps) {
       }
     }
   };
-  const choices = !id && !direct && (landing || (last?.follow_up && (!showCare ||
+  const choices = last?.follow_up === "models" && !direct && !model.enabled ?
+    <div className="talk-actions"><button disabled={!!waiting || lock}
+      onClick={() => onOpenSettings("models")}>{model.label || "AI 모델 설정"}</button></div> : !id && !direct && (landing || (last?.follow_up && (!showCare ||
     (props.care.isPinned && props.care.item?.status === "pending" && !props.care.receipt)))) &&
     <DeviceChoices key={last?.reading?.id ?? last?.sentAt ?? thread.id} composing={!!waiting || !!draft || lock}
       detailOpen={showCare && props.care.pinned?.item.id === last?.reading?.proposal_id}
+      dismissible={!landing || state !== "quiet"}
       message={last} ask={text => void send(text)} onOpenProposal={openProposal}
       settings={() => onOpenSettings("governance")} files={() => setDirect(true)} search={props.onSearch}
       onOpenStorageTab={props.onOpenStorageTab} />;
   return <main id="dahri-main" tabIndex={-1} aria-label="따리 홈" className="talk-main">
     <section className={landing ? "talk-column talk-landing" : "talk-column"} aria-label="대화">
-      {!id && !direct && !start && state !== "loading" &&
+      {!id && !direct && state !== "loading" &&
         <HomeStorage compact={!landing} disabled={lock || scanning || !!waiting} setBusy={setCommitting}
           refreshSeq={refreshSeq} onHistory={onHistory} onOpenStorageTab={props.onOpenStorageTab} />}
       <div className="talk-scroll" ref={viewport} onScroll={history.onScroll}>
@@ -541,27 +538,9 @@ function ConversationBody(props: BodyProps) {
             onClick={() => void history.older()}>{history.failed ? "이전 기록 다시 불러오기" : "이전 기록 보기"}</button>}
           {home && !showCare && <div className="talk-intro">
             <DahriMascot size={64} interactive={false} state={scanning || state === "loading" ? "thinking" : "idle"} />
-            {glance ? <HomeGlance {...props} /> : <h1>{scanning ? "새 파일을 찾고 있어요" : start ? "대화 준비" :
+            {glance ? <HomeGlance {...props} /> : <h1>{scanning ? "새 파일을 찾고 있어요" :
               state === "loading" ? "확인할 일을 살펴보고 있어요" :
               state === "error" ? "홈을 불러오지 못했어요" : "무엇을 도와드릴까요?"}</h1>}
-            {start && <>
-              <ChatSetup key={session.generation} welcome busy={setupBusy || seeding || committing}
-                settingsOpen={Boolean(props.settingsOpen)} setBusy={setSetupBusy}
-                onReady={() => { props.onSkip(); window.requestAnimationFrame(() => input.current?.focus()); }} />
-              {!direct && <>
-                <p>대화 없이도 파일부터 살펴볼 수 있어요.</p>
-                <div className="talk-actions">
-                  <button disabled={seeding || scanning}
-                    onClick={hasFolder ? () => setDirect(true) : () => onOpenSettings("governance")}>{hasFolder ? "폴더 선택" : "폴더 연결"}</button>
-                  <button disabled={seeding} onClick={async () => {
-                    setSeeding(true);
-                    await props.onSample();
-                    setSeeding(false);
-                  }}>{seeding ? "샘플 준비 중…" : "샘플로 둘러보기"}</button>
-                  <button disabled={seeding || setupBusy} onClick={props.onSkip}>건너뛰기</button>
-                </div>
-              </>}
-            </>}
             {state === "error" && <div className="talk-actions"><button onClick={onPrimary}>다시 불러오기</button></div>}
           </div>}
           {result && <Assistant summary>{result}</Assistant>}
@@ -652,7 +631,7 @@ function ConversationBody(props: BodyProps) {
             onClick={() => setDirect(!direct)}><Paperclip size={18} /></button>}
           <textarea ref={input} rows={1} aria-invalid={tooLong} aria-label="따리에게 부탁하기"
             placeholder={replying ? offer?.can_rename ? "예) 이름 뒤에 시간을 붙여 줘" : "이번 제안에 대해 물어보세요" :
-              "따리에게 부탁하기"} value={waiting ? "" : draft}
+              model.enabled ? "따리에게 부탁하기" : "남은 용량이나 정리 내역을 물어보세요"} value={waiting ? "" : draft}
             readOnly={!!waiting || lock} onChange={event => {
               setProblem("");
               setRetryDraft(false);
@@ -676,7 +655,9 @@ function ConversationBody(props: BodyProps) {
             <button aria-label={sendLabel} title={sendLabel} disabled={!draft.trim() || tooLong || lock}><ArrowUp size={18} /></button>}
         </form>
         {landing && choices}
-        {glance && <HomeRequests {...props} careRequest={props.care.offer &&
+        {glance && <HomeRequests {...props}
+          onModelSetup={!model.enabled && !model.label && !model.status?.configured ? () => onOpenSettings("models") : undefined}
+          careRequest={props.care.offer &&
           { label: props.care.offer.label, open: props.care.open }} />}
       </div>}
     </section>

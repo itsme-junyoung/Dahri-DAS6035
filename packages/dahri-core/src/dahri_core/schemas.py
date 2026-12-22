@@ -831,6 +831,7 @@ class HealthResponse(BaseModel):
     mole_version: str | None = None
     vector_enabled: bool
     thermal_memory: HostThermalMemoryState
+    model_setup_stage: str | None = None
     chat_model_ready: bool = False
     embed_model_ready: bool = False
     missing_models: list[str] = Field(default_factory=list)

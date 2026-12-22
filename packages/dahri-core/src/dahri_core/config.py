@@ -510,9 +510,7 @@ class DahriConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     data_dir: Path
-    w1_managed_roots: list[Path] = Field(
-        default_factory=lambda: [_expand("~/DahriDogfood/inbox")]
-    )
+    w1_managed_roots: list[Path] = Field(default_factory=list)
     w1_screenshot_only_roots: list[Path] = Field(default_factory=list)
     w3_diagnostic_roots: list[Path] = Field(default_factory=list)
     git_observation_roots: list[Path] = Field(default_factory=list)
@@ -636,7 +634,7 @@ class DahriConfig(BaseModel):
         else:
             env_dir = os.environ.get("DAHRI_DATA_DIR")
             resolved = _expand(env_dir) if env_dir else _expand("~/.dahri")
-        return cls(data_dir=resolved)
+        return cls(data_dir=resolved, organization_mode="rename_in_place")
 
     def ensure_data_dirs(self) -> None:
         """Create disjoint sibling directories with 0700 permissions."""

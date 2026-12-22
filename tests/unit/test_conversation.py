@@ -92,7 +92,7 @@ def test_basic_mode_reads_measurements_and_defers_ambiguous_file_changes(convers
     reply = ask(client, "통계 수업 최종본만 옮겨 줘. 영수증과 초안은 놔둬. 이름은 바꾸지 말고.")
     assert reply["kind"] == "reply" and reply["follow_up"] == "files" and reply["selected_keys"] is None
     basic = ask(client, "자유로운 대화")
-    assert basic["kind"] == "reply" and basic["follow_up"] == "device" and "꺼져" in basic["text"]
+    assert basic["kind"] == "reply" and basic["follow_up"] == "models" and "꺼져" in basic["text"]
     state.inference.converse.assert_not_awaited()
 
 

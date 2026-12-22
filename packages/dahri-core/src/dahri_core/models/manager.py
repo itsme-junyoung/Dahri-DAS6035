@@ -418,6 +418,12 @@ class LocalModelManager:
     def chat_pull(self) -> ModelPullState | None:
         return self._pull_state if self._pull_state and self._pull_state.conversation_pack else None
 
+    def acknowledge_chat_install(self) -> None:
+        # A later explicit opt-out must not resurrect the installation prompt.
+        pull = self.chat_pull
+        if pull and not pull.active:
+            self._pull_state = None
+
     def _log(
         self,
         level: Literal["DEBUG", "INFO", "WARNING", "ERROR"],

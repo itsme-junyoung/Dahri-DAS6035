@@ -5,12 +5,6 @@
 .chat-setup button { display:inline-flex; align-items:center; gap:6px; min-height:32px; }
 .chat-setup .steward-button { padding:8px 14px; }
 .chat-pack { padding:14px 16px; border:1px solid var(--border-hairline); border-radius:9px; background:var(--bg-canvas); display:grid; gap:9px; text-align:left; }
-.chat-pack progress { width:100%; height:6px; accent-color:var(--accent); }
-.talk-intro .chat-setup { width:min(100%,520px); justify-items:center; padding:3px 0 9px; }
-.talk-intro .chat-start-actions { justify-content:center; }
-.talk-intro .chat-setup details[open] { width:100%; text-align:left; }
-.talk-intro .chat-setup details[open] summary { margin-bottom:12px; }
-.talk-intro .chat-setup details summary { padding:5px 0; }
 .talk-bottom .device-choices { margin:0 0 13px; justify-content:center; gap:8px; }
 .talk-bottom .device-choices button { padding:6px 11px; font-size:13px; border:1px solid var(--border-hairline); border-radius:18px; background:var(--bg-panel); }
 .talk-bottom .device-choices button:hover { background:var(--bg-selected); text-decoration:none; }

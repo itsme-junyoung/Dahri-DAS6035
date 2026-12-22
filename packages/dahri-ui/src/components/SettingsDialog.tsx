@@ -763,7 +763,7 @@ export function SettingsDialog({
                     시작 가이드
                   </div>
                   <p className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-                    샘플 파일 체험과 AI 모델 설정
+                    샘플로 파일 정리와 복원을 연습합니다.
                   </p>
                 </div>
                 <button

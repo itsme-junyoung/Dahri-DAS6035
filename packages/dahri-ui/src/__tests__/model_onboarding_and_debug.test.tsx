@@ -1,3 +1,4 @@
+import { ModelProvider } from "../lib/modelSetup";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -163,12 +164,12 @@ describe("Issue #38 — Qwen3.5 4B, ?setup=models & DebugLogConsole", () => {
       Response.json(init?.method === "POST" ? { provider: "off" } :
         { provider: "local", pack_model: "qwen3.5:4b", pack_installed: true }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<ModelSettingsContent onClose={close} onBusyChange={vi.fn()} />);
+    render(<ModelProvider><ModelSettingsContent onClose={close} onBusyChange={vi.fn()} /></ModelProvider>);
     expect(await screen.findByTestId("model-readiness-badge")).toHaveTextContent("Qwen3.5 4B · 사용 중");
     expect(screen.queryByRole("combobox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "AI 기능 끄기" }));
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
-    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({ provider: "off" });
+    expect(JSON.parse(String(fetchMock.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body))).toEqual({ provider: "off" });
   });
 
   it("keeps a failed download retryable without activating a model", async () => {
@@ -178,9 +179,9 @@ describe("Issue #38 — Qwen3.5 4B, ?setup=models & DebugLogConsole", () => {
       pull: { active: false, phase: "error", error: "디스크 공간이 부족합니다." },
     }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<ModelSettingsContent onClose={vi.fn()} onBusyChange={vi.fn()} />);
+    render(<ModelProvider><ModelSettingsContent onClose={vi.fn()} onBusyChange={vi.fn()} /></ModelProvider>);
     expect(await screen.findByRole("alert")).toHaveTextContent("디스크 공간");
-    await user.click(screen.getByRole("button", { name: "Qwen3.5 4B 다운로드" }));
+    await user.click(screen.getByRole("button", { name: "AI 모델 받기 · 약 3.5GB" }));
     await user.click(screen.getByRole("button", { name: "나중에" }));
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "응답 확인 후 사용" })).toBeNull();
@@ -247,7 +248,7 @@ describe("Issue #38 — Qwen3.5 4B, ?setup=models & DebugLogConsole", () => {
     expect(unknown.cause).not.toContain("private file detail");
   });
 
-  it("opens onboarding via ?setup=models even with non-empty inbox and strips ?setup=models on dismiss", async () => {
+  it("opens only AI settings from the menu link, even with a pending inbox", async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, "", "/?setup=models");
 
@@ -276,22 +277,12 @@ describe("Issue #38 — Qwen3.5 4B, ?setup=models & DebugLogConsole", () => {
 
     render(<App enableSse={false} />);
 
-    // Even though inbox has 1 item and onboarding_completed=true, ?setup=models opens onboarding
-    await screen.findByTestId("inbox-row-P-001");
-    await screen.findByTestId("first-run-onboarding");
-    expect(await screen.findByTestId("model-readiness-badge")).toHaveTextContent(
-      "Qwen3.5 4B · 다운로드 필요",
-    );
-
-    // Dismissing strips ?setup=models from URL via replaceState and hides onboarding
-    await user.click(screen.getByTestId("onboarding-dismiss-button"));
-    await waitFor(() => {
-      expect(
-        screen.queryByTestId("first-run-onboarding"),
-      ).not.toBeInTheDocument();
-      expect(window.location.pathname).toBe("/inbox");
-      expect(window.location.search).toBe("");
-    });
+    expect(await screen.findByTestId("model-readiness-badge")).toHaveTextContent("Qwen3.5 4B · 선택 사항");
+    expect(screen.queryByTestId("first-run-onboarding")).toBeNull();
+    expect(screen.queryByTestId("inbox-row-P-001")).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("model-readiness-badge")).toBeNull();
+    expect(window.location.pathname + window.location.search).toBe("/");
   });
 
   it("honors ?dev=1&logs=1 in App, separates UI display filter from server DEBUG toggle, and collapses on Escape", async () => {

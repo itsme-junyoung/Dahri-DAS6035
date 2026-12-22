@@ -14,6 +14,8 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let session: ConversationSession
     weak var webView: WKWebView?
     var onOrganizingChange: ((Bool) -> Void)?
+    var onModelStage: ((MenuBarPopoverStore.ModelStage) -> Void)?
+    private var modelRevision = 0
     private var activityRevision = 0
     private var ready = false
     private var document = 0
@@ -85,6 +87,8 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
         // Cookie checks can finish out of order. A late start must never
         // restart the icon after the matching stop or a document change.
         if op == "organizing" { activityRevision += 1 }
+        if op == "modelStage" { modelRevision += 1 }
+        let currentModelRevision = modelRevision
         let revision = activityRevision
         let generation = document
         Task {
@@ -102,6 +106,11 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
                     ready = true
                     replyHandler(try session.state.object(), nil)
                     if pendingPath != nil { await publish() }
+                case "modelStage" where ready:
+                    guard let raw = body["stage"] as? String,
+                          let stage = MenuBarPopoverStore.ModelStage(rawValue: raw) else { throw LoopbackError.decodeFailed }
+                    if currentModelRevision == modelRevision { onModelStage?(stage) }
+                    replyHandler(true, nil)
                 case "organizing" where ready:
                     guard let active = body["active"] as? Bool else { throw LoopbackError.decodeFailed }
                     if revision == activityRevision { onOrganizingChange?(active) }

@@ -2859,7 +2859,7 @@ export interface components {
             /** Explained By */
             explained_by?: ("model" | "app") | null;
             /** Follow Up */
-            follow_up?: ("device" | "status" | "storage" | "memory" | "files") | null;
+            follow_up?: ("device" | "status" | "storage" | "memory" | "files" | "models") | null;
         };
         /** ConversationTurn */
         ConversationTurn: {
@@ -3296,6 +3296,8 @@ export interface components {
             /** Vector Enabled */
             vector_enabled: boolean;
             thermal_memory: components["schemas"]["HostThermalMemoryState"];
+            /** Model Setup Stage */
+            model_setup_stage?: string | null;
             /**
              * Chat Model Ready
              * @default false

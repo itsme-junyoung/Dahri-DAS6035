@@ -370,7 +370,7 @@ describe("Dahri Control Center — Keyboard Guards, Inbox CSRF & Qwen ModelProfi
     // Historical traces keep their original context budget, independent of settings.
     const { unmount } = render(<App initialView="traces" enableSse={false} />);
     await openSettings();
-    expect(await screen.findByRole("button", { name: "Qwen3.5 4B 다운로드" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "AI 모델 받기 · 약 3.5GB" })).toBeVisible();
     expect(screen.queryByTestId("model-profile-selector")).toBeNull();
     expect(await screen.findByTestId("context-budget-strip")).toHaveAttribute("data-num-ctx", "8192");
     expect(screen.getByTestId("kv-cache-hit-badge")).toHaveTextContent("94.2%");

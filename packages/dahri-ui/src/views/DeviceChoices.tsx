@@ -7,6 +7,7 @@ import type { StorageTab } from "../lib/types";
 interface Props {
   message?: Message;
   composing: boolean;
+  dismissible?: boolean;
   detailOpen?: boolean;
   ask: (text: string) => void;
   onOpenProposal: (proposalId: string, reading: NonNullable<Message["reading"]>) => Promise<boolean>;
@@ -42,6 +43,7 @@ function getBottleneckTone(level?: "calm" | "watch" | "urgent" | null) {
 export function DeviceChoices({
   message,
   composing,
+  dismissible = true,
   detailOpen,
   ask,
   onOpenProposal,
@@ -278,7 +280,7 @@ export function DeviceChoices({
       {(message?.follow_up === "device" || !statusReading) && (
         <button onClick={() => ask("전체 상태 점검하기")}>전체 상태 점검하기</button>
       )}
-      <button onClick={() => setClosed(true)}>{reading ? "여기서 마치기" : "나중에"}</button>
+      {dismissible && <button onClick={() => setClosed(true)}>{reading ? "여기서 마치기" : "나중에"}</button>}
     </>}
   </fieldset>;
 }
