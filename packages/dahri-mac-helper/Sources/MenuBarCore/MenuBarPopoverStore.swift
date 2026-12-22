@@ -133,7 +133,6 @@ public final class MenuBarPopoverStore {
     }
     public var appRemnantsCount: Int { stewardStatus?.app_remnants_count ?? 0 }
     public let quick: QuickConversation
-    public var notificationPermissionDenied = false
 
     @ObservationIgnored public var onCountsChanged: (() -> Void)?
     @ObservationIgnored public var onMascotActivityChange: ((Bool) -> Void)?

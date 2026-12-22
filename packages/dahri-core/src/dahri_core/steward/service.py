@@ -1262,7 +1262,7 @@ class StewardService:
             local_midnight=local_midnight_utc(now), daily_cap=cap, config=cfg
         )
         ov = self._overlay_snapshot()
-        if "low" in cfg.mac_notification_topics and ov is not None and not ov.acked:
+        if "low" in cfg.active_banner_topics and ov is not None and not ov.acked:
             items = [ov.pending(), *items]
         return items
 

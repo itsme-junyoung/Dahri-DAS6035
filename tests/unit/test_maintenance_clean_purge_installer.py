@@ -724,6 +724,7 @@ def test_installer_scanner_formats_zip_cap_wildcards_hardlinks_and_trash(
     assert plan.scan_status == "partial"
     by_path = {it.path: it for it in plan.items}
 
+    assert not any(item.selected_by_default for item in plan.items)
     assert str(valid_dmg) in by_path
     assert str(valid_pkg) in by_path
     assert str(brew_dmg) in by_path

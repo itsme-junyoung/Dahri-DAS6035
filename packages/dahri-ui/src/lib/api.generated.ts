@@ -2580,6 +2580,8 @@ export interface components {
             groups: components["schemas"]["CleanNowGroup"][];
             /** Partial */
             partial: boolean;
+            /** Can Notify After Exit */
+            can_notify_after_exit?: boolean | null;
             /** Exclusions */
             exclusions?: components["schemas"]["Exclusion"][];
         };
@@ -5412,6 +5414,11 @@ export interface components {
              * @default false
              */
             measure_icloud: boolean;
+            /**
+             * Mac Notifications Enabled
+             * @default true
+             */
+            mac_notifications_enabled: boolean;
             /**
              * Mac Notification Topics
              * @default [

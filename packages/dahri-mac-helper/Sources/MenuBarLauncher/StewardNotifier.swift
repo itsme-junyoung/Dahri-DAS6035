@@ -12,7 +12,6 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
     private let client: any DahriDaemonClient
     private let ensureDaemonRunning: @MainActor () async -> Bool
     private let refreshStatus: () async -> StewardStatusDTO?
-    private let onPermissionDenied: (Bool) -> Void
     private let openInsights: (String) -> Void
     private let openCache: (CacheOwner) -> Void
     private var exitChecks: [CacheOwner: Task<Void, Never>] = [:]
@@ -26,7 +25,6 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
         client: any DahriDaemonClient,
         ensureDaemonRunning: @escaping @MainActor () async -> Bool,
         refreshStatus: @escaping () async -> StewardStatusDTO?,
-        onPermissionDenied: @escaping (Bool) -> Void,
         openInsights: @escaping (String) -> Void,
         openCache: @escaping (CacheOwner) -> Void
     ) {
@@ -34,7 +32,6 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
         self.client = client
         self.ensureDaemonRunning = ensureDaemonRunning
         self.refreshStatus = refreshStatus
-        self.onPermissionDenied = onPermissionDenied
         self.openInsights = openInsights
         self.openCache = openCache
         self.center = .current()
@@ -80,11 +77,6 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func popoverOpened() async {
-        // Surface changes from System Settings without waiting for the next tick.
-        _ = await authorization()
-    }
-
     func stop() {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         for check in exitChecks.values { check.cancel() }
@@ -95,9 +87,7 @@ final class StewardNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     // Polling, login, menu opens and app exits can only read the system decision.
     private func authorization() async -> UNAuthorizationStatus {
-        let status = await center.notificationSettings().authorizationStatus
-        onPermissionDenied(status == .denied)
-        return status
+        await center.notificationSettings().authorizationStatus
     }
 
     func notificationAccess(request: Bool) async throws -> String {

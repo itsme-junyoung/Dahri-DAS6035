@@ -1315,7 +1315,7 @@ class SqliteStewardStore:
             )
             disabled = {r["id"] for r in rows if not config.allows_banner(r["kind"], r["topic"])}
             _scrub_undelivered_deliveries(conn, disabled)
-            if "cache" not in config.mac_notification_topics:
+            if "cache" not in config.active_banner_topics:
                 conn.execute(
                     "DELETE FROM steward_notification_deliveries WHERE delivered_at IS NULL AND id GLOB 'cache-*'"
                 )

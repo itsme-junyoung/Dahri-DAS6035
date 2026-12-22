@@ -166,9 +166,7 @@ function CacheCleanup({ cache, disabled, onHistory }: { onHistory: Props["onHist
       <button disabled={disabled} onClick={check}>다시 점검</button>}
     {preview && (token || !!preview.exclusions?.length) && <div className="cache-review">
       <CacheExclusions rows={preview.exclusions} />
-      {preview.exclusions?.some(row => row.reason === "busy" && row.action === "recheck" &&
-        ["Chrome", "Arc", "Dia", "Brave", "Vivaldi", "Claude", "Cursor", "VS Code", "Codex"].includes(row.label)) &&
-        <NotificationOffer topic="cache" />}
+      {preview.can_notify_after_exit && <NotificationOffer topic="cache" />}
       {token && <button disabled={disabled} onClick={check}>다시 점검</button>}
     </div>}
   </section>;

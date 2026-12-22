@@ -250,7 +250,7 @@ async def update_steward_settings(
         body = state.config.steward.model_copy(update=body.model_dump(exclude_unset=True))
         await asyncio.to_thread(update_steward_config, state.config.data_dir, steward=body)
         # Merge into the live in-memory config (do not clobber DI-injected fields with on-disk defaults).
-        topics_changed = state.config.steward.mac_notification_topics != body.mac_notification_topics
+        topics_changed = state.config.steward.active_banner_topics != body.active_banner_topics
         state.apply_config(state.config.model_copy(update={"steward": body}))
         if topics_changed:
             await asyncio.to_thread(state.steward_service.store.withdraw_disabled_banners, body)

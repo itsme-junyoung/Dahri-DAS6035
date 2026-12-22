@@ -14,6 +14,11 @@ from pydantic import BaseModel, Field
 
 from dahri_core.ports.platform import SF_DATALESS
 
+CacheApp = Literal[
+    "Chrome", "Arc", "Dia", "Brave", "Vivaldi", "Claude", "Cursor", "VS Code", "Codex"
+]
+
+
 Reason = Literal[
     "busy",
     "locked",

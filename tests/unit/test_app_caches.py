@@ -265,6 +265,7 @@ def test_refresh_distinguishes_busy_idle_and_unknown_store(
         lambda **_: HandleProbeResult("direct", frozenset(), running, time.monotonic()),
     )
     busy = client.get(API + "/preview").json()
+    assert busy["can_notify_after_exit"] is True
     assert busy["token"] is None and not busy["groups"] and not busy["partial"]
     assert [(n["label"], n["reason"], n["occupied_bytes"]) for n in busy["exclusions"]] == [
         ("Chrome", "busy", allocated(target))
@@ -272,6 +273,7 @@ def test_refresh_distinguishes_busy_idle_and_unknown_store(
 
     running = frozenset()
     idle = client.get(API + "/preview").json()
+    assert idle["can_notify_after_exit"] is False
     assert idle["token"] and not idle["exclusions"]
 
     (target / "unknown-private-name").write_bytes(b"keep")

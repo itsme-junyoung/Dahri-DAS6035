@@ -31,7 +31,7 @@ const insight: StewardInsightItem = {
 const config: StewardConfig = {
   enabled: true, inactive_cache_days: 30, sample_interval_minutes: 30, volume_interval_minutes: 5, daily_notification_cap: 3,
   quiet_hours: "22:00-09:00", cooldown_hours: 24, sensitivity_preset: "conservative", proactive_screenshot_care: false,
-  trash_sentinel_enabled: true, measure_icloud: false, mac_notification_topics: ["low", "cache", "storage", "remnants"], trash_sentinel_watch_trash: false,
+  trash_sentinel_enabled: true, measure_icloud: false, mac_notifications_enabled: true, mac_notification_topics: ["low", "cache", "storage", "remnants"], trash_sentinel_watch_trash: false,
 };
 const props = {
   status, focusId: null, refreshSeq: 0, measuring: false, onMeasure: vi.fn(), onOpenStorage: vi.fn(),
@@ -393,9 +393,28 @@ describe("Mac notification consent", () => {
     expect(postMessage.mock.calls.every(([msg]) => msg.op === "notificationStatus")).toBe(true);
     expect(update).not.toHaveBeenCalled();
     await user.click(button);
-    expect(update).toHaveBeenCalledWith({ mac_notification_topics: [topic] });
+    expect(update).toHaveBeenCalledWith({ mac_notifications_enabled: true, mac_notification_topics: [topic] });
     expect(postMessage.mock.calls.filter(([msg]) => msg.op === "requestNotifications")).toHaveLength(1);
     await waitFor(() => expect(button).not.toBeInTheDocument());
+  });
+
+  it("pauses and restores only the selected topics", async () => {
+    const user = userEvent.setup();
+    const postMessage = vi.fn(async () => "allowed");
+    vi.stubGlobal("webkit", { messageHandlers: { dahriConversation: { postMessage } } });
+    let saved: StewardConfig = { ...config, mac_notification_topics: ["cache"] };
+    vi.spyOn(dahriApi, "getStewardSettings").mockImplementation(async () => saved);
+    vi.spyOn(dahriApi, "updateStewardSettings").mockImplementation(async patch => {
+      saved = { ...saved, ...patch };
+      return saved;
+    });
+    render(<MacNotifications enabled>알림 한도</MacNotifications>);
+    await user.click(await screen.findByText("Mac 알림 끄기"));
+    expect(saved.mac_notifications_enabled).toBe(false);
+    await user.click(await screen.findByText("Mac 알림 켜기"));
+    expect(await screen.findByRole("switch", { name: "앱 종료 후 캐시 정리" })).toBeChecked();
+    expect(saved.mac_notification_topics).toEqual(["cache"]);
+    expect(postMessage).not.toHaveBeenCalledWith({ op: "requestNotifications" });
   });
 
   it("does not nag or request again after denial", async () => {

@@ -5,22 +5,18 @@ from __future__ import annotations
 import hashlib
 from datetime import timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
 from dahri_core.maintenance import app_caches, clean_now
+from dahri_core.maintenance.cache_notes import CacheApp as CacheApp
 from dahri_core.maintenance.cache_notes import Notes
 from dahri_core.steward.budget import in_quiet_hours, local_midnight_utc
 from dahri_core.steward.contracts import to_utc_iso
 
 if TYPE_CHECKING:
     from dahri_core.api.app import DahriAppState
-
-CacheApp = Literal[
-    "Chrome", "Arc", "Dia", "Brave", "Vivaldi", "Claude", "Cursor", "VS Code", "Codex"
-]
-
 
 class Recheck(BaseModel):
     retry: bool = False
@@ -33,7 +29,7 @@ def _reserve(state: DahriAppState, app: CacheApp, fingerprint: str) -> str | Non
     service = state.steward_service
     now = service.clock.now()
     cfg = service.steward_config
-    if not cfg.enabled or "cache" not in cfg.mac_notification_topics or in_quiet_hours(now, cfg.quiet_hours):
+    if not cfg.enabled or "cache" not in cfg.active_banner_topics or in_quiet_hours(now, cfg.quiet_hours):
         return None
     prefix = "cache-" + app.lower().replace(" ", "-") + "-"
     delivery = prefix + fingerprint

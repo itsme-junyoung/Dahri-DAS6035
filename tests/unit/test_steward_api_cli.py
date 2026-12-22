@@ -1118,6 +1118,11 @@ def test_notification_selection_preserves_inbox_and_blocks_even_urgent(tmp_path:
         assert load_config(h.cfg.data_dir).steward.mac_notification_topics == ("cache",)
         assert len(h.table_snapshot()["steward_insights"]) == 2
         assert not h.table_snapshot()["steward_notification_deliveries"]
+        for active in (False, True):
+            assert client.put(url, headers=AUTH, json={"mac_notifications_enabled": active}).is_success
+            cfg = load_config(h.cfg.data_dir).steward
+            assert cfg.mac_notification_topics == ("cache",)
+            assert cfg.active_banner_topics == (("cache",) if active else ())
         assert not client.put(url, headers=AUTH, json={"mac_notification_topics": ["bad"]}).is_success
 
 

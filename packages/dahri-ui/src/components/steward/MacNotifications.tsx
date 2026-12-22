@@ -43,7 +43,7 @@ function useNotifications() {
     };
   }, [bridge]);
 
-  const save = async (topics: Topic[]) => {
+  const save = async (active: boolean, topics?: Topic[]) => {
     if (!bridge || busy || !access) return;
     setBusy(true);
     setError("");
@@ -53,8 +53,11 @@ function useNotifications() {
         return;
       }
       // Persist scope first. A poll can run as soon as macOS grants permission.
-      setConfig(await dahriApi.updateStewardSettings({ mac_notification_topics: topics }));
-      if (topics.length && access === "undecided") {
+      setConfig(await dahriApi.updateStewardSettings({
+        mac_notifications_enabled: active,
+        ...(topics ? { mac_notification_topics: topics } : {}),
+      }));
+      if (active && access === "undecided") {
         const status = await bridge.postMessage({ op: "requestNotifications" });
         if (status === "undecided") throw new Error();
         setAccess(status);
@@ -80,7 +83,7 @@ export function NotificationOffer({ topic }: { topic: "cache" | "low" }) {
   return <div className="text-[13px] mt-2">
     <p>{topic === "cache" ? "사용 중인 앱을 종료하면 정리할 캐시가 있는지 다시 확인합니다."
       : "저장 공간이 부족할 때 Mac 알림으로 알려드립니다."}</p>
-    <button type="button" className="steward-link" disabled={busy} onClick={() => void save([topic])}>
+    <button type="button" className="steward-link" disabled={busy} onClick={() => void save(true, [topic])}>
       {topic === "cache" ? "종료 후 알림 받기" : "공간 부족 알림 받기"}</button>
     <button type="button" className="steward-link ml-2" disabled={busy}
       onClick={() => {
@@ -95,17 +98,17 @@ export function MacNotifications({ children, enabled }: { children: ReactNode; e
   const { access, config, busy, save, error } = useNotifications();
   if (!getBridge()) return <>{children}</>;
   const topics = config?.mac_notification_topics ?? [];
-  const on = access === "allowed" && topics.length > 0;
+  const on = access === "allowed" && config?.mac_notifications_enabled;
   return <div className="border-t steward-divider pt-3 space-y-3 text-[13px]">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h3 className="font-medium text-[14px]">Mac 알림</h3>
         <p className="steward-secondary">{access === "denied" ? "시스템 설정에서 따리의 알림이 꺼져 있습니다."
           : !enabled ? "자동 점검을 켜고 저장하면 알림을 받을 수 있습니다."
-          : "저장 공간 부족, 캐시 정리, 남은 파일과 용량 변화를 알려드립니다."}</p>
+          : topics.length ? topics.map(topic => labels[topic]).join(" · ") : "받을 알림을 선택해 주세요."}</p>
       </div>
       <button type="button" className="steward-button" disabled={!access || busy || (!enabled && !on)}
-        onClick={() => void save(on ? [] : all)}>
+        onClick={() => void save(!on)}>
         {busy ? "확인 중…" : access === "denied" ? "시스템 설정 열기" : on ? "Mac 알림 끄기" : "Mac 알림 켜기"}
       </button>
     </div>
@@ -114,7 +117,7 @@ export function MacNotifications({ children, enabled }: { children: ReactNode; e
       <div className="grid sm:grid-cols-2 gap-2">
         {all.map(topic => <label key={topic} className="inline-flex items-center gap-2">
           <input type="checkbox" role="switch" disabled={busy} checked={topics.includes(topic)}
-            onChange={e => void save(e.target.checked ? [...topics, topic] : topics.filter(t => t !== topic))} />
+            onChange={e => void save(true, e.target.checked ? [...topics, topic] : topics.filter(t => t !== topic))} />
           {labels[topic]}
         </label>)}
       </div>

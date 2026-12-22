@@ -97,37 +97,39 @@ export function StewardSettingsPanel({ subjects, notificationCountToday, refresh
           <input type="checkbox" role="switch" checked={draft.enabled}
             onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} /> 자동 저장 공간 점검
         </label>
+        <div className="grid sm:grid-cols-2 gap-3 text-[13px]">
           <label className="grid gap-1">오래된 빌드 캐시 기준 (일)
             <input type="number" min={1} max={365} step={1} required className="steward-input"
               value={Number.isNaN(draft.inactive_cache_days) ? "" : draft.inactive_cache_days ?? 30}
               onChange={(event) => setDraft({ ...draft, inactive_cache_days: event.currentTarget.valueAsNumber })} />
           </label>
-        <MacNotifications enabled={saved?.enabled ?? false}>
-      {notificationCountToday != null && saved && <p className="steward-secondary text-[13px] tnum">
-        <span>오늘 알림 {notificationCountToday} / {saved.daily_notification_cap}건</span> · 전송 대기 포함 · 긴급 공간 부족 알림은 한도에서 제외됩니다.
-      </p>}
-        <div className="grid sm:grid-cols-2 gap-3 text-[13px]">
-          <label className="grid gap-1">하루 최대 알림 수
-            <select className="steward-input" value={draft.daily_notification_cap}
-              onChange={(event) => setDraft({ ...draft, daily_notification_cap: Number(event.target.value) })}>
-              {Array.from({ length: 10 }, (_, index) => <option key={index} value={index + 1}>{index + 1}건</option>)}
-            </select>
-          </label>
-          <label className="grid gap-1">알림 민감도
+          <label className="grid gap-1">용량 변화 감지 민감도
             <select className="steward-input" value={draft.sensitivity_preset} onChange={(event) =>
               setDraft({ ...draft, sensitivity_preset: event.target.value as StewardConfig["sensitivity_preset"] })}>
               <option value="conservative">차분하게</option><option value="normal">보통</option><option value="sensitive">민감하게</option>
             </select>
           </label>
-          <label className="grid gap-1">조용한 시간 시작
-            <input type="time" required className="steward-input" value={start}
-              onChange={(event) => setDraft({ ...draft, quiet_hours: `${event.target.value}-${end}` })} />
-          </label>
-          <label className="grid gap-1">조용한 시간 종료
-            <input type="time" required className="steward-input" value={end}
-              onChange={(event) => setDraft({ ...draft, quiet_hours: `${start}-${event.target.value}` })} />
-          </label>
         </div>
+        <MacNotifications enabled={saved?.enabled ?? false}>
+          {notificationCountToday != null && saved && <p className="steward-secondary text-[13px] tnum">
+            <span>오늘 알림 {notificationCountToday} / {saved.daily_notification_cap}건</span> · 전송 대기 포함 · 긴급 공간 부족 알림은 한도에서 제외됩니다.
+          </p>}
+          <div className="grid sm:grid-cols-2 gap-3 text-[13px]">
+            <label className="grid gap-1">하루 최대 알림 수
+              <select className="steward-input" value={draft.daily_notification_cap}
+                onChange={(event) => setDraft({ ...draft, daily_notification_cap: Number(event.target.value) })}>
+                {Array.from({ length: 10 }, (_, index) => <option key={index} value={index + 1}>{index + 1}건</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1">조용한 시간 시작
+              <input type="time" required className="steward-input" value={start}
+                onChange={(event) => setDraft({ ...draft, quiet_hours: `${event.target.value}-${end}` })} />
+            </label>
+            <label className="grid gap-1">조용한 시간 종료
+              <input type="time" required className="steward-input" value={end}
+                onChange={(event) => setDraft({ ...draft, quiet_hours: `${start}-${event.target.value}` })} />
+            </label>
+          </div>
         </MacNotifications>
         <button type="submit" className="steward-button" disabled={!isDirty}>설정 저장</button>
       </fieldset>

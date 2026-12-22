@@ -33,7 +33,7 @@
     <key>NSDesktopFolderUsageDescription</key>
     <string>Dahri checks your Desktop for installers and files you choose to organize.</string>
     <key>NSDocumentsFolderUsageDescription</key>
-    <string>Dahri accesses Documents to organize files you select and move approved files into Documents/Dahri.</string>
+    <string>Dahri looks for installers and selected files in Documents and moves approved files into Documents/Dahri.</string>
     <key>NSDownloadsFolderUsageDescription</key>
     <string>Dahri looks for installers and other files you choose to review in Downloads.</string>
     <key>DahriWorkspaceRoot</key>
