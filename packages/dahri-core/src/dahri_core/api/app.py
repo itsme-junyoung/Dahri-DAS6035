@@ -208,6 +208,8 @@ class DahriAppState:
     thread_care_items: dict[str, ThreadCareBinding] = field(default_factory=dict)
     nonce_store: NonceStore = field(default_factory=NonceStore)
     allowed_origins: frozenset[str] = DEFAULT_ALLOWED_ORIGINS
+    # Last access used to choose the FSEvents roots. None when the Trash watch is off.
+    trash_watch_readable: bool | None = None
     watcher_reload_event: asyncio.Event = field(default_factory=asyncio.Event)
     steward_reload_event: asyncio.Event = field(default_factory=asyncio.Event)
     steward_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -373,16 +375,16 @@ logger = logging.getLogger(__name__)
 WATCH_SCAN_EXTS: frozenset[str] = ALL_SCAN_EXTS
 
 
-def _is_dir_readable(path: Path) -> bool:
-    """Probe directory readability without mutating (blocks `~/.Trash` without FDA)."""
+def _is_dir_readable(path: Path) -> bool | None:
+    """Only a permission error warrants guiding the user to System Settings."""
     try:
-        if not path.is_dir():
-            return False
         with os.scandir(path) as it:
             next(it, None)
         return True
-    except OSError:
+    except PermissionError:
         return False
+    except OSError:
+        return None
 
 
 async def _run_fsevents_watcher(
@@ -511,6 +513,7 @@ async def _run_fsevents_watcher(
 
         apps_roots: list[Path] = []
         trash_roots: list[Path] = []
+        state.trash_watch_readable = None
         sentinel_active = (
             state.trash_sentinel is not None
             and state.config.steward.enabled
@@ -532,14 +535,15 @@ async def _run_fsevents_watcher(
                     if trash_watch_root_override is not None
                     else (Path.home() / ".Trash")
                 )
-                if _is_dir_readable(candidate_trash):
+                state.trash_watch_readable = bool(_is_dir_readable(candidate_trash))
+                if state.trash_watch_readable:
                     trash_roots = [candidate_trash]
                 else:
                     state.steward_service.log(
                         "WARNING",
                         "trash_sentinel_trash_unavailable",
-                        "Skipped ~/.Trash watch: Full Disk Access not granted",
-                        fields={"decision": "ignored", "reason_code": "trash_eperm", "subject_hash": "trash"},
+                        "Skipped ~/.Trash watch: directory unavailable",
+                        fields={"decision": "ignored", "reason_code": "trash_unavailable", "subject_hash": "trash"},
                     )
             assert state.trash_sentinel is not None
             if not state.trash_sentinel.baseline_initialized:

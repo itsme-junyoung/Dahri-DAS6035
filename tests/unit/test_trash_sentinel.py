@@ -13,7 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from dahri_core.api.app import _run_fsevents_watcher, create_app
+from dahri_core.api.app import _is_dir_readable, _run_fsevents_watcher, create_app
+from dahri_core.api.routes_steward import trash_access
 from dahri_core.config import DahriConfig, load_config, update_steward_config
 from dahri_core.db.connection import Database
 from dahri_core.errors import SUBCODE_SIBLING_BLOCKED, PolicyDeniedError, ToctouAnchorDriftError
@@ -576,7 +577,14 @@ async def test_fsevents_watcher_routes_apps_stream_and_skips_trash_without_fda(
 
     monkeypatch.setattr(platform, "watch_roots", _wrapped_watch_roots)
     # Simulate EPERM on ~/.Trash when FDA is missing
-    monkeypatch.setattr("dahri_core.api.app._is_dir_readable", lambda p: p != trash_dir)
+    granted = False
+
+    def probe(path: Path) -> bool:
+        assert path == trash_dir
+        return granted
+
+    monkeypatch.setattr("dahri_core.api.app._is_dir_readable", probe)
+    monkeypatch.setattr("dahri_core.api.routes_steward._is_dir_readable", probe)
 
     app = create_app(config=cfg, platform=platform)
     state = app.state.dahri
@@ -602,6 +610,17 @@ async def test_fsevents_watcher_routes_apps_stream_and_skips_trash_without_fda(
             if state.steward_service.list_insights(bucket="active"):
                 break
             await asyncio.sleep(0.02)
+        assert await trash_access(state) is False
+        assert not state.watcher_reload_event.is_set()
+        granted = True
+        assert await trash_access(state) is True
+        for _ in range(40):
+            if recorded_watch_calls and recorded_watch_calls[-1][2] == [trash_dir]:
+                break
+            await asyncio.sleep(0.02)
+        assert recorded_watch_calls[-1] == ([w1_dir], [apps_dir], [trash_dir])
+        assert await trash_access(state) is True
+        assert not state.watcher_reload_event.is_set()
     finally:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
@@ -618,3 +637,16 @@ async def test_fsevents_watcher_routes_apps_stream_and_skips_trash_without_fda(
     active = state.steward_service.list_insights(bucket="active")
     assert len(active) == 1
     assert active[0].payload.personal_topic == "app_remnants"
+
+
+def test_trash_probe_distinguishes_missing_folder_and_denied_access(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _is_dir_readable(tmp_path / "missing") is None
+    assert _is_dir_readable(tmp_path) is True
+
+    def deny(path: Path) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr("os.scandir", deny)
+    assert _is_dir_readable(tmp_path) is False

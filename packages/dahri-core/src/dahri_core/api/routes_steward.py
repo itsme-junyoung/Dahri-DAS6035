@@ -233,7 +233,14 @@ async def trash_access(state: AuthState) -> bool | None:
     cfg = state.config.steward
     if not (cfg.enabled and cfg.trash_sentinel_enabled and cfg.trash_sentinel_watch_trash):
         return None
-    return await asyncio.to_thread(_is_dir_readable, Path.home() / ".Trash")
+    readable = await asyncio.to_thread(_is_dir_readable, Path.home() / ".Trash")
+    if cfg is not state.config.steward:
+        return None
+    # A running watcher may have omitted Trash before access was granted.
+    # Rebuild its roots only on a real change, without saving preferences again.
+    if readable is not None and state.trash_watch_readable is not None and readable != state.trash_watch_readable:
+        state.watcher_reload_event.set()
+    return readable
 
 
 @router.get("/settings", response_model=StewardConfig)

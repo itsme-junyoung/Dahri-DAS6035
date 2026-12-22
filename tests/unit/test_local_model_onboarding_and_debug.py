@@ -287,6 +287,7 @@ def test_seatbelt_parameterizes_custom_loopback_ports(tmp_path: Path) -> None:
 def test_bootstrap_next_preserves_existing_and_new_deep_links() -> None:
     assert _sanitize_bootstrap_next("/?dev=1&logs=1") == "/?dev=1&logs=1"
     assert _sanitize_bootstrap_next("/?setup=models") == "/?setup=models"
+    assert _sanitize_bootstrap_next("/?setup=trash") == "/?setup=trash"
     assert _sanitize_bootstrap_next("/ledger?tab=governance") == "/ledger?tab=governance"
     assert (
         _sanitize_bootstrap_next("/ledger?tab=history&batch_id=B-123")

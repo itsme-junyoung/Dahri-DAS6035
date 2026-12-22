@@ -104,7 +104,7 @@ function parseRouteParams(
   insightId: string | null;
   devFlag: boolean;
   logsFlag: boolean;
-  setupModels: boolean;
+  setupTab?: "models" | "care";
 } {
   try {
     const params = new URLSearchParams(search);
@@ -118,7 +118,7 @@ function parseRouteParams(
     const batchId = params.get("batch_id") || params.get("batch");
     const devFlag = params.get("dev") === "1";
     const logsFlag = params.get("logs") === "1";
-    const setupModels = params.get("setup") === "models";
+    const setup = params.get("setup");
     return {
       planId: planId && planId.trim() ? planId.trim() : null,
       ledgerTab,
@@ -128,7 +128,7 @@ function parseRouteParams(
       insightId: params.get("id")?.trim() || null,
       devFlag,
       logsFlag,
-      setupModels,
+      setupTab: setup === "trash" ? "care" : setup === "models" ? "models" : undefined,
     };
   } catch {
     return {
@@ -140,7 +140,6 @@ function parseRouteParams(
       insightId: null,
       devFlag: false,
       logsFlag: false,
-      setupModels: false,
     };
   }
 }
@@ -251,12 +250,12 @@ function AppShell({
     }
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(initialRoute.setupModels);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>(initialRoute.setupModels ? "models" : "general");
+  const [settingsOpen, setSettingsOpen] = useState(Boolean(initialRoute.setupTab));
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(initialRoute.setupTab ?? "general");
   const closeSettings = () => {
     setSettingsOpen(false);
     const url = new URL(window.location.href);
-    if (url.searchParams.get("setup") === "models") {
+    if (initialRoute.setupTab) {
       url.searchParams.delete("setup");
       window.history.replaceState(window.history.state, "", url);
     }
@@ -449,7 +448,7 @@ function AppShell({
       }
       setDebugConsoleOpen(parsed.logsFlag);
       setOnboardingOpen(false);
-      if (parsed.setupModels) openSettings("models");
+      if (parsed.setupTab) openSettings(parsed.setupTab);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);

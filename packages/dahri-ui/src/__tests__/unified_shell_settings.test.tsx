@@ -650,6 +650,65 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     expect(stewardConfig.proactive_screenshot_care).toBe(true);
   });
 
+  it("resumes at Trash once and rechecks effective access without opening Settings or changing preferences", async () => {
+    const user = userEvent.setup();
+    const native = vi.fn(async ({ op }: { op: string }) =>
+      op === "ready" ? { version: 0, activeId: "", threads: [] } : true);
+    vi.stubGlobal("webkit", { messageHandlers: { dahriConversation: { postMessage: native } } });
+    let readable = false;
+    const { calls } = stubApi({
+      "steward/settings": { enabled: true, trash_sentinel_enabled: true, trash_sentinel_watch_trash: true },
+      "steward/trash-access": () => readable,
+    });
+    window.history.replaceState({}, "", "/?setup=trash");
+    const first = render(<App enableSse={false} />);
+    const open = await screen.findByRole("button", { name: "시스템 설정 열기" });
+    expect(screen.getByTestId("settings-tab-care")).toHaveAttribute("aria-selected", "true");
+    expect(native).not.toHaveBeenCalledWith({ op: "openDiskSettings" });
+    await user.click(open);
+    expect(native).toHaveBeenCalledWith({ op: "openDiskSettings" });
+    fireEvent(window, new Event("focus"));
+    expect(screen.queryByText("휴지통 접근 가능")).toBeNull();
+    readable = true;
+    fireEvent(window, new Event("dahri-trash-access"));
+    expect(await screen.findByText("휴지통 접근 가능")).toBeVisible();
+    expect(screen.queryByText("시스템 설정 열기")).toBeNull();
+    first.unmount();
+
+    native.mockClear();
+    window.history.replaceState({}, "", "/?setup=trash");
+    render(<App enableSse={false} />);
+    expect(await screen.findByText("휴지통 접근 가능")).toBeVisible();
+    expect(native).not.toHaveBeenCalledWith({ op: "openDiskSettings" });
+    expect(calls.some(c => c.path === "steward/settings" && c.method === "PUT")).toBe(false);
+    await user.keyboard("{Escape}");
+    expect(window.location.search).toBe("");
+  });
+
+  it("keeps Trash opt-in and uncertain results separate from a permission denial", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/?setup=trash");
+    const { calls } = stubApi({
+      "steward/trash-access": Response.json(null),
+      "steward/settings": { enabled: true, trash_sentinel_enabled: true, trash_sentinel_watch_trash: false },
+    });
+    const first = render(<App enableSse={false} />);
+    await waitFor(() => expect(screen.getByRole("switch", { name: "휴지통도 확인" })).toBeEnabled());
+    expect(calls.some(c => c.path === "steward/trash-access")).toBe(false);
+    first.unmount();
+    let readable = false;
+    stubApi({
+      "steward/settings": { enabled: true, trash_sentinel_enabled: true, trash_sentinel_watch_trash: true },
+      "steward/trash-access": () => readable ? true : Response.json(null),
+    });
+    render(<App enableSse={false} />);
+    expect(await screen.findByText("접근 상태를 확인하지 못했습니다.")).toBeVisible();
+    expect(screen.queryByText(/개인정보 보호 및 보안/)).toBeNull();
+    readable = true;
+    await user.click(screen.getByRole("button", { name: "다시 확인" }));
+    expect(await screen.findByText("휴지통 접근 가능")).toBeVisible();
+  });
+
   it("exposes Trash Sentinel toggles (enabled default ON, watch_trash default OFF) in 내 Mac 관리", async () => {
     const user = userEvent.setup();
     let stewardConfig = {
