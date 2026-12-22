@@ -288,6 +288,9 @@ def test_icloud_pinned_footprint_sums_resident_skips_dataless_and_handles_tcc_ep
         home=rig.home,
     )
     vol_subj = next(s for s in sampler.list_subjects(rig.config) if s.subject_id == "volume:root")
+    assert sampler.sample_subject(vol_subj).detail.icloud_pinned is None
+    enabled = rig.config.steward.model_copy(update={"measure_icloud": True})
+    sampler.list_subjects(rig.config.model_copy(update={"steward": enabled}))
     vol_sample = sampler.sample_subject(vol_subj)
     assert vol_sample.detail.icloud_pinned is not None
     assert vol_sample.detail.icloud_pinned.resident_bytes == 2048 * 512

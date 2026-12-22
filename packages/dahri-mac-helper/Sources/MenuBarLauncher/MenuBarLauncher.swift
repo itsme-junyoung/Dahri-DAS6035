@@ -749,15 +749,6 @@ private struct MenuBarPopoverView: View {
             }
             Button("알림 전체 보기") { store.onOpenControlCenter?("/insights") }
             Divider()
-            if store.notificationPermissionDenied {
-                Label("macOS 알림이 꺼져 있어요", systemImage: "bell.slash")
-                    .font(.headline)
-                Button("알림 설정 열기") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-            }
             if let status = store.stewardStatus {
                 Text("오늘 보낸 알림 \(status.notifications_sent_today)/\(status.daily_notification_cap)")
                     .font(.caption.monospacedDigit())
@@ -1407,7 +1398,6 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 return await self.processManager.ensureDaemonRunning()
             },
             refreshStatus: { [weak self] in await self?.popoverStore.refreshStewardStatus() },
-            onPermissionDenied: { [weak self] denied in self?.popoverStore.notificationPermissionDenied = denied },
             openInsights: { [weak self] path in self?.popoverStore.onOpenControlCenter?(path) },
             openCache: { [weak self] owner in
                 guard let self, let button = self.statusItem?.button else { return }
@@ -1417,6 +1407,10 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 if wasShown { Task { await self.popoverStore.previewCache() } }
             }
         )
+        bridge.notificationAccess = { [weak self] request in
+            guard let notifier = self?.stewardNotifier else { throw LoopbackError.decodeFailed }
+            return try await notifier.notificationAccess(request: request)
+        }
         let launchEvent = NSAppleEventManager.shared().currentAppleEvent
         let isLoginLaunch = launchEvent?.eventID == kAEOpenApplication &&
             launchEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == keyAELaunchedAsLogInItem
@@ -1424,7 +1418,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         Task { @MainActor in
             let ready = await self.processManager.ensureDaemonRunning()
             let openWindow = !silent && self.stewardNotifier?.handledLaunchAction != true
-            self.stewardNotifier?.start(allowPermissionPrompt: openWindow)
+            self.stewardNotifier?.start()
             if ready && openWindow && navigationGeneration == 0 {
                 self.openControlCenter(nextPath: "/")
             }
@@ -1477,7 +1471,6 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }
         popoverStore.isPopoverVisible = true
         popoverStore.resetTransientConfirmations()
-        Task { await stewardNotifier?.popoverOpened() }
         Task { @MainActor in
             await self.popoverStore.refreshAll()
         }

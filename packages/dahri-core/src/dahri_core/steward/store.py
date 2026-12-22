@@ -32,6 +32,7 @@ from dahri_core.schemas import (
     SampleDetailPayload,
     SampleMethod,
     SampleStatus,
+    StewardConfig,
     StewardInsightItem,
     StewardRoutineItem,
     StorageSamplePoint,
@@ -1189,7 +1190,8 @@ class SqliteStewardStore:
         return did
 
     def list_pending_deliveries(
-        self, *, local_midnight: datetime | None = None, daily_cap: int | None = None
+        self, *, local_midnight: datetime | None = None, daily_cap: int | None = None,
+        config: StewardConfig | None = None,
     ) -> list[PendingNotificationItem]:
         """Strictly read-only query of pending notification deliveries."""
         with self._db.read_connection() as conn:
@@ -1240,6 +1242,8 @@ class SqliteStewardStore:
                 ).fetchall()
                 for irow in irows:
                     item = _row_to_insight(irow)
+                    if config and not config.allows_banner(item.kind, item.payload.personal_topic):
+                        continue
                     if not product_scope.paused_topic(item.payload.personal_topic):
                         insights_by_id[item.id] = item
 
@@ -1299,6 +1303,22 @@ class SqliteStewardStore:
                     )
                 )
         return items
+
+    def withdraw_disabled_banners(self, config: StewardConfig) -> None:
+        """Free pending budget slots without changing inbox items or delivered history."""
+        with self._db.write_transaction() as conn:
+            rows = conn.execute(
+                """SELECT i.id, i.kind, json_extract(i.payload_json, '$.personal_topic') AS topic
+                   FROM steward_notification_deliveries d, json_each(d.insight_ids_json) link
+                   JOIN steward_insights i ON i.id = link.value
+                   WHERE d.delivered_at IS NULL"""
+            )
+            disabled = {r["id"] for r in rows if not config.allows_banner(r["kind"], r["topic"])}
+            _scrub_undelivered_deliveries(conn, disabled)
+            if "cache" not in config.active_banner_topics:
+                conn.execute(
+                    "DELETE FROM steward_notification_deliveries WHERE delivered_at IS NULL AND id GLOB 'cache-*'"
+                )
 
     def list_undelivered_insight_ids(self) -> set[str]:
         result: set[str] = set()

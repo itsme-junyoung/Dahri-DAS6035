@@ -35,7 +35,10 @@ interface Snapshot {
   settings?: boolean;
   conflict?: boolean;
 }
+export type MacAccess = "allowed" | "denied" | "undecided";
 interface Bridge {
+  postMessage(request: { op: "notificationStatus" | "requestNotifications" }): Promise<MacAccess>;
+  postMessage(request: { op: "openNotificationSettings" | "openDiskSettings" }): Promise<boolean>;
   postMessage(request: { op: "modelStage"; stage: ModelSetupStage }): Promise<boolean>;
   postMessage(request: { op: "organizing"; active: boolean }): Promise<boolean>;
   postMessage(request: { op: "ready" } | { op: "save"; state: Snapshot }): Promise<Snapshot>;
@@ -48,7 +51,7 @@ export function isScreenshots(item: StewardInsightItem) {
   return item.kind === "personal_suggestion" && item.payload?.personal_topic === "screenshots_pending" && !item.is_synthetic;
 }
 
-function getBridge(): Bridge | undefined {
+export function getBridge(): Bridge | undefined {
   return (window as Window & { webkit?: { messageHandlers?: { dahriConversation?: Bridge } } })
     .webkit?.messageHandlers?.dahriConversation;
 }

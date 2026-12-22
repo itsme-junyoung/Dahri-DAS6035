@@ -1,3 +1,4 @@
+import { NotificationOffer } from "./MacNotifications";
 import { useState } from "react";
 import { Activity, AlarmClock, AlertTriangle, ChevronDown, Clock3, Files, FlaskConical, Repeat2, TrendingUp } from "lucide-react";
 import { dahriApi } from "../../lib/apiClient";
@@ -126,6 +127,7 @@ export function InsightCard({ item, highlighted, subjectRecipe, onOpenRecipePrev
         ? "다시 확인할 예정이에요. 측정이 끝날 때까지 보류해요."
         : new Date(item.snooze_until).toLocaleString("ko-KR") + "까지 보류 중"}
     </p>}
+    {!archived && !demo && item.kind === "volume_pressure" && <NotificationOffer topic="low" />}
     {!archived && <footer className="steward-card-footer flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
       {demo ? personal ? <span className="text-xs steward-secondary">예시 알림</span> : <button className="steward-button" type="button" onClick={onOpenStorage}>추세 보기</button>
         : item.kind === "churn_cycle" ? <>

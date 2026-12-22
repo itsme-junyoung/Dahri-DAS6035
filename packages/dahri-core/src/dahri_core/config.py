@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -788,6 +789,9 @@ def render_config_toml(config: DahriConfig) -> str:
     lines.append(f"sensitivity_preset = {_format_toml_str(st.sensitivity_preset)}")
     lines.append(f"proactive_screenshot_care = {'true' if st.proactive_screenshot_care else 'false'}")
     lines.append(f"trash_sentinel_enabled = {'true' if st.trash_sentinel_enabled else 'false'}")
+    lines.append(f"measure_icloud = {'true' if st.measure_icloud else 'false'}")
+    lines.append(f"mac_notifications_enabled = {'true' if st.mac_notifications_enabled else 'false'}")
+    lines.append(f"mac_notification_topics = {json.dumps(st.mac_notification_topics)}")
     lines.append(f"trash_sentinel_watch_trash = {'true' if st.trash_sentinel_watch_trash else 'false'}")
 
     lines.append("")

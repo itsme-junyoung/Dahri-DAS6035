@@ -1,0 +1,3 @@
+"NSDesktopFolderUsageDescription" = "Dahri checks your Desktop for installers and files you choose to organize.";
+"NSDocumentsFolderUsageDescription" = "Dahri looks for installers and selected files in Documents and moves approved files into Documents/Dahri.";
+"NSDownloadsFolderUsageDescription" = "Dahri looks for installers and other files you choose to review in Downloads.";

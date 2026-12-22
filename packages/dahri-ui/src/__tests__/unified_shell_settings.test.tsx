@@ -645,7 +645,7 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
       expect(putCalls).toHaveLength(1);
       const lastBody = putCalls[putCalls.length - 1].body as Record<string, unknown>;
       expect(lastBody.daily_notification_cap).toBe(5);
-      expect(lastBody.proactive_screenshot_care).toBe(true);
+      expect(lastBody).not.toHaveProperty("proactive_screenshot_care");
     });
     expect(stewardConfig.proactive_screenshot_care).toBe(true);
   });

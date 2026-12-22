@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { RecipePreviewDialog } from "../components/steward/RecipePreviewDialog";
 import { PersonalReviewDialog } from "../components/steward/PersonalReviewDialog";
+import { MacNotifications, NotificationOffer } from "../components/steward/MacNotifications";
 import { InsightCard } from "../components/steward/InsightCard";
 import { dahriApi } from "../lib/apiClient";
 import type { PersonalTopic, RecipePreviewTarget, StewardConfig, StewardInsightItem, StewardStatusResponse, WatchSubjectSummary } from "../lib/types";
@@ -30,7 +31,7 @@ const insight: StewardInsightItem = {
 const config: StewardConfig = {
   enabled: true, inactive_cache_days: 30, sample_interval_minutes: 30, volume_interval_minutes: 5, daily_notification_cap: 3,
   quiet_hours: "22:00-09:00", cooldown_hours: 24, sensitivity_preset: "conservative", proactive_screenshot_care: false,
-  trash_sentinel_enabled: true, trash_sentinel_watch_trash: false,
+  trash_sentinel_enabled: true, measure_icloud: false, mac_notifications_enabled: true, mac_notification_topics: ["low", "cache", "storage", "remnants"], trash_sentinel_watch_trash: false,
 };
 const props = {
   status, focusId: null, refreshSeq: 0, measuring: false, onMeasure: vi.fn(), onOpenStorage: vi.fn(),
@@ -144,7 +145,8 @@ describe("따리 소식", () => {
     expect(update).not.toHaveBeenCalled();
     await user.clear(days); await user.type(days, "21");
     await user.click(within(settings).getByRole("button", { name: "설정 저장" }));
-    expect(update).toHaveBeenCalledWith({ ...config, daily_notification_cap: 6, inactive_cache_days: 21 });
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ daily_notification_cap: 6, inactive_cache_days: 21 }));
+    expect(update.mock.calls[0][0]).not.toHaveProperty("mac_notification_topics");
     await user.click(within(settings).getByRole("button", { name: "다시 알림 받기" }));
     expect(unmute).toHaveBeenCalledWith("personal:cache_inactive:docker:local", { muted: false });
   });
@@ -372,5 +374,58 @@ describe("따리 소식", () => {
     expect(screen.queryByText("마지막으로 연 기록")).toBeNull();
     await user.click(screen.getByTestId("evidence-open-apps-btn"));
     expect(onOpenStorageTab).toHaveBeenCalledWith("apps");
+  });
+});
+
+describe("Mac notification consent", () => {
+  it.each(["cache", "low"] as const)("only enables %s after an explicit choice", async topic => {
+    const user = userEvent.setup();
+    let access = "undecided";
+    const postMessage = vi.fn(async ({ op }) => {
+      if (op === "requestNotifications") access = "allowed";
+      return access;
+    });
+    vi.stubGlobal("webkit", { messageHandlers: { dahriConversation: { postMessage } } });
+    vi.spyOn(dahriApi, "getStewardSettings").mockResolvedValue(config);
+    const update = vi.spyOn(dahriApi, "updateStewardSettings").mockResolvedValue(config);
+    render(<NotificationOffer topic={topic} />);
+    const button = await screen.findByRole("button", { name: /알림 받기/ });
+    expect(postMessage.mock.calls.every(([msg]) => msg.op === "notificationStatus")).toBe(true);
+    expect(update).not.toHaveBeenCalled();
+    await user.click(button);
+    expect(update).toHaveBeenCalledWith({ mac_notifications_enabled: true, mac_notification_topics: [topic] });
+    expect(postMessage.mock.calls.filter(([msg]) => msg.op === "requestNotifications")).toHaveLength(1);
+    await waitFor(() => expect(button).not.toBeInTheDocument());
+  });
+
+  it("pauses and restores only the selected topics", async () => {
+    const user = userEvent.setup();
+    const postMessage = vi.fn(async () => "allowed");
+    vi.stubGlobal("webkit", { messageHandlers: { dahriConversation: { postMessage } } });
+    let saved: StewardConfig = { ...config, mac_notification_topics: ["cache"] };
+    vi.spyOn(dahriApi, "getStewardSettings").mockImplementation(async () => saved);
+    vi.spyOn(dahriApi, "updateStewardSettings").mockImplementation(async patch => {
+      saved = { ...saved, ...patch };
+      return saved;
+    });
+    render(<MacNotifications enabled>알림 한도</MacNotifications>);
+    await user.click(await screen.findByText("Mac 알림 끄기"));
+    expect(saved.mac_notifications_enabled).toBe(false);
+    await user.click(await screen.findByText("Mac 알림 켜기"));
+    expect(await screen.findByRole("switch", { name: "앱 종료 후 캐시 정리" })).toBeChecked();
+    expect(saved.mac_notification_topics).toEqual(["cache"]);
+    expect(postMessage).not.toHaveBeenCalledWith({ op: "requestNotifications" });
+  });
+
+  it("does not nag or request again after denial", async () => {
+    const postMessage = vi.fn(async ({ op }) => op === "notificationStatus" ? "denied" : true);
+    vi.stubGlobal("webkit", { messageHandlers: { dahriConversation: { postMessage } } });
+    vi.spyOn(dahriApi, "getStewardSettings").mockResolvedValue(config);
+    render(<><NotificationOffer topic="cache" /><MacNotifications enabled>알림 한도</MacNotifications></>);
+    await userEvent.click(await screen.findByText("시스템 설정 열기"));
+    expect(screen.queryByText("알림 한도")).toBeNull();
+    expect(screen.queryByText("종료 후 알림 받기")).toBeNull();
+    expect(postMessage).toHaveBeenCalledWith({ op: "openNotificationSettings" });
+    expect(postMessage).not.toHaveBeenCalledWith({ op: "requestNotifications" });
   });
 });

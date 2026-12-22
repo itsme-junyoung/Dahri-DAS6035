@@ -109,6 +109,7 @@ printf 'APPL????' > "${CONTENTS_DIR}/PkgInfo"
 
 # Build AppIcon.icns from committed Hangul 'ㄷ' Archivist AppIconSource.png via sips + iconutil
 BRAND_RES_DIR="${PKG_DIR}/Resources"
+cp -R "${BRAND_RES_DIR}/"{en,ko}.lproj "${RESOURCES_DIR}/"
 APP_ICON_SOURCE="${BRAND_RES_DIR}/AppIconSource.png"
 if [[ ! -f "${APP_ICON_SOURCE}" ]]; then
   echo "Error: missing ${APP_ICON_SOURCE} (run uv run python scripts/build_brand_assets.py)" >&2

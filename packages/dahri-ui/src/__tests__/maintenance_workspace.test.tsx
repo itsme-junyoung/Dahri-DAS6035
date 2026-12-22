@@ -306,7 +306,7 @@ const MOCK_INSTALLERS_PLAN: InstallerPlanResponse = {
       net_size_bytes: 150 * MIB,
       covered_by: null,
       regret_tier: 0,
-      selected_by_default: true,
+      selected_by_default: false,
       disposal_mode: "trash",
       undoable: false,
       explanation: {
@@ -1102,7 +1102,12 @@ describe("Ticket T6 — Modular 4-Tab Storage & Maintenance Workspace", () => {
 
     // Switch to 설치 파일 -> Finder 휴지통으로 옮겨요
     await user.click(screen.getByTestId("cleanup-subtab-installers"));
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/installers/plan"))).toBe(false);
+    await user.click(screen.getByRole("button", { name: "설치 파일 찾기" }));
     expect(await screen.findByText("Raycast.dmg")).toBeInTheDocument();
+    const installer = within(screen.getByTestId("cleanup-item-inst-1")).getByRole("checkbox");
+    expect(installer).not.toBeChecked();
+    await user.click(installer);
     await user.click(screen.getByTestId("cleanup-preview-button"));
     expect(screen.getByTestId("cleanup-execute-button")).toHaveTextContent("Finder 휴지통으로 옮기기");
     await user.click(screen.getByTestId("cleanup-execute-button"));

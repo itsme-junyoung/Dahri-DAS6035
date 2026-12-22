@@ -98,7 +98,7 @@ const MOCK_STEWARD_CONFIG: StewardConfig = {
   sensitivity_preset: "conservative",
   proactive_screenshot_care: false,
   trash_sentinel_enabled: true,
-  trash_sentinel_watch_trash: false,
+  measure_icloud: false, mac_notifications_enabled: true, mac_notification_topics: ["low", "cache", "storage", "remnants"], trash_sentinel_watch_trash: false,
 };
 
 function deferred<T>() {

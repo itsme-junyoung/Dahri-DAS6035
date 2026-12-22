@@ -357,7 +357,7 @@ def plan_installer_cleanup(
                         net_size_bytes=allocated,
                         covered_by=None,
                         regret_tier=1,
-                        selected_by_default=True,
+                        selected_by_default=False,
                         disposal_mode="trash",
                         undoable=False,
                         explanation=ExplanationTuple(

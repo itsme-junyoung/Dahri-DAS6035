@@ -18,12 +18,12 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from dahri_core.errors import PolicyDeniedError, ValidationDahriError
-from dahri_core.maintenance.cache_notes import Exclusion, Notes
+from dahri_core.maintenance.cache_notes import CacheApp, Exclusion, Notes
 from dahri_core.maintenance.plans import publish_maintenance_ledger_committed
 from dahri_core.maintenance.registry_cache import public_pypi
 from dahri_core.ports.platform import SF_DATALESS
@@ -54,6 +54,7 @@ class CleanNowPreview(BaseModel):
     token: str | None
     groups: list[CleanNowGroup]
     partial: bool
+    can_notify_after_exit: bool | None = None
     exclusions: list[Exclusion] = Field(default_factory=list)
 
 
@@ -409,7 +410,10 @@ def preview(state: DahriAppState, *, app: str | None = None) -> CleanNowPreview:
             total_bytes=sizes.total(),
         )
         token = f"{plan}.{grant.token}"
-    return CleanNowPreview(token=token, groups=groups, partial=partial, exclusions=notes.rows)
+    return CleanNowPreview(
+        token=token, groups=groups, partial=partial, exclusions=notes.rows,
+        can_notify_after_exit=any(row.reason == "busy" and row.label in get_args(CacheApp) for row in notes.rows),
+    )
 
 
 def _free() -> int | None:
