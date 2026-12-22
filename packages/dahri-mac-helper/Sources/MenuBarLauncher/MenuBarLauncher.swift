@@ -472,6 +472,18 @@ private struct MenuBarPopoverView: View {
                     daemonDownBody
                 }
             } else if panel == .conversation {
+                if store.modelStage.notice != nil ||
+                    (store.modelStage != .enabled && store.quick.thread.messages.last?.follow_up == "models") {
+                    Button { store.openModelSetup() } label: {
+                        Label(store.modelSetupLabel, systemImage: store.modelStage.active ? "arrow.down.circle" : "cpu")
+                            .font(.system(size: 12, weight: .medium))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 18).padding(.vertical, 5)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(store.quick.busy)
+                    .help("AI 모델 설정 열기")
+                }
                 QuickConversationView(
                     model: store.quick, maintenance: store.maintenanceSummary, activity: store.activity,
                     refreshing: store.isRefreshing, visible: store.isPopoverVisible, showChat: showChat,
@@ -1362,6 +1374,9 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
         popoverStore.onCountsChanged = { [weak self] in self?.updateStatusItemTitle() }
         updateStatusItemTitle()
+        bridge.onModelStage = { [weak self] stage in
+            self?.popoverStore.modelStage = stage
+        }
         bridge.onOrganizingChange = { [weak self] active in
             self?.popoverStore.windowOrganizing = active
         }
@@ -1429,6 +1444,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     func windowWillClose(_ notification: Notification) {
+        popoverStore.controlWindowClosed = true
         NSApp.setActivationPolicy(.accessory)
     }
 
@@ -1635,11 +1651,14 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     private func applyStatusBarPresentation(_ presentation: StatusBarPresentation, to btn: NSStatusBarButton) {
-        btn.imagePosition = presentation.title.isEmpty ? .imageOnly : .imageLeading
+        let stage = popoverStore.modelStage
+        let title = [stage.active ? "↓" : "", presentation.title].filter { !$0.isEmpty }.joined(separator: " ")
+        btn.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
         btn.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
-        btn.title = presentation.title
-        btn.toolTip = presentation.toolTip
-        btn.setAccessibilityLabel(presentation.accessibilityLabel)
+        btn.title = title
+        let hint = presentation.toolTip + (stage.notice.map { " · " + $0 } ?? "")
+        btn.toolTip = hint
+        btn.setAccessibilityLabel(hint)
         NSApp.dockTile.badgeLabel = presentation.badgeLabel
     }
 
@@ -1771,6 +1790,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     private func presentWindow() {
+        popoverStore.controlWindowClosed = false
         NSApp.setActivationPolicy(.regular)
         updateStatusItemTitle()
         mainWindow?.makeKeyAndOrderFront(nil)

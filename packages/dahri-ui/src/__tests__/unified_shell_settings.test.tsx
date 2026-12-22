@@ -290,14 +290,14 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     expect(window.localStorage.getItem("dahri-sidebar-collapsed")).toBe("false");
   });
 
-  it("shows conditional sidebar onboarding pill when onboarding is incomplete or sample_seeded is true", async () => {
+  it("shows the sidebar shortcut only for an active sample", async () => {
     stubApi({
-      governance: { ...BASE_GOVERNANCE, onboarding_completed: false, sample_seeded: false },
+      governance: { ...BASE_GOVERNANCE, onboarding_completed: false, sample_seeded: true },
     });
 
     render(<App enableSse={false} />);
     const pill = await screen.findByTestId("sidebar-onboarding-pill");
-    expect(pill).toHaveTextContent("시작 가이드");
+    expect(pill).toHaveTextContent("샘플 체험 중");
   });
 
   it("supports all 6 SettingsDialog tabs, dev-mode DebugLogConsole on Home, and subject loading", async () => {

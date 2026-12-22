@@ -139,6 +139,9 @@ async def get_health(state: AuthState) -> HealthResponse:
         thermal_memory=thermal,
         inference_deferred=thermal.defer_inference,
         profile_models={item.profile_id: item.chat_model for item in status.profiles},
+        model_setup_stage=state.model_manager.chat_setup_stage(
+            state.config, installed=not status.active_missing_models
+        ),
         chat_model_ready=status.active_chat_model_ready,
         embed_model_ready=status.active_embed_model_ready,
         missing_models=status.active_missing_models,

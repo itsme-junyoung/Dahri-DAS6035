@@ -39,7 +39,7 @@ from dahri_core.errors import (
 )
 from dahri_core.models.optional_chat import CHAT_MODEL, OptionalChat
 from dahri_core.observability.debug_log import DebugActivityLogger
-from dahri_core.schemas import ModelProfileId, ModelProfileSpec
+from dahri_core.schemas import ModelProfileId, ModelProfileSpec, ModelSetupStage
 from dahri_core.workers.ollama import is_ollama_cloud_model
 
 if TYPE_CHECKING:
@@ -417,6 +417,25 @@ class LocalModelManager:
     @property
     def chat_pull(self) -> ModelPullState | None:
         return self._pull_state if self._pull_state and self._pull_state.conversation_pack else None
+
+    def chat_setup_stage(self, config: DahriConfig, *, installed: bool) -> ModelSetupStage:
+        # The manifest can appear before inventory verification and runner shutdown.
+        pull = self.chat_pull
+        if pull and pull.phase != "cancelled" and pull.phase != "completed":
+            return pull.phase
+        if not installed:
+            return "off"
+        if config.conversation_provider == "local":
+            return "enabled"
+        if config.chat_provider == "off" and not (pull and pull.phase == "completed"):
+            return "off"
+        return "installed"
+
+    def acknowledge_chat_install(self) -> None:
+        # A later explicit opt-out must not resurrect the installation prompt.
+        pull = self.chat_pull
+        if pull and not pull.active:
+            self._pull_state = None
 
     def _log(
         self,

@@ -1,7 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FirstRunOnboardingCard } from "../components/FirstRunOnboardingCard";
 import { GovernanceScopePanel } from "../components/GovernanceScopePanel";
 import { RulesGraduationPanel } from "../components/RulesGraduationPanel";
 import type {
@@ -296,63 +295,17 @@ describe("Issue #47 (Wave 2D) — 3-Tier Organization Modes, Stem-Safe Inline Re
     vi.restoreAllMocks();
   });
 
-  it("renders 3-tier OrganizationMode radio cards and hides paused folder suggestions in FirstRunOnboardingCard", async () => {
+  it("keeps the three organization choices in folder settings and hides paused suggestions", async () => {
     const user = userEvent.setup();
-    const onUpdateGovernance = vi.fn().mockResolvedValue(undefined);
-    const onNotify = vi.fn();
-
-    const { rerender } = render(
-      <FirstRunOnboardingCard
-        health={MOCK_HEALTH}
-        governance={BASE_GOVERNANCE}
-        onSeedSamples={vi.fn().mockResolvedValue(undefined)}
-        onCleanupSamples={vi.fn().mockResolvedValue(undefined)}
-        onTriggerScan={vi.fn().mockResolvedValue(undefined)}
-        onUpdateGovernance={onUpdateGovernance}
-        onDismiss={vi.fn()}
-        onNotify={onNotify}
-      />,
-    );
-
-    // 3 selectable radio cards with 추천 pill on rename_in_place
-    expect(screen.getByTestId("onboarding-mode-tag_in_place")).toHaveTextContent("태그만 붙이기");
-    expect(screen.getByTestId("onboarding-mode-rename_in_place")).toHaveTextContent(
-      "이름만 다듬기",
-    );
-    expect(screen.getByTestId("onboarding-mode-rename_in_place")).toHaveTextContent("추천");
-    expect(screen.getByTestId("onboarding-mode-rename_in_place")).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    expect(screen.getByTestId("onboarding-mode-move_and_rename")).toHaveTextContent(
-      "폴더로 옮기고 이름 다듬기",
-    );
-
-    // Click tag_in_place card -> sends organization_mode
-    await user.click(screen.getByTestId("onboarding-mode-tag_in_place"));
-    await waitFor(() => {
-      expect(onUpdateGovernance).toHaveBeenCalledWith({ organization_mode: "tag_in_place" });
-    });
-
-    expect(screen.queryByTestId("onboarding-screenshot-connect-banner")).toBeNull();
-    expect(screen.queryByTestId("onboarding-connect-screenshot-button")).toBeNull();
-
-    rerender(
-      <FirstRunOnboardingCard
-        health={MOCK_HEALTH}
-        governance={{
-          ...BASE_GOVERNANCE,
-          screenshot_dir_blocked_reason: "보호하는 시스템 폴더 안에 있어 자동으로 연결할 수 없어요.",
-        }}
-        onSeedSamples={vi.fn().mockResolvedValue(undefined)}
-        onCleanupSamples={vi.fn().mockResolvedValue(undefined)}
-        onTriggerScan={vi.fn().mockResolvedValue(undefined)}
-        onUpdateGovernance={onUpdateGovernance}
-        onDismiss={vi.fn()}
-        onNotify={onNotify}
-      />,
-    );
-    expect(screen.queryByTestId("onboarding-screenshot-blocked")).toBeNull();
+    fetchMock.mockResolvedValue(Response.json({ ...BASE_GOVERNANCE, organization_mode: "tag_in_place" }));
+    render(<GovernanceScopePanel governance={BASE_GOVERNANCE} onNotify={vi.fn()} />);
+    expect(screen.getByTestId("governance-mode-rename_in_place")).toHaveTextContent("추천");
+    expect(screen.getByTestId("governance-mode-rename_in_place")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("governance-mode-move_and_rename")).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByText("스크린샷 폴더 연결")).toBeNull();
+    await user.click(screen.getByTestId("governance-mode-tag_in_place"));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) =>
+      init?.method === "PATCH" && JSON.parse(String(init.body)).organization_mode === "tag_in_place")).toBe(true));
   });
 
   it("supports per-managed-root mode overrides and W3 diagnostic root management in GovernanceScopePanel", async () => {
@@ -656,7 +609,7 @@ describe("Issue #47 (Wave 2D) — 3-Tier Organization Modes, Stem-Safe Inline Re
     expect(
       screen.getByTestId("excluded-detail-/Users/example/Downloads/active-repo/node_modules"),
     ).toHaveTextContent(
-      "최근 14일 안에 작업했거나 커밋하지 않은 변경 사항이 있는 프로젝트라 자동으로 보호했어요.",
+      "최근 14일 안에 작업했거나 미커밋 변경이 있습니다.",
     );
   });
 

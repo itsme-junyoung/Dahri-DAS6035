@@ -77,12 +77,12 @@ function storageCheck(status: PersonalHomeProps["stewardStatus"], error: string)
   return `자동 저장 공간 점검 켜짐 · 최근 점검 시도 ${attemptFormat.format(date)}`;
 }
 
-interface GlanceProps extends Pick<PersonalHomeProps, "state" | "count" | "sampleCount" | "onPrimary" | "onNews" |
+interface GlanceProps extends Pick<PersonalHomeProps, "state" | "roots" | "count" | "sampleCount" | "onPrimary" | "onNews" |
   "onChanged" | "stewardStatus" | "stewardStatusError"> {
   noPendingRequests: boolean;
 }
 
-export function HomeGlance({ state, count, sampleCount, onPrimary, onNews, onChanged,
+export function HomeGlance({ state, roots, count, sampleCount, onPrimary, onNews, onChanged,
   noPendingRequests, stewardStatus, stewardStatusError }: GlanceProps) {
   const unread = !stewardStatusError && stewardStatus?.unread_insight_count;
   const review = state === "review";
@@ -90,6 +90,13 @@ export function HomeGlance({ state, count, sampleCount, onPrimary, onNews, onCha
     .filter(Boolean).join(" · ");
   const news = unread ? `읽지 않은 알림 ${unread}건` : undefined;
   const quiet = state === "quiet" && noPendingRequests && !stewardStatusError;
+  if (quiet && !roots.length) {
+    const checkNeeded = !stewardStatus?.enabled || !stewardStatus.scheduler_running || stewardStatus.degraded_disk_full;
+    return <div className="home-glance">
+      <h1>Mac에서 무엇을 확인할까요?</h1>
+      {checkNeeded && <p role="status">{storageCheck(stewardStatus, stewardStatusError)}</p>}
+    </div>;
+  }
   return <div className="home-glance">
     <h1>{review ? <><span>{proposals}</span>을 검토해 주세요</> : news ? news + "이 있어요" :
       quiet ? "검토할 파일이 없습니다" : "무엇을 도와드릴까요?"}</h1>
@@ -106,11 +113,12 @@ export function HomeGlance({ state, count, sampleCount, onPrimary, onNews, onCha
 
 interface Props extends Pick<PersonalHomeProps, "state" | "onSearch" | "onHistory"> {
   items: StewardInsightItem[];
+  onModelSetup?: () => void;
   careRequest?: { label: string; open: () => void };
   select: (item: StewardInsightItem) => void;
 }
 
-export function HomeRequests({ state, onSearch, onHistory, items, select, careRequest }: Props) {
+export function HomeRequests({ state, onSearch, onHistory, items, select, careRequest, onModelSetup }: Props) {
   const rows: { label: string; hint?: string; subject?: string; open: () => void }[] = [];
   if (careRequest) rows.push({ ...careRequest, hint: "내용 보기" });
   const seen = new Set<string>();
@@ -135,6 +143,7 @@ export function HomeRequests({ state, onSearch, onHistory, items, select, careRe
     <div className="home-shortcuts">
       <button onClick={onSearch}>파일 찾아 줘</button>
       <button onClick={() => onHistory()}>최근 정리 내역 보여 줘</button>
+      {!rows.length && onModelSetup && <button onClick={onModelSetup}>자유 대화와 파일 분석용 AI 설정</button>}
     </div>
   </div>;
 }

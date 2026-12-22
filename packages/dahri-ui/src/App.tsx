@@ -3,7 +3,7 @@ import {
   Activity,
   Bell,
   BookOpenCheck,
-  Compass,
+  Download,
   FlaskConical,
   HardDrive,
   House,
@@ -24,13 +24,13 @@ import { RecipePreviewDialog } from "./components/steward/RecipePreviewDialog";
 import { dahriApi, useCleanupActivity, useDahriEvents } from "./lib/apiClient";
 import { DevModeProvider, useDevMode } from "./lib/devMode";
 import { formatApiErrorKo } from "./lib/errorEmpathy";
+import { ModelProvider, useModelSetup } from "./lib/modelSetup";
 import { indexedOnlyMessage } from "./lib/scanFeedback";
 import {
   type AgUiEvent,
   type CleanupSubTab,
   type ControlCenterView,
   type DebugLogEntry,
-  type GovernancePatchRequest,
   type GovernanceResponse,
   type HealthResponse,
   type InboxBatchSummary,
@@ -63,7 +63,7 @@ const VIEW_PATHS: Record<ControlCenterView, string> = {
 type LedgerFocusTab = "all" | "history" | "rules" | "governance";
 
 function pathToView(pathname: string, route: ReturnType<typeof parseRouteParams>): ControlCenterView {
-  if (pathname === "/" && !route.planId && !route.setupModels && !route.devFlag && !route.logsFlag) return "home";
+  if (pathname === "/" && !route.planId && !route.devFlag && !route.logsFlag) return "home";
   if (pathname.startsWith("/traces")) return "traces";
   if (pathname.startsWith("/ledger")) return "ledger";
   if (pathname.startsWith("/storage")) return "storage";
@@ -161,7 +161,7 @@ export interface AppProps {
 export function App(props: AppProps) {
   return (
     <DevModeProvider>
-      <AppShell {...props} />
+      <ModelProvider><AppShell {...props} /></ModelProvider>
     </DevModeProvider>
   );
 }
@@ -177,7 +177,8 @@ function AppShell({
   const activeViewRef = useRef<ControlCenterView>("home");
   const initialRoute = parseRouteParams(window.location.search, window.location.pathname);
   const organizing = useCleanupActivity();
-  const conversation = useConversation(organizing);
+  const model = useModelSetup();
+  const conversation = useConversation(organizing, model.status || model.failed ? model.stage : undefined);
   const [showPhotos, setShowPhotos] = useState(true);
   const [activeView, setActiveView] = useState<ControlCenterView>(
     () => initialView ?? pathToView(window.location.pathname, initialRoute),
@@ -198,13 +199,7 @@ function AppShell({
   const [focusLedgerBatchId, setFocusLedgerBatchId] = useState<string | null>(
     () => initialRoute.batchId,
   );
-  const [onboardingOpen, setOnboardingOpen] = useState(
-    () => initialRoute.setupModels,
-  );
-  const [setupModelsOpen, setSetupModelsOpen] = useState(
-    () => initialRoute.setupModels,
-  );
-  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [debugConsoleOpen, setDebugConsoleOpen] = useState(
     () => initialRoute.logsFlag,
   );
@@ -256,8 +251,16 @@ function AppShell({
     }
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const [settingsOpen, setSettingsOpen] = useState(initialRoute.setupModels);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(initialRoute.setupModels ? "models" : "general");
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("setup") === "models") {
+      url.searchParams.delete("setup");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  };
   const [homeBusy, setHomeBusy] = useState(false);
   const homeBusyRef = useRef(false);
   homeBusyRef.current = homeBusy;
@@ -289,10 +292,10 @@ function AppShell({
       setSettingsTab(tab);
       setSettingsOpen(true);
       if (tab === "models") {
-        void refreshHealth();
+        void model.refresh();
       }
     },
-    [isHomeBusy, refreshHealth],
+    [isHomeBusy, model.refresh],
   );
   const handleSelectSettingsTab = useCallback(
     (tab: SettingsTab) => {
@@ -301,10 +304,10 @@ function AppShell({
       }
       setSettingsTab(tab);
       if (tab === "models") {
-        void refreshHealth();
+        void model.refresh();
       }
     },
-    [health, refreshHealth],
+    [model.refresh],
   );
   const [governance, setGovernance] = useState<GovernanceResponse | null>(null);
   const [inboxItems, setInboxItems] = useState<InboxBatchSummary[]>([]);
@@ -378,7 +381,6 @@ function AppShell({
       setRecipeTarget(null);
       // A caller entering the inbox can request the guide in the same event.
       if (view !== "inbox" || activeView === "inbox") setOnboardingOpen(false);
-      setSetupModelsOpen(false);
       const params = new URLSearchParams();
       if (view === "inbox") {
         setSelectedInboxPlanId(opts?.planId ?? null);
@@ -446,15 +448,12 @@ function AppShell({
         setDevMode(true);
       }
       setDebugConsoleOpen(parsed.logsFlag);
-      setSetupModelsOpen(parsed.setupModels);
-      setOnboardingOpen(parsed.setupModels);
-      if (parsed.setupModels) {
-        setOnboardingDismissed(false);
-      }
+      setOnboardingOpen(false);
+      if (parsed.setupModels) openSettings("models");
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [isHomeBusy, setDevMode]);
+  }, [isHomeBusy, setDevMode, openSettings]);
 
   const prevDevModeRef = useRef(devMode);
   useEffect(() => {
@@ -562,10 +561,12 @@ function AppShell({
         return;
       }
       if (ev.event_type === "model_pull_progress") {
-        if (ev.data?.phase === "completed") void refreshAll();
+        if (ev.data?.active === false || ev.data?.phase === "starting") void model.refresh();
         return;
       }
       if (ev.event_type === "profile_changed") {
+        void model.refresh();
+        void refreshHealth();
         if (!ev.data?.initial_setup) conversation.reset();
         refreshSteward();
       }
@@ -603,13 +604,34 @@ function AppShell({
         void refreshAll();
       }
     },
-    [refreshAll, scheduleStepRefresh, refreshSteward, conversation.reset],
+    [refreshAll, scheduleStepRefresh, refreshSteward, conversation.reset, model.refresh, refreshHealth],
   );
 
   const sseState = useDahriEvents(handleSseEvent, enableSse);
 
+  const lastStage = useRef(model.stage);
+  useEffect(() => {
+    const previous = lastStage.current;
+    lastStage.current = model.stage;
+    if (previous === model.stage || !previous || previous === "unknown") return;
+    if (model.stage === "enabled" && (previous === "installed" || previous === "off")) {
+      notify("AI를 켰습니다. 자유 대화와 파일 분석을 사용할 수 있습니다.", "safe");
+    } else if (model.stage === "off" && previous === "enabled" && model.status?.pack_installed) {
+      notify("AI를 껐습니다. 설치한 모델은 이 Mac에 남아 있습니다.", "safe");
+    } else if (!settingsOpen && (model.stage === "installed" || model.stage === "error") &&
+        ["starting", "manifest", "downloading", "verifying", "finalizing"].includes(previous)) {
+      const done = model.stage === "installed";
+      notify(done ? "AI 모델을 받았습니다." : "AI 모델을 받지 못했습니다.", done ? "safe" : "pending",
+        { label: "AI 모델 설정", onClick: () => openSettings("models") });
+    }
+  }, [model.stage, model.status?.pack_installed, settingsOpen, notify, openSettings]);
+
   const handleTriggerScan = useCallback(async () => {
     if (scanning) return;
+    if (governance && !governance.w1_managed_roots.some(root => !root.organization_paused)) {
+      openSettings("governance");
+      return;
+    }
     setScanning(true);
     try {
       const res = await dahriApi.triggerScan();
@@ -618,7 +640,7 @@ function AppShell({
       const missingCount = res.missing_roots?.length ?? 0;
       if (res.status === "INDEXED_ONLY") {
         notify(indexedOnlyMessage(res), "pending",
-          res.indexed_count ? { label: "파일 검색하기", onClick: () => setPaletteOpen(true) } : undefined);
+          { label: "AI 모델 설정", onClick: () => openSettings("models") });
       } else if (count > 0) {
         notify(`새 파일 ${count}개를 찾았어요. 정리할 파일에서 확인해 보세요.`, "safe");
       } else if (missingCount > 0) {
@@ -647,13 +669,12 @@ function AppShell({
     } finally {
       setScanning(false);
     }
-  }, [scanning, notify, refreshAll, navigateView, openSettings]);
+  }, [scanning, governance, notify, refreshAll, navigateView, openSettings]);
 
   const handleSeedSamples = useCallback(async () => {
     try {
       const res = await dahriApi.seedOnboardingSamples();
       setOnboardingOpen(false);
-      setSetupModelsOpen(false);
       if (res.already_seeded) {
         notify("샘플 파일이 이미 준비돼 있어요.", "safe");
       } else if (res.mode === "offline_demo_fallback") {
@@ -682,6 +703,14 @@ function AppShell({
     setCleaningSamples(true);
     try {
       const res = await dahriApi.cleanupOnboardingSamples();
+      const url = new URL(window.location.href);
+      const linked = url.searchParams.get("plan_id") || url.searchParams.get("plan");
+      if (linked && inboxItems.some(item => item.is_sandbox && item.plan_id === linked)) {
+        setSelectedInboxPlanId(null);
+        url.searchParams.delete("plan_id");
+        url.searchParams.delete("plan");
+        window.history.replaceState(window.history.state, "", url);
+      }
       notify(
         `샘플 파일 ${res.removed_files}개와 기록 ${res.cleaned_batches}건을 모두 지웠어요.`,
         "safe",
@@ -693,45 +722,7 @@ function AppShell({
     } finally {
       setCleaningSamples(false);
     }
-  }, [cleaningSamples, notify, refreshAll]);
-
-  const handleUpdateGovernance = useCallback(
-    async (patch: GovernancePatchRequest) => {
-      try {
-        const updated = await dahriApi.patchGovernance(patch);
-        setGovernance(updated);
-        await refreshAll();
-      } catch (err) {
-        const emp = formatApiErrorKo(err);
-        notify(`${emp.title} — ${emp.actionHint}`, "blocked");
-        throw err;
-      }
-    },
-    [notify, refreshAll],
-  );
-
-  const handleDismissOnboarding = useCallback(() => {
-    setOnboardingOpen(false);
-    setSetupModelsOpen(false);
-    setOnboardingDismissed(true);
-    try {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has("setup")) {
-        params.delete("setup");
-        const qs = params.toString();
-        const nextUrl = `${VIEW_PATHS.inbox}${qs ? `?${qs}` : ""}${window.location.hash}`;
-        window.history.replaceState(window.history.state, "", nextUrl);
-      }
-    } catch {
-      // ignore history errors in restricted environments
-    }
-    void dahriApi
-      .patchGovernance({ onboarding_completed: true })
-      .then((updated) => setGovernance(updated))
-      .catch(() => {
-        // non-blocking dismiss even if governance endpoint is mocked
-      });
-  }, []);
+  }, [cleaningSamples, inboxItems, notify, refreshAll]);
 
   const measureSteward = async () => {
     if (measuring) return;
@@ -824,23 +815,7 @@ function AppShell({
   const verifiedUndoableCount = ledgerBatches.filter(
     (b) => b.status === "VERIFIED" && !b.purged_at && b.can_undo !== false,
   ).length;
-  const hasVerifiedNonSandboxBatch = ledgerBatches.some(
-    (b) => b.status === "VERIFIED" && !b.is_sandbox,
-  );
-  const showOnboarding =
-    setupModelsOpen ||
-    onboardingOpen ||
-    (inboxItems.length === 0 &&
-      !onboardingDismissed &&
-      !governance?.onboarding_completed &&
-      !hasVerifiedNonSandboxBatch);
   const sampleCount = inboxItems.filter((item) => item.is_sandbox).length;
-  const localEngineDegraded =
-    health !== null &&
-    (typeof health.chat_model_ready === "boolean"
-      ? !health.chat_model_ready
-      : !health.omlx_ok && !health.ollama_ok);
-
   const clearHeaderScratchTimer = useCallback(() => {
     if (headerScratchTimerRef.current !== null) {
       window.clearTimeout(headerScratchTimerRef.current);
@@ -849,11 +824,11 @@ function AppShell({
   }, []);
 
   useEffect(() => {
-    if (scanning || localEngineDegraded) {
+    if (scanning) {
       clearHeaderScratchTimer();
       setHeaderScratch(false);
     }
-  }, [scanning, localEngineDegraded, clearHeaderScratchTimer]);
+  }, [scanning, clearHeaderScratchTimer]);
 
   useEffect(() => {
     return () => {
@@ -862,19 +837,16 @@ function AppShell({
   }, [clearHeaderScratchTimer]);
 
   const handleHeaderMascotClick = useCallback(() => {
-    if (scanning || localEngineDegraded) return;
+    if (scanning) return;
     clearHeaderScratchTimer();
     setHeaderScratch(true);
     headerScratchTimerRef.current = window.setTimeout(() => {
       headerScratchTimerRef.current = null;
       setHeaderScratch(false);
     }, 1400);
-  }, [scanning, localEngineDegraded, clearHeaderScratchTimer]);
+  }, [scanning, clearHeaderScratchTimer]);
 
   const recentNews = stewardStatusError ? undefined : stewardStatus?.unread_insight_count;
-  const guideCompleted = onboardingDismissed ||
-    (governanceRead && governance?.onboarding_completed) ||
-    (ledgerRead && hasVerifiedNonSandboxBatch);
   let homeState: HomeState;
   if (inboxRead === null) {
     homeState = "loading";
@@ -886,12 +858,8 @@ function AppShell({
     homeState = "loading";
   } else if (!inboxRead || (!stewardStatusError && typeof recentNews !== "number")) {
     homeState = "error";
-  } else if (guideCompleted) {
-    homeState = "quiet";
-  } else if (governanceRead === null || ledgerRead === null) {
-    homeState = "loading";
   } else {
-    homeState = governanceRead && ledgerRead ? "welcome" : "error";
+    homeState = "quiet";
   }
 
   const openGuide = useCallback(() => {
@@ -899,7 +867,6 @@ function AppShell({
     setSettingsOpen(false);
     navigateView("inbox");
     setOnboardingOpen(true);
-    setOnboardingDismissed(false);
   }, [isHomeBusy, navigateView]);
 
   const handleHomeAction = () => {
@@ -913,9 +880,6 @@ function AppShell({
       case "error":
         refreshSteward();
         void refreshAll();
-        break;
-      case "welcome":
-        openGuide();
         break;
       case "quiet":
         void handleTriggerScan();
@@ -978,11 +942,7 @@ function AppShell({
       : []),
   ];
 
-  const showSidebarOnboardingPill =
-    Boolean(governance?.sample_seeded) || (governanceRead === true && !guideCompleted);
-  const connectionStatusLabel = localEngineDegraded
-    ? "대기 중"
-    : sseState.status === "connected"
+  const connectionStatusLabel = sseState.status === "connected"
       ? "실시간 연결됨"
       : sseState.status === "reconnecting"
         ? "다시 연결하는 중"
@@ -1020,9 +980,7 @@ function AppShell({
                 organizing ? "따리가 정리하고 있어요" :
                 scanning
                   ? "따리가 파일을 점검하고 있어요"
-                  : localEngineDegraded
-                    ? "파일 분석 모델의 상태를 확인해 주세요"
-                    : "따리 홈으로 이동"
+                  : "따리 홈으로 이동"
               }
               data-testid="brand-mascot-header"
             >
@@ -1032,14 +990,12 @@ function AppShell({
                   organizing ? "munching" :
                   scanning
                     ? "thinking"
-                    : localEngineDegraded
-                      ? "question"
-                      : headerScratch
-                        ? "scratch"
-                        : "idle"
+                    : headerScratch
+                      ? "scratch"
+                      : "idle"
                 }
                 interactive={false}
-                enableIdleEasterEgg={!showOnboarding}
+                enableIdleEasterEgg={!onboardingOpen}
               />
               <span className="sidebar-label truncate">따리</span>
             </button>
@@ -1139,29 +1095,10 @@ function AppShell({
           className="space-y-2 pt-2.5 border-t"
           style={{ borderColor: "var(--border-hairline)" }}
         >
-          {showSidebarOnboardingPill && (
-            <button
-              type="button"
-              disabled={homeBusy}
-              onClick={openGuide}
-              title={governance?.sample_seeded ? "샘플 체험 중" : "시작 가이드 열기"}
-              aria-label="시작 가이드 열기"
-              className="sidebar-nav-item w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[6px] border text-[12px] font-medium transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50 cursor-pointer"
-              style={{
-                background: "var(--bg-panel)",
-                borderColor: "var(--border-hairline)",
-                color: "var(--ink-secondary)",
-              }}
-              data-testid="sidebar-onboarding-pill"
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Compass size={14} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-                <span className="sidebar-label truncate">
-                  {governance?.sample_seeded ? "샘플 체험 중" : "시작 가이드"}
-                </span>
-              </span>
-            </button>
-          )}
+          {governance?.sample_seeded && <button type="button" className="sidebar-nav-item flex items-center gap-2 px-2 py-1"
+            onClick={openGuide} disabled={homeBusy} data-testid="sidebar-onboarding-pill">
+            <FlaskConical size={15} /><span className="sidebar-label">샘플 체험 중</span>
+          </button>}
 
           <div className="sidebar-footer-controls flex items-center gap-1.5">
             <button
@@ -1213,16 +1150,19 @@ function AppShell({
             </button>
           </div>
 
-          <div
+          {model.label ? <button type="button" disabled={homeBusy} onClick={() => openSettings("models")}
+            title={model.label} aria-label={model.label} data-testid="model-activity"
+            className="sidebar-nav-item flex items-center gap-2 px-2 py-1 text-[12px] text-[var(--accent)]">
+            <Download size={14} aria-hidden="true" />
+            <span className="sidebar-footer-text" role="status">{model.label}</span>
+          </button> : <div
             className="sidebar-status-row flex items-center gap-2 px-2 py-1 text-[11.5px]"
             title={connectionStatusLabel}
           >
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{
-                background: localEngineDegraded
-                  ? "var(--pending)"
-                  : sseState.status === "connected"
+                background: sseState.status === "connected"
                     ? "var(--shield)"
                     : sseState.status === "reconnecting"
                       ? "var(--pending)"
@@ -1235,7 +1175,7 @@ function AppShell({
             >
               {connectionStatusLabel}
             </span>
-          </div>
+          </div>}
         </div>
       </aside>
 
@@ -1254,10 +1194,7 @@ function AppShell({
           onChanged={refreshSteward}
           onRefresh={() => { refreshSteward(); void refreshAll(); }}
           onNotify={notify}
-          onSample={handleSeedSamples}
-          onSkip={handleDismissOnboarding}
           onOpenSettings={openSettings}
-          settingsOpen={settingsOpen}
           onInbox={planId => navigateView("inbox", { planId })}
           stewardStatus={stewardStatus}
           stewardStatusError={stewardStatusError}
@@ -1287,28 +1224,14 @@ function AppShell({
             onOpenLedger={(batchId) =>
               navigateView("ledger", { ledgerTab: "history", batchId })
             }
-            forceShowOnboardingSlot={setupModelsOpen || onboardingOpen}
-            emptyInboxSlot={
-              showOnboarding ? (
-                <FirstRunOnboardingCard
-                  settingsOpen={settingsOpen}
-                  health={health}
-                  governance={governance}
-                  onSeedSamples={handleSeedSamples}
-                  onCleanupSamples={handleCleanupSamples}
-                  onTriggerScan={handleTriggerScan}
-                  onUpdateGovernance={handleUpdateGovernance}
-                  onDismiss={handleDismissOnboarding}
-                  onStartChat={!guideCompleted && !setupModelsOpen ? () => {
-                    handleDismissOnboarding();
-                    navigateView("home");
-                  } : undefined}
-                  onNotify={notify}
-                />
-              ) : undefined
-            }
+            forceShowOnboardingSlot={onboardingOpen}
+            emptyInboxSlot={onboardingOpen ? (
+              <FirstRunOnboardingCard governance={governance} onSeedSamples={handleSeedSamples}
+                onCleanupSamples={handleCleanupSamples} onOpenFolders={() => openSettings("governance")}
+                onDismiss={() => setOnboardingOpen(false)} />
+            ) : undefined}
             sampleBannerSlot={
-              sampleCount > 0 || governance?.sample_seeded ? (
+              !onboardingOpen && (sampleCount > 0 || governance?.sample_seeded) ? (
                 <div
                   className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b text-[12.5px]"
                   style={{
@@ -1406,7 +1329,7 @@ function AppShell({
           onOpenNotificationSettings={() => openSettings("notifications")}
           hasFileFolders={governance ? governance.w1_managed_roots.some((root) => root.exists && !root.organization_paused) : undefined}
           hasDiagnosticFolders={governance ? !!governance.w3_diagnostic_roots?.some((root) => root.exists) : undefined}
-          onOpenSetup={() => { setOnboardingOpen(true); setOnboardingDismissed(false); navigateView("inbox", { planId: null }); }}
+          onOpenSetup={openGuide}
           findingFiles={scanning} onFindFiles={() => void handleTriggerScan()}
           onConversation={(item, deepLink) => {
             conversation.showInsight(item, isScreenshots(item));
@@ -1423,7 +1346,7 @@ function AppShell({
             const pending = await dahriApi.getInbox();
             setInboxItems(pending);
             if (!pending.some((item) => item.plan_id === planId)) return false;
-            setOnboardingOpen(false); setSetupModelsOpen(false);
+            setOnboardingOpen(false);
             navigateView("inbox", { planId });
             return true;
           }}
@@ -1520,7 +1443,7 @@ function AppShell({
           notificationCountToday={stewardStatus?.notifications_sent_today}
           activeTab={settingsTab}
           onSelectTab={handleSelectSettingsTab}
-          onClose={() => setSettingsOpen(false)}
+          onClose={closeSettings}
           theme={theme}
           onThemeChange={setTheme}
           showPhotos={showPhotos}

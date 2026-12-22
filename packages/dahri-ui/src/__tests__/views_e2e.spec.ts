@@ -87,7 +87,7 @@ test.describe("Dahri Live Control Center E2E & Visual QA (Issue #16)", () => {
     const setup = page.getByTestId("settings-dialog").getByRole("group", { name: "AI 모델 설정" });
     await expect(setup.getByTestId("model-readiness-badge")).toContainText("Qwen3.5 4B");
     await expect(setup.getByRole("combobox")).toHaveCount(0);
-    const download = setup.getByRole("button", { name: "Qwen3.5 4B 다운로드" });
+    const download = setup.getByRole("button", { name: "AI 모델 받기 · 약 3.5GB" });
     if (await download.isVisible()) {
       await download.click();
       await expect(setup.getByRole("button", { name: "약 3.5GB 받기" })).toBeVisible();
@@ -98,25 +98,26 @@ test.describe("Dahri Live Control Center E2E & Visual QA (Issue #16)", () => {
     await expect(settingsBtn).toBeFocused();
     await expect(page.getByTestId("action-inbox-view")).toBeVisible();
 
-    // Check the empty inbox without running file classification.
+    // Practice opens on demand and does not require connecting a folder.
     const onboardingCard = page.getByTestId("first-run-onboarding");
-    if (await onboardingCard.isVisible().catch(() => false)) {
-      await expect(page.getByTestId("onboarding-org-mode-group")).toBeVisible();
-      await expect(page.getByTestId("onboarding-mode-rename_in_place")).toBeVisible();
-      await assertNoHorizontalOverflow(page, "Onboarding Light @ 1440x900");
-      await saveDualScreenshot(page, "dahri-live-onboarding-light.png");
-
-      await page.getByRole("button", { name: "다크 모드로 바꾸기" }).click();
-      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-      await page.waitForTimeout(150);
-      await saveDualScreenshot(page, "dahri-live-onboarding-dark.png");
-      await page.getByRole("button", { name: "라이트 모드로 바꾸기" }).click();
-      await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    }
+    await expect(onboardingCard).toHaveCount(0);
+    await settingsBtn.click();
+    await page.getByTestId("settings-tab-general").click();
+    await page.getByTestId("settings-open-guide-button").click();
+    await expect(onboardingCard).toBeVisible();
+    await expect(onboardingCard.getByRole("button", { name: "내 폴더 설정" })).toBeVisible();
+    await assertNoHorizontalOverflow(page, "Onboarding Light @ 1440x900");
+    await saveDualScreenshot(page, "dahri-live-onboarding-light.png");
+    await page.getByRole("button", { name: "다크 모드로 바꾸기" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await saveDualScreenshot(page, "dahri-live-onboarding-dark.png");
+    await page.getByRole("button", { name: "라이트 모드로 바꾸기" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await onboardingCard.getByRole("button", { name: "닫기" }).click();
 
     await test.step.skip("Classify sample documents and preview the proposals", async () => {
       if (await onboardingCard.isVisible()) {
-        await page.getByTestId("onboarding-seed-samples-button").click();
+        await onboardingCard.getByRole("button", { name: "샘플 3개로 써보기" }).click();
         await expect(page.getByTestId("sandbox-active-banner")).toBeVisible({
           timeout: 90_000,
         });

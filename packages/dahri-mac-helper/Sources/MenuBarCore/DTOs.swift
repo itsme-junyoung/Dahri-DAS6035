@@ -137,6 +137,7 @@ public struct HealthDTO: Decodable, Sendable {
     public let models_loaded: [String]?
     public let ttft_ms: Int?
     public let vector_enabled: Bool?
+    public let model_setup_stage: String?
     public let chat_model_ready: Bool?
     public let embed_model_ready: Bool?
     public let missing_models: [String]?
@@ -156,6 +157,7 @@ public struct HealthDTO: Decodable, Sendable {
         models_loaded: [String]? = nil,
         ttft_ms: Int? = nil,
         vector_enabled: Bool? = nil,
+        model_setup_stage: String? = nil,
         chat_model_ready: Bool? = true,
         embed_model_ready: Bool? = true,
         missing_models: [String]? = nil,
@@ -174,6 +176,7 @@ public struct HealthDTO: Decodable, Sendable {
         self.models_loaded = models_loaded
         self.ttft_ms = ttft_ms
         self.vector_enabled = vector_enabled
+        self.model_setup_stage = model_setup_stage
         self.chat_model_ready = chat_model_ready
         self.embed_model_ready = embed_model_ready
         self.missing_models = missing_models

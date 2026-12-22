@@ -39,7 +39,7 @@ public struct MenuActivity: Sendable {
     }
 }
 
-// MARK: - Popover State Store (Refresh on Open Only — Zero Polling Timers)
+// MARK: - Popover State Store (Refresh on Open, Except Active Background Downloads)
 
 @MainActor
 @Observable
@@ -201,8 +201,73 @@ public final class MenuBarPopoverStore {
         ledgerBatches.first(where: \.isUndoable)
     }
 
+    public enum ModelStage: String {
+        case starting, manifest, downloading, verifying, finalizing, installed, enabled, error, off, unknown
+
+        public var active: Bool {
+            switch self {
+            case .starting, .manifest, .downloading, .verifying, .finalizing: true
+            default: false
+            }
+        }
+        public var notice: String? {
+            switch self {
+            case .starting: "AI 실행 도구 준비 중"
+            case .manifest, .downloading: "AI 모델 받는 중"
+            case .verifying, .finalizing: "AI 모델 확인 중"
+            case .installed: "AI 모델 설치됨 · 켜기"
+            case .error: "다운로드 실패 · 다시 시도"
+            default: nil
+            }
+        }
+    }
+
+    public var modelStage: ModelStage = .unknown {
+        didSet {
+            guard oldValue != modelStage else { return }
+            onCountsChanged?()
+            syncDownloadWatch()
+        }
+    }
+
+    // A closed window can suspend WebKit. Only follow a known active transfer.
+    public var controlWindowClosed = false {
+        didSet { syncDownloadWatch() }
+    }
+    @ObservationIgnored private var downloadWatch: Task<Void, Never>?
+
+    private func syncDownloadWatch() {
+        guard controlWindowClosed, modelStage.active else {
+            downloadWatch?.cancel()
+            downloadWatch = nil
+            return
+        }
+        guard downloadWatch == nil else { return }
+        downloadWatch = Task { [weak self] in
+            var misses = 0
+            while !Task.isCancelled {
+                guard let self else { return }
+                let prior = self.modelStage
+                let status = try? await self.client.fetchHealth()
+                guard !Task.isCancelled else { return }
+                if prior == self.modelStage {
+                    if let stage = status?.model_setup_stage.flatMap(ModelStage.init(rawValue:)) {
+                        misses = 0
+                        self.modelStage = stage
+                    } else {
+                        misses += 1
+                        if misses >= 3 { self.modelStage = .unknown }
+                    }
+                }
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+        }
+    }
+
     public var modelSetupLabel: String {
-        if !missingModels.isEmpty { return "Qwen3.5 4B · 다운로드 필요" }
+        if let notice = modelStage.notice { return notice }
+        if modelStage == .enabled { return "Qwen3.5 4B · 사용 중" }
+        if !missingModels.isEmpty { return "AI 모델 설정" }
         return isChatModelMissing ? "Qwen3.5 4B · 사용 안 함" : "Qwen3.5 4B · 사용 중"
     }
 
@@ -238,10 +303,12 @@ public final class MenuBarPopoverStore {
 
         defer {
             if gen == refreshGeneration {
+                if !daemonReachable { modelStage = .unknown }
                 isRefreshing = false
             }
         }
 
+        let priorStage = modelStage
         guard client.resolveSession() != nil else {
             if gen == refreshGeneration {
                 daemonReachable = false
@@ -266,6 +333,11 @@ public final class MenuBarPopoverStore {
                 isChatModelMissing = (healthResp.status == "degraded")
             }
             missingModels = healthResp.missing_models ?? []
+            // A reopened popover can recover status even if WebKit was suspended.
+            if modelStage == priorStage {
+                modelStage = healthResp.model_setup_stage.flatMap(ModelStage.init(rawValue:))
+                    ?? (isChatModelMissing ? .off : .enabled)
+            }
             quick.session.observeProfile("\(activeProfileId)|\(activeModelName)|\(!isChatModelMissing)")
             if let serverLevel = healthResp.debug_level {
                 let serverEnabled = serverLevel.uppercased() == "DEBUG"

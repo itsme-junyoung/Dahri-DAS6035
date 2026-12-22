@@ -155,6 +155,41 @@ struct MenuBarPopoverStoreTests {
         #expect(!store.inboxUnavailable && store.ledgerUnavailable)
     }
 
+    @Test func closedWindowFinishesActiveDownloadWithoutOpeningPopover() async throws {
+        let client = FakeDaemonClient { state in
+            state.healthResult = .success(HealthDTO(model_setup_stage: "installed", chat_model_ready: false))
+        }
+        let store = makeStore(client: client)
+        store.controlWindowClosed = true
+        #expect(client.snapshot().fetchHealthCalls == 0)
+        store.modelStage = .finalizing
+        for _ in 0..<100 where store.modelStage.active {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.modelStage == .installed)
+        #expect(!store.isPopoverVisible)
+        #expect(client.snapshot().fetchHealthCalls == 1)
+    }
+
+    @Test func closedWindowRecoversFromTransientModelStatusFailure() async throws {
+        let client = FakeDaemonClient { state in
+            state.healthResult = .failure(.unreachable("timeout"))
+        }
+        let store = makeStore(client: client)
+        store.modelStage = .downloading
+        store.controlWindowClosed = true
+        for _ in 0..<100 where client.snapshot().fetchHealthCalls == 0 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.modelStage == .downloading)
+        client.update { $0.healthResult = .success(HealthDTO(model_setup_stage: "installed", chat_model_ready: false)) }
+        for _ in 0..<100 where store.modelStage.active {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(store.modelStage == .installed)
+        #expect(client.snapshot().fetchHealthCalls == 2)
+    }
+
     @Test func modelSetupShowsDownloadActivationAndEnabledStates() async {
         let client = FakeDaemonClient()
         let store = makeStore(client: client)
@@ -164,9 +199,19 @@ struct MenuBarPopoverStoreTests {
             status: "degraded", chat_model_ready: false, missing_models: ["qwen3.5:4b"]
         )) }
         await store.refreshAll()
-        #expect(store.modelSetupLabel == "Qwen3.5 4B · 다운로드 필요")
+        #expect(store.modelSetupLabel == "AI 모델 설정")
         store.openModelSetup()
         #expect(path == "/?setup=models")
+        for (phase, expected) in [("downloading", "AI 모델 받는 중"), ("verifying", "AI 모델 확인 중"),
+                                  ("error", "다운로드 실패 · 다시 시도"), ("installed", "AI 모델 설치됨 · 켜기")] {
+            client.update { $0.healthResult = .success(HealthDTO(
+                status: "degraded", model_setup_stage: phase, chat_model_ready: false,
+                missing_models: phase == "installed" ? [] : ["qwen3.5:4b"]
+            )) }
+            await store.refreshAll()
+            #expect(store.modelSetupLabel == expected)
+            #expect(store.modelStage.active == (phase == "downloading" || phase == "verifying"))
+        }
         client.update { $0.healthResult = .success(HealthDTO(status: "degraded", chat_model_ready: false)) }
         await store.refreshAll()
         #expect(store.modelSetupLabel == "Qwen3.5 4B · 사용 안 함")

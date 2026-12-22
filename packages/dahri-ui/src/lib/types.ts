@@ -813,6 +813,7 @@ export type SimulateRequest = Partial<components["schemas"]["SimulateRequest"]>;
 
 export type CacheFollowup = components["schemas"]["CacheFollowup"];
 export type ChatStatus = components["schemas"]["ChatStatus"];
+export type ModelSetupStage = ChatStatus["model_setup_stage"] | "unknown";
 export type DeveloperActivity = components["schemas"]["DeveloperActivity"];
 export type IdeKind = components["schemas"]["DisconnectedIdeWorkspace"]["ide"];
 export type DisconnectedIdeWorkspace = components["schemas"]["DisconnectedIdeWorkspace"];

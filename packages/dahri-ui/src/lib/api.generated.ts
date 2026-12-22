@@ -2510,6 +2510,11 @@ export interface components {
              * @enum {string}
              */
             provider: "local" | "off";
+            /**
+             * Model Setup Stage
+             * @enum {string}
+             */
+            model_setup_stage: "starting" | "manifest" | "downloading" | "verifying" | "finalizing" | "error" | "installed" | "enabled" | "off";
             /** Configured */
             configured: boolean;
             /** Model */
@@ -2859,7 +2864,7 @@ export interface components {
             /** Explained By */
             explained_by?: ("model" | "app") | null;
             /** Follow Up */
-            follow_up?: ("device" | "status" | "storage" | "memory" | "files") | null;
+            follow_up?: ("device" | "status" | "storage" | "memory" | "files" | "models") | null;
         };
         /** ConversationTurn */
         ConversationTurn: {
@@ -3296,6 +3301,8 @@ export interface components {
             /** Vector Enabled */
             vector_enabled: boolean;
             thermal_memory: components["schemas"]["HostThermalMemoryState"];
+            /** Model Setup Stage */
+            model_setup_stage?: ("starting" | "manifest" | "downloading" | "verifying" | "finalizing" | "error" | "installed" | "enabled" | "off") | null;
             /**
              * Chat Model Ready
              * @default false

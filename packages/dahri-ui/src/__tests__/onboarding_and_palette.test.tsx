@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +5,6 @@ import { App } from "../App";
 import { CommandPalette } from "../components/CommandPalette";
 import { FirstRunOnboardingCard } from "../components/FirstRunOnboardingCard";
 import { ModelProfileBadge } from "../components/ModelProfileBadge";
-import { dahriApi, DahriApiError } from "../lib/apiClient";
 import { DevModeProvider, useDevMode } from "../lib/devMode";
 import type {
   GovernanceResponse,
@@ -37,16 +35,6 @@ const HEALTHY_LOCAL: HealthResponse = {
   inference_deferred: false,
   embed_model_ready: true,
   debug_level: "INFO",
-};
-
-const DEGRADED_LOCAL: HealthResponse = {
-  ...HEALTHY_LOCAL,
-  status: "degraded",
-  omlx_ok: false,
-  ollama_ok: false,
-  chat_model_ready: false,
-  models_loaded: [],
-  ttft_ms: null,
 };
 
 const BASE_GOVERNANCE: GovernanceResponse = {
@@ -112,270 +100,29 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
     vi.restoreAllMocks();
   });
 
-  it("refreshes the first-run model state after closing settings", async () => {
-    const status = { provider: "off" as const, configured: false, model: "qwen3.5:4b",
-      pack_installed: false, pack_model: "qwen3.5:4b", pull: null };
-    vi.spyOn(dahriApi, "getConversationProvider").mockResolvedValueOnce(status)
-      .mockResolvedValue({ ...status, pack_installed: true, configured: true, provider: "local" });
-    const card = (settingsOpen: boolean) => <FirstRunOnboardingCard
-      health={HEALTHY_LOCAL} governance={BASE_GOVERNANCE} settingsOpen={settingsOpen}
-      onSeedSamples={vi.fn()} onCleanupSamples={vi.fn()} onTriggerScan={vi.fn()}
-      onUpdateGovernance={vi.fn()} onDismiss={vi.fn()} onNotify={vi.fn()} />;
+  it("limits the optional guide to practice, cleanup and folder settings", async () => {
+    const user = userEvent.setup();
+    const seed = vi.fn().mockResolvedValue(undefined);
+    const cleanup = vi.fn().mockResolvedValue(undefined);
+    const folders = vi.fn();
+    const dismiss = vi.fn();
+    const card = (seeded: boolean) => <FirstRunOnboardingCard
+      governance={{ ...BASE_GOVERNANCE, sample_seeded: seeded }}
+      onSeedSamples={seed} onCleanupSamples={cleanup} onOpenFolders={folders} onDismiss={dismiss} />;
     const view = render(card(false));
-    expect(await screen.findByText("Qwen3.5 4B 다운로드")).toBeVisible();
+    expect(screen.queryByTestId("onboarding-sandbox-path")).toBeNull();
+    expect(screen.queryByText(/Qwen|다운로드|기본 정리 방식|스크린샷/)).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(seed).not.toHaveBeenCalled();
+    await user.click(screen.getByText("샘플 3개로 써보기"));
+    expect(seed).toHaveBeenCalledOnce();
     view.rerender(card(true));
-    view.rerender(card(false));
-    expect(await screen.findByText("이 설정으로 계속하기")).toBeVisible();
-    expect(screen.queryByText("Qwen3.5 4B 다운로드")).toBeNull();
-  });
-
-  it("renders the non-blocking vertical 3-step stepper with consumer copy and hides dev sandbox path by default", () => {
-    const onSeedSamples = vi.fn().mockResolvedValue(undefined);
-    const onCleanupSamples = vi.fn().mockResolvedValue(undefined);
-    const onTriggerScan = vi.fn().mockResolvedValue(undefined);
-    const onUpdateGovernance = vi.fn().mockResolvedValue(undefined);
-    const onDismiss = vi.fn();
-    const onNotify = vi.fn();
-
-    render(
-      <FirstRunOnboardingCard
-        health={HEALTHY_LOCAL}
-        governance={BASE_GOVERNANCE}
-        onSeedSamples={onSeedSamples}
-        onCleanupSamples={onCleanupSamples}
-        onTriggerScan={onTriggerScan}
-        onUpdateGovernance={onUpdateGovernance}
-        onDismiss={onDismiss}
-        onNotify={onNotify}
-      />,
-    );
-
-    const card = screen.getByTestId("first-run-onboarding");
-    expect(card).toBeInTheDocument();
-    expect(card).toHaveTextContent("따리 시작하기");
-    expect(card).not.toHaveTextContent("건드리지 않");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByTestId("onboarding-step-1")).toBeInTheDocument();
-    expect(screen.getByTestId("onboarding-step-2")).toBeInTheDocument();
-    expect(screen.getByTestId("onboarding-step-3")).toBeInTheDocument();
-
-    // Step 1: Zero-Egress shield & healthy local engine in consumer copy
-    expect(screen.getByTestId("onboarding-step-1")).toHaveTextContent(
-      "이 Mac의 AI 모델",
-    );
-    expect(screen.getByTestId("onboarding-shield-status")).toHaveTextContent("외부 전송 없음");
-    expect(screen.getByRole("button", { name: "기본 기능으로 시작" })).toBeEnabled();
-    expect(screen.queryByText("AI 준비 완료")).not.toBeInTheDocument();
-    expect(screen.getByTestId("onboarding-step-1")).not.toHaveTextContent("oMLX :8000");
-    expect(screen.queryByTestId("onboarding-offline-notice")).not.toBeInTheDocument();
-
-    // Step 2: Managed roots with exists badges & tabular file counts
-    const rootsList = screen.getByTestId("onboarding-managed-roots");
-    expect(screen.getByTestId("onboarding-step-2")).toHaveTextContent("정리할 폴더");
-    expect(rootsList).toHaveTextContent("/Users/example/Desktop");
-    expect(rootsList).toHaveTextContent("확인됨");
-    expect(rootsList).toHaveTextContent("파일 12개");
-    expect(rootsList).toHaveTextContent("/Users/example/Downloads/Screenshots");
-    expect(rootsList).toHaveTextContent("폴더 없음");
-    expect(rootsList).toHaveTextContent("파일 0개");
-    expect(screen.getByTestId("onboarding-step-2")).toHaveTextContent("기본 정리 방식");
-    expect(screen.getByTestId("onboarding-mode-tag_in_place")).toHaveTextContent("태그만 붙이기");
-    expect(screen.getByTestId("onboarding-mode-rename_in_place")).toHaveTextContent(
-      "이름만 다듬기",
-    );
-    expect(screen.getByTestId("onboarding-mode-move_and_rename")).toHaveTextContent(
-      "폴더로 옮기고 이름 다듬기",
-    );
-
-    // Step 3: Consumer copy hides soft_only=True and raw sandbox path by default
-    const step3 = screen.getByTestId("onboarding-step-3");
-    expect(step3).toHaveTextContent("샘플로 시작하기");
-    expect(step3).toHaveTextContent(
-      "샘플 파일에 태그를 붙이고 되돌려 보세요.",
-    );
-    expect(step3).not.toHaveTextContent("soft_only=True");
-    expect(screen.queryByTestId("onboarding-sandbox-path")).not.toBeInTheDocument();
-    expect(screen.getByTestId("onboarding-seed-samples-button")).toHaveTextContent(
-      "샘플 3개로 써보기",
-    );
-    expect(screen.getByTestId("onboarding-trigger-scan-button")).toHaveTextContent(
-      "내 폴더 파일 찾기",
-    );
-    expect(screen.getByTestId("onboarding-dismiss-button")).toHaveTextContent("닫기");
-    expect(screen.queryByTestId("onboarding-cleanup-samples-button")).not.toBeInTheDocument();
-  });
-
-  it("shows calm Korean offline degraded notice when local inference is unavailable", () => {
-    render(
-      <FirstRunOnboardingCard
-        health={DEGRADED_LOCAL}
-        governance={BASE_GOVERNANCE}
-        onSeedSamples={vi.fn().mockResolvedValue(undefined)}
-        onCleanupSamples={vi.fn().mockResolvedValue(undefined)}
-        onTriggerScan={vi.fn().mockResolvedValue(undefined)}
-        onUpdateGovernance={vi.fn().mockResolvedValue(undefined)}
-        onDismiss={vi.fn()}
-        onNotify={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "기본 기능으로 시작" })).toBeEnabled();
-    expect(screen.getByTestId("onboarding-shield-status")).toHaveTextContent("외부 전송 없음");
-  });
-
-  it.skip("switches 3-tier OrganizationMode via onUpdateGovernance and handles errors with empathetic Korean feedback", async () => {
-    const user = userEvent.setup();
-    const onUpdateGovernance = vi.fn().mockResolvedValue(undefined);
-    const onNotify = vi.fn();
-
-    const { rerender } = render(
-      <FirstRunOnboardingCard
-        health={HEALTHY_LOCAL}
-        governance={BASE_GOVERNANCE}
-        onSeedSamples={vi.fn().mockResolvedValue(undefined)}
-        onCleanupSamples={vi.fn().mockResolvedValue(undefined)}
-        onTriggerScan={vi.fn().mockResolvedValue(undefined)}
-        onUpdateGovernance={onUpdateGovernance}
-        onDismiss={vi.fn()}
-        onNotify={onNotify}
-      />,
-    );
-
-    const renameCard = screen.getByTestId("onboarding-mode-rename_in_place");
-    const moveCard = screen.getByTestId("onboarding-mode-move_and_rename");
-    expect(moveCard).toHaveAttribute("aria-checked", "true");
-    expect(renameCard).toHaveAttribute("aria-checked", "false");
-
-    await user.click(renameCard);
-    await waitFor(() => {
-      expect(onUpdateGovernance).toHaveBeenCalledWith({ organization_mode: "rename_in_place" });
-      expect(onNotify).toHaveBeenCalledWith(
-        expect.stringContaining("이름만 다듬기"),
-        "safe",
-      );
-    });
-
-    // Error empathy path when governance update fails
-    const failingUpdate = vi.fn().mockRejectedValue(
-      new DahriApiError(403, {
-        type: "policy_error",
-        code: "E_POLICY_DENIED",
-        message: "blocked",
-        retryable: false,
-        fix_hint: "check policy",
-        doc_url: "",
-        details: {},
-      }),
-    );
-
-    rerender(
-      <FirstRunOnboardingCard
-        health={HEALTHY_LOCAL}
-        governance={{ ...BASE_GOVERNANCE, organization_mode: "tag_in_place", soft_organize_default: true }}
-        onSeedSamples={vi.fn().mockResolvedValue(undefined)}
-        onCleanupSamples={vi.fn().mockResolvedValue(undefined)}
-        onTriggerScan={vi.fn().mockResolvedValue(undefined)}
-        onUpdateGovernance={failingUpdate}
-        onDismiss={vi.fn()}
-        onNotify={onNotify}
-      />,
-    );
-
-    expect(screen.getByTestId("onboarding-mode-tag_in_place")).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await user.click(screen.getByTestId("onboarding-mode-move_and_rename"));
-
-    await waitFor(() => {
-      expect(failingUpdate).toHaveBeenCalledWith({ organization_mode: "move_and_rename" });
-      expect(onNotify).toHaveBeenCalledWith(
-        expect.stringContaining("허용되지 않은 작업입니다"),
-        "blocked",
-      );
-    });
-  });
-
-  it.skip("triggers 1-click sample seed, sample cleanup when seeded, immediate scan, and dismiss/reopen toggle", async () => {
-    const user = userEvent.setup();
-    const onSeedSamples = vi.fn().mockResolvedValue(undefined);
-    const onCleanupSamples = vi.fn().mockResolvedValue(undefined);
-    const onTriggerScan = vi.fn().mockResolvedValue(undefined);
-    const onDismissSpy = vi.fn();
-
-    function OnboardingHarness() {
-      const [dismissed, setDismissed] = useState(false);
-      const [sampleSeeded, setSampleSeeded] = useState(false);
-
-      if (dismissed) {
-        return (
-          <button
-            type="button"
-            data-testid="reopen-onboarding-button"
-            onClick={() => setDismissed(false)}
-          >
-            시작 가이드 다시 열기
-          </button>
-        );
-      }
-
-      return (
-        <FirstRunOnboardingCard
-          health={HEALTHY_LOCAL}
-          governance={{ ...BASE_GOVERNANCE, sample_seeded: sampleSeeded }}
-          onSeedSamples={async () => {
-            await onSeedSamples();
-            setSampleSeeded(true);
-          }}
-          onCleanupSamples={async () => {
-            await onCleanupSamples();
-            setSampleSeeded(false);
-          }}
-          onTriggerScan={onTriggerScan}
-          onUpdateGovernance={vi.fn().mockResolvedValue(undefined)}
-          onDismiss={() => {
-            onDismissSpy();
-            setDismissed(true);
-          }}
-          onNotify={vi.fn()}
-        />
-      );
-    }
-
-    render(<OnboardingHarness />);
-
-    // 1-click sample seed reveals cleanup button
-    await user.click(screen.getByTestId("onboarding-seed-samples-button"));
-    await waitFor(() => {
-      expect(onSeedSamples).toHaveBeenCalledTimes(1);
-      expect(screen.getByTestId("onboarding-cleanup-samples-button")).toHaveTextContent(
-        "샘플 지우기",
-      );
-      expect(screen.getByTestId("onboarding-sample-seeded-badge")).toHaveTextContent(
-        "샘플 체험 중",
-      );
-    });
-
-    // 1-click sample cleanup hides cleanup button again
-    await user.click(screen.getByTestId("onboarding-cleanup-samples-button"));
-    await waitFor(() => {
-      expect(onCleanupSamples).toHaveBeenCalledTimes(1);
-      expect(screen.queryByTestId("onboarding-cleanup-samples-button")).not.toBeInTheDocument();
-    });
-
-    // Secondary CTA: immediate scan
-    await user.click(screen.getByTestId("onboarding-trigger-scan-button"));
-    await waitFor(() => {
-      expect(onTriggerScan).toHaveBeenCalledTimes(1);
-    });
-
-    // Dismiss & reopen toggle
-    await user.click(screen.getByTestId("onboarding-dismiss-button"));
-    expect(onDismissSpy).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId("first-run-onboarding")).not.toBeInTheDocument();
-
-    await user.click(screen.getByTestId("reopen-onboarding-button"));
-    expect(screen.getByTestId("first-run-onboarding")).toBeInTheDocument();
+    await user.click(screen.getByText("샘플 지우기"));
+    expect(cleanup).toHaveBeenCalledOnce();
+    await user.click(screen.getByText("내 폴더 설정"));
+    expect(folders).toHaveBeenCalledOnce();
+    await user.click(screen.getByText("닫기"));
+    expect(dismiss).toHaveBeenCalledOnce();
   });
 
   it("gates raw sandbox path, model telemetry, and raw search mode behind DevModeProvider", async () => {
@@ -397,16 +144,8 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
             health={HEALTHY_LOCAL}
             variant="compact"
           />
-          <FirstRunOnboardingCard
-            health={HEALTHY_LOCAL}
-            governance={BASE_GOVERNANCE}
-            onSeedSamples={vi.fn().mockResolvedValue(undefined)}
-            onCleanupSamples={vi.fn().mockResolvedValue(undefined)}
-            onTriggerScan={vi.fn().mockResolvedValue(undefined)}
-            onUpdateGovernance={vi.fn().mockResolvedValue(undefined)}
-            onDismiss={vi.fn()}
-            onNotify={vi.fn()}
-          />
+          <FirstRunOnboardingCard governance={BASE_GOVERNANCE} onSeedSamples={vi.fn()}
+            onCleanupSamples={vi.fn()} onOpenFolders={vi.fn()} onDismiss={vi.fn()} />
           <CommandPalette
             open
             onClose={vi.fn()}
@@ -482,11 +221,13 @@ describe("Issue #21 (16b) — FirstRunOnboardingCard & CommandPalette Upgrades",
     expect(screen.getByTestId("scan-trigger-button")).toHaveTextContent("새 파일 찾기");
 
     // Sidebar footer consumer defaults (dev-mode-toggle lives in SettingsDialog -> 개발자)
-    expect(await screen.findByTestId("sidebar-onboarding-pill")).toHaveTextContent("시작 가이드");
+    expect(screen.queryByTestId("sidebar-onboarding-pill")).toBeNull();
     expect(screen.queryByTestId("dev-mode-toggle")).not.toBeInTheDocument();
     expect(screen.queryByText(/Loopback/)).not.toBeInTheDocument();
 
-    // Onboarding renders inside empty inbox without raw sandbox path
+    expect(screen.queryByTestId("first-run-onboarding")).toBeNull();
+    await user.click(screen.getByTestId("sidebar-settings-button"));
+    await user.click(await screen.findByTestId("settings-open-guide-button"));
     await screen.findByTestId("first-run-onboarding");
     expect(screen.queryByTestId("onboarding-sandbox-path")).not.toBeInTheDocument();
 

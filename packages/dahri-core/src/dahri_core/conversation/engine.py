@@ -38,6 +38,7 @@ from dahri_core.models.optional_chat import CHAT_MODEL
 from dahri_core.schemas import (
     LedgerTimelineItem,
     ModelProfileSpec,
+    ModelSetupStage,
     PersonalReviewItem,
     QuarantineEffect,
     RecallHit,
@@ -83,7 +84,7 @@ class ConversationResponse(BaseModel):
     reading: DeviceReading | None = None
     proposal_id: str | None = None
     explained_by: Literal["model", "app"] | None = None
-    follow_up: Literal["device", "status", "storage", "memory", "files"] | None = None
+    follow_up: Literal["device", "status", "storage", "memory", "files", "models"] | None = None
 
 
 class ProviderChoice(BaseModel):
@@ -91,6 +92,7 @@ class ProviderChoice(BaseModel):
 
 
 class ChatStatus(ProviderChoice):
+    model_setup_stage: ModelSetupStage
     configured: bool
     model: str
     pack_installed: bool
@@ -576,6 +578,7 @@ class ConversationEngine:
         config = self.state.config
         installed = self.state.model_manager.optional_chat(config).installed
         return ChatStatus(
+            model_setup_stage=self.state.model_manager.chat_setup_stage(config, installed=installed),
             provider=config.conversation_provider if installed else "off",
             configured=config.chat_provider == "off" or (installed and config.conversation_provider == "local"),
             model=CHAT_MODEL,
@@ -606,6 +609,9 @@ class ConversationEngine:
         return {"requested": False}
 
     async def _verify_pack(self) -> None:
+        pull = self.state.model_manager.chat_pull
+        if pull and pull.active:
+            raise BatchAlreadyCommittingError("모델 설치 확인이 끝난 뒤 다시 시도해 주세요.")
         if not self.state.model_manager.optional_chat(self.state.config).installed:
             raise LocalInferenceUnavailableError("먼저 Qwen3.5 4B를 다운로드해 주세요.")
         if not await self._can_prepare():
@@ -628,6 +634,7 @@ class ConversationEngine:
             if self.state.config is not before:
                 raise BatchAlreadyCommittingError("확인 도중 설정이 바뀌었어요. 다시 시도해 주세요.")
             self.state.apply_config(update_chat_provider(before, body.provider))
+            self.state.model_manager.acknowledge_chat_install()
         finally:
             # Release a failed probe or a disabled model, but leave active downloads alone.
             pull = self.state.model_manager.chat_pull
@@ -1531,8 +1538,8 @@ class ConversationEngine:
                 return _reply(deterministic_proposal_fallback(care_item))
             return ConversationResponse(
                 kind="reply",
-                follow_up="device",
-                text="자유 대화가 꺼져 있습니다. 설정 → AI 모델에서 Qwen3.5 4B를 다운로드하고 응답을 확인해 주세요.",
+                follow_up="models",
+                text="자유 대화가 꺼져 있습니다. AI 모델 설정에서 Qwen3.5 4B를 켜세요.",
             )
 
         proposal_context = build_proposal_context(care_item, experience) if care_item else None

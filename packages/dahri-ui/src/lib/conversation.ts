@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dahriApi } from "./apiClient";
-import type { ConversationHit, ConversationResponse, StewardInsightItem } from "./types";
+import type { ConversationHit, ConversationResponse, ModelSetupStage, StewardInsightItem } from "./types";
 
 export type Hit = ConversationHit;
 export interface Message {
@@ -36,6 +36,7 @@ interface Snapshot {
   conflict?: boolean;
 }
 interface Bridge {
+  postMessage(request: { op: "modelStage"; stage: ModelSetupStage }): Promise<boolean>;
   postMessage(request: { op: "organizing"; active: boolean }): Promise<boolean>;
   postMessage(request: { op: "ready" } | { op: "save"; state: Snapshot }): Promise<Snapshot>;
 }
@@ -54,7 +55,7 @@ function getBridge(): Bridge | undefined {
 
 // One in-memory session per App. Only the menu bar process issues version numbers.
 // Keep typing responsive by coalescing edits while a WebKit reply is in flight.
-export function useConversation(organizing: boolean) {
+export function useConversation(organizing: boolean, stage?: ModelSetupStage) {
   const local = useRef(empty);
   const [snapshot, render] = useState(empty);
   const [ready, setReady] = useState(!getBridge());
@@ -70,6 +71,12 @@ export function useConversation(organizing: boolean) {
     signal(true);
     return () => signal(false);
   }, [ready, organizing]);
+  useEffect(() => {
+    const bridge = getBridge();
+    if (bridge && ready && stage) {
+      void bridge.postMessage({ op: "modelStage", stage }).catch(() => {});
+    }
+  }, [ready, stage]);
   const saving = useRef(false);
   const dirty = useRef(false);
   const adopt = useCallback((incoming: Snapshot) => {

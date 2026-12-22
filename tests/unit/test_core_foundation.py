@@ -320,6 +320,21 @@ def test_dahri_config_disjoint_layout_and_canonical_destinations(tmp_path: pytes
     assert "*.pem" in loaded.sacred_fences.secret_filename_globs
 
 
+def test_first_run_starts_without_folders_and_preserves_saved_choices(tmp_path) -> None:
+    from dahri_core.config import load_config
+
+    cfg = load_config(tmp_path)
+    assert cfg.w1_managed_roots == []
+    assert cfg.organization_mode == "rename_in_place"
+    for mode in ("move_and_rename", "tag_in_place"):
+        saved = f'w1_managed_roots = ["{tmp_path}/Notes"]\norganization_mode = "{mode}"\n'
+        cfg.config_path.write_text(saved, encoding="utf-8")
+        existing = load_config(tmp_path)
+        assert existing.w1_managed_roots == [tmp_path / "Notes"]
+        assert existing.organization_mode == mode
+        assert cfg.config_path.read_text(encoding="utf-8") == saved
+
+
 def test_retired_profile_is_ignored_on_disk_but_cannot_be_selected(tmp_path) -> None:
     from dahri_core.config import DahriConfig, ModelProfileRegistry, load_config
     from dahri_core.errors import ValidationDahriError
