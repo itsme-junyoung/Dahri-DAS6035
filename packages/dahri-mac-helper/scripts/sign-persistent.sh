@@ -77,7 +77,8 @@ done
 
 # Explicit build flags and the environment take precedence. A configured Mac
 # must not fall back to an ad hoc build if its signing identity expires.
-if [[ -z "$IDENTITY" && ( -e "$PIN_FILE" || -L "$PIN_FILE" ) ]]; then
+if [[ -z "$IDENTITY" && ( -e "$PIN_FILE" || -L "$PIN_FILE" || -e "${PIN_FILE%.identity}.source" ) ]]; then
+  [[ -r "$PIN_FILE" ]] || { echo "Error: Missing Dahri signing certificate fingerprint" >&2; exit 1; }
   IDENTITY="$(cat "$PIN_FILE")"
   if [[ ! "$IDENTITY" =~ ^[A-F0-9]{40}$ ]]; then
     echo "Error: Invalid Dahri signing certificate fingerprint in $PIN_FILE" >&2

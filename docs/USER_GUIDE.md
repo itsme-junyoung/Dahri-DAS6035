@@ -110,7 +110,7 @@ macOS 15 이상과 Swift 6 도구, Node.js 22, pnpm 10을 준비합니다. 위�
 
 ```bash
 pnpm --dir packages/dahri-ui install --frozen-lockfile
-make app SIGN_FLAGS=--ad-hoc
+make app
 codesign --verify --deep --strict dist/Dahri.app
 ```
 
@@ -185,14 +185,17 @@ make eval-steward                            # 격리된 시나리오에서 감�
 
 임시 서명에서 고정 서명으로 처음 바꿀 때는 macOS가 기존 권한을 다시 요청할 수 있습니다. 그다음부터는 같은 인증서와 앱 식별자를 사용하세요. 인증서와 개인 키는 키체인에 보관합니다.
 
-기존에 고정 서명으로 설치한 따리에 `dahri-update`를 설정했다면 터미널에서 이 명령만 실행합니다. 제출용 저장소의 최신 `main`을 새 폴더에서 빌드하고 현재 앱과 새 앱의 인증서 및 macOS 식별 조건을 비교합니다. 일치할 때만 따리를 종료하고 이전 앱과 설정, 데이터베이스를 백업한 다음 교체합니다. 실행 중인 정리 작업이 있으면 작업이 끝난 뒤에 다시 시도하세요.
+고정 서명으로 설치한 따리에 `dahri-update`를 설정했다면 터미널에서 이 명령을 실행합니다. 제출용 저장소의 최신 `main`을 새 폴더에서 빌드하고 현재 앱과 새 앱의 인증서 및 macOS 식별 조건을 비교합니다.
+
+1. 종료 안내가 나오면 진행 중인 정리가 끝난 뒤 메뉴 막대에서 따리를 종료하세요. 업데이트 명령은 종료를 감지하면 자동으로 이어집니다. 별도로 실행한 `dahri serve`도 종료해야 합니다.
+2. 이전 앱과 설정, 데이터베이스를 백업한 뒤 앱을 교체하고 다시 엽니다. 새 앱에서 휴지통 감시를 켜 둔 경우에만 접근을 확인합니다. 확인이 보류되면 **내 Mac 관리**에서 다시 확인하세요. 실행을 확인하지 못하면 터미널의 복구 안내와 백업 경로를 확인하세요.
 
 개발자가 새 Mac에서 설정하려면 `security find-identity -v -p codesigning`으로 사용할 인증서의 40자리 지문을 확인합니다. `~/Library/Application Support/Dahri/Signing/`에 아래 두 파일을 만듭니다.
 
 - `com.das6035.dahri.identity`에 인증서 지문을 대문자로 한 줄만 저장합니다. 이 저장소의 `make app`도 이 값을 읽습니다. 직접 지정한 서명 옵션과 `DAHRI_CODESIGN_IDENTITY`가 우선합니다.
 - `com.das6035.dahri.source`에 제출용 저장소의 로컬 절대 경로를 한 줄만 저장합니다.
 
-같은 인증서로 서명한 앱이 `~/Applications/Dahri.app`에 설치된 상태에서 `packages/dahri-mac-helper/scripts/update-signed-app.sh`를 `~/.local/bin/dahri-update`로 설치합니다. 인증서가 만료되거나 바뀌면 업데이트가 중단됩니다. 이때는 인증서와 앱의 식별 조건을 확인하세요.
+같은 인증서로 서명한 앱이 `~/Applications/Dahri.app`에 설치된 상태에서 `packages/dahri-mac-helper/scripts/update-signed-app.sh`를 `~/.local/bin/dahri-update`로 설치합니다. 인증서가 만료되거나 바뀌면 업데이트가 중단됩니다. 이때는 인증서와 앱의 식별 조건을 확인하세요. 고정 서명을 설정하지 않은 Mac에서 `make app`은 임시 서명을 사용합니다.
 
 ### 모델 설치 문제 해결
 
