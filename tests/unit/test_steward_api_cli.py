@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from dahri_core.api.app import create_app
+from dahri_core.api.sse import SseBroadcaster
 from dahri_core.cli import cmd_serve_ui, cmd_steward
 from dahri_core.cli.main import app as cli_app
 from dahri_core.config import DahriConfig, load_config
@@ -1008,6 +1009,21 @@ def test_discover_daemon_requires_live_wired_steward(tmp_path: Path) -> None:
 # --- 8. `dahri serve --steward/--no-steward` banner & `dahri logs --subsystem steward` ---
 
 
+async def test_quit_ends_live_events_before_waiting_for_connections(monkeypatch: pytest.MonkeyPatch) -> None:
+    events = SseBroadcaster()
+    stream = events.subscribe()
+    pending = asyncio.create_task(anext(stream, None))
+    await asyncio.sleep(0)
+    async def drain_connections(self, sockets=None):
+        assert await asyncio.wait_for(pending, timeout=0.5) is None
+
+    monkeypatch.setattr(cmd_serve_ui.uvicorn.Server, "shutdown", drain_connections)
+    server = cmd_serve_ui._ControlCenterServer(cmd_serve_ui.uvicorn.Config(FastAPI()), events)
+    await server.shutdown()
+    assert await asyncio.wait_for(anext(events.subscribe(), None), timeout=0.5) is None
+    assert events.replay_since(0) == []
+
+
 def test_serve_steward_flag_and_banner(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _cli_env(monkeypatch, tmp_path)
     captured: list[dict[str, Any]] = []
@@ -1020,7 +1036,7 @@ def test_serve_steward_flag_and_banner(monkeypatch: pytest.MonkeyPatch, tmp_path
         )
 
     monkeypatch.setattr(cmd_serve_ui, "create_app", _fake_create_app)
-    monkeypatch.setattr(cmd_serve_ui.uvicorn, "run", lambda *a, **k: None)
+    monkeypatch.setattr(cmd_serve_ui._ControlCenterServer, "run", lambda self: setattr(self, "started", True))
     runner = CliRunner()
     off = runner.invoke(cli_app, ["serve", "--no-watch", "--no-steward"])
     assert off.exit_code == 0, off.output

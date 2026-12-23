@@ -36,7 +36,7 @@ class SseEnvelope(BaseModel):
         return f"id: {self.event_id}\nevent: {self.event_type}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
-def _enqueue_drop_oldest(queue: asyncio.Queue[SseEnvelope], env: SseEnvelope) -> None:
+def _enqueue_drop_oldest(queue: asyncio.Queue[SseEnvelope | None], env: SseEnvelope | None) -> None:
     if queue.full():
         with contextlib.suppress(asyncio.QueueEmpty):
             queue.get_nowait()
@@ -51,7 +51,18 @@ class SseBroadcaster:
         self._lock = threading.Lock()
         self._next_id = 0
         self._ring: deque[SseEnvelope] = deque(maxlen=maxlen)
-        self._subscribers: set[tuple[asyncio.AbstractEventLoop, asyncio.Queue[SseEnvelope]]] = set()
+        self._subscribers: set[tuple[asyncio.AbstractEventLoop, asyncio.Queue[SseEnvelope | None]]] = set()
+        self._closed = False
+
+    def close(self) -> None:
+        """Release idle EventSource connections before the HTTP server drains."""
+        with self._lock:
+            self._closed = True
+            subscribers = list(self._subscribers)
+            self._subscribers.clear()
+        for loop, queue in subscribers:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(_enqueue_drop_oldest, queue, None)
 
     def publish(
         self,
@@ -113,9 +124,11 @@ class SseBroadcaster:
         max_events: int | None = None,
     ) -> AsyncIterator[str]:
         loop = asyncio.get_running_loop()
-        queue: asyncio.Queue[SseEnvelope] = asyncio.Queue(maxsize=256)
+        queue: asyncio.Queue[SseEnvelope | None] = asyncio.Queue(maxsize=256)
         sub_entry = (loop, queue)
         with self._lock:
+            if self._closed:
+                return
             self._subscribers.add(sub_entry)
             missed = (
                 [ev for ev in self._ring if ev.event_id > last_event_id]
@@ -131,10 +144,12 @@ class SseBroadcaster:
                 if max_events is not None and sent >= max_events:
                     return
 
-            while True:
+            while not self._closed:
                 try:
-                    ev = await asyncio.wait_for(queue.get(), timeout=heartbeat_interval_s)
-                    yield ev.format_sse()
+                    frame = await asyncio.wait_for(queue.get(), timeout=heartbeat_interval_s)
+                    if frame is None:
+                        return
+                    yield frame.format_sse()
                     sent += 1
                     if max_events is not None and sent >= max_events:
                         return

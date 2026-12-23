@@ -482,24 +482,29 @@ async def _run_fsevents_watcher(
         except Exception as exc:  # pragma: no cover - defensive background guard
             logger.warning("FSEvents watcher staging skipped due to error: %s", exc)
 
-    async def _sleep_or_reload(delay_s: float) -> bool:
-        if state.watcher_reload_event.is_set():
-            state.watcher_reload_event.clear()
-            return True
-        sleep_task = asyncio.create_task(asyncio.sleep(delay_s))
+    async def _wait_or_reload(task: asyncio.Task[Any]) -> bool:
         reload_task = asyncio.create_task(state.watcher_reload_event.wait())
-        done, pending = await asyncio.wait(
-            {sleep_task, reload_task},
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        for p_task in pending:
-            p_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await p_task
+        try:
+            done, _ = await asyncio.wait(
+                {task, reload_task}, return_when=asyncio.FIRST_COMPLETED
+            )
+        finally:
+            # On Quit & Reopen, cancel the in-flight anext before aclose.
+            # Otherwise the stream cannot terminate its native watch process.
+            for child in (task, reload_task):
+                if not child.done():
+                    child.cancel()
+            await asyncio.gather(task, reload_task, return_exceptions=True)
         if reload_task in done:
             state.watcher_reload_event.clear()
             return True
         return False
+
+    async def _sleep_or_reload(delay_s: float) -> bool:
+        if state.watcher_reload_event.is_set():
+            state.watcher_reload_event.clear()
+            return True
+        return await _wait_or_reload(asyncio.create_task(asyncio.sleep(delay_s)))
 
     while True:
         state.watcher_reload_event.clear()
@@ -568,20 +573,7 @@ async def _run_fsevents_watcher(
         try:
             while True:
                 next_task: asyncio.Task[Any] = asyncio.create_task(_next_event(stream))
-                reload_task: asyncio.Task[bool] = asyncio.create_task(
-                    state.watcher_reload_event.wait()
-                )
-                done, pending = await asyncio.wait(
-                    {next_task, reload_task},
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                for p_task in pending:
-                    p_task.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await p_task
-
-                if reload_task in done:
-                    state.watcher_reload_event.clear()
+                if await _wait_or_reload(next_task):
                     break
 
                 try:

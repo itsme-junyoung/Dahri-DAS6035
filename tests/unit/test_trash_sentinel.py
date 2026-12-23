@@ -568,12 +568,19 @@ async def test_fsevents_watcher_routes_apps_stream_and_skips_trash_without_fda(
     )
     platform = InMemoryFakePlatformAdapter()
     recorded_watch_calls: list[tuple[list[Path], list[Path], list[Path]]] = []
+    closed_watches: list[list[Path]] = []
     orig_watch_roots = platform.watch_roots
 
     async def _wrapped_watch_roots(roots, *, apps_roots=(), trash_roots=()):
         recorded_watch_calls.append((list(roots), list(apps_roots), list(trash_roots)))
-        async for ev in orig_watch_roots(roots, apps_roots=apps_roots, trash_roots=trash_roots):
-            yield ev
+        try:
+            if trash_roots:
+                # An idle native helper remains blocked in readline until quit.
+                await asyncio.Event().wait()
+            async for ev in orig_watch_roots(roots, apps_roots=apps_roots, trash_roots=trash_roots):
+                yield ev
+        finally:
+            closed_watches.append(list(trash_roots))
 
     monkeypatch.setattr(platform, "watch_roots", _wrapped_watch_roots)
     # Simulate EPERM on ~/.Trash when FDA is missing
@@ -606,10 +613,9 @@ async def test_fsevents_watcher_routes_apps_stream_and_skips_trash_without_fda(
         )
     )
     try:
-        for _ in range(40):
-            if state.steward_service.list_insights(bucket="active"):
-                break
-            await asyncio.sleep(0.02)
+        async with asyncio.timeout(5):
+            while not state.steward_service.list_insights(bucket="active"):
+                await asyncio.sleep(0.02)
         assert await trash_access(state) is False
         assert not state.watcher_reload_event.is_set()
         granted = True
@@ -626,6 +632,8 @@ async def test_fsevents_watcher_routes_apps_stream_and_skips_trash_without_fda(
         with contextlib.suppress(asyncio.CancelledError):
             await task
 
+    # Quit & Reopen must finish both the old watch and the post-grant watch.
+    assert closed_watches == [call[2] for call in recorded_watch_calls]
     # `~/.Trash` was NOT passed to watch_roots because EPERM/no-FDA check failed cleanly
     assert recorded_watch_calls
     assert recorded_watch_calls[0][0] == [w1_dir]
