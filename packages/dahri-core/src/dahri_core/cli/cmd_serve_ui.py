@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import socket
 import subprocess
 import threading
 import time
@@ -17,8 +18,21 @@ import typer
 import uvicorn
 
 from dahri_core.api.app import create_app
+from dahri_core.api.sse import SseBroadcaster
 from dahri_core.config import load_config
 from dahri_core.observability.debug_log import DebugLogLevel
+
+
+class _ControlCenterServer(uvicorn.Server):
+    def __init__(self, config: uvicorn.Config, events: SseBroadcaster) -> None:
+        super().__init__(config)
+        self.events = events
+
+    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        # The launcher waits for us before WebKit disconnects. FastAPI's
+        # lifespan shutdown only runs *after* Uvicorn drains HTTP streams.
+        self.events.close()
+        await super().shutdown(sockets)
 
 
 def _open_ui_with_nonce(
@@ -125,12 +139,17 @@ def register(app: typer.Typer) -> None:
 
             threading.Thread(target=_delayed_open, daemon=True).start()
 
-        uvicorn.run(
+        server_config = uvicorn.Config(
             fastapi_app,
             host=host,
             port=port,
             log_level="debug" if effective_level == "DEBUG" else "info",
         )
+        server = _ControlCenterServer(server_config, fastapi_app.state.dahri.broadcaster)
+        with contextlib.suppress(KeyboardInterrupt):
+            server.run()
+        if not server.started:
+            raise typer.Exit(code=3)
 
     @app.command("ui")
     def cmd_ui(

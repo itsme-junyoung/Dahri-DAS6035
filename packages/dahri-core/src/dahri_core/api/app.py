@@ -208,6 +208,8 @@ class DahriAppState:
     thread_care_items: dict[str, ThreadCareBinding] = field(default_factory=dict)
     nonce_store: NonceStore = field(default_factory=NonceStore)
     allowed_origins: frozenset[str] = DEFAULT_ALLOWED_ORIGINS
+    # Last access used to choose the FSEvents roots. None when the Trash watch is off.
+    trash_watch_readable: bool | None = None
     watcher_reload_event: asyncio.Event = field(default_factory=asyncio.Event)
     steward_reload_event: asyncio.Event = field(default_factory=asyncio.Event)
     steward_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -373,16 +375,16 @@ logger = logging.getLogger(__name__)
 WATCH_SCAN_EXTS: frozenset[str] = ALL_SCAN_EXTS
 
 
-def _is_dir_readable(path: Path) -> bool:
-    """Probe directory readability without mutating (blocks `~/.Trash` without FDA)."""
+def _is_dir_readable(path: Path) -> bool | None:
+    """Only a permission error warrants guiding the user to System Settings."""
     try:
-        if not path.is_dir():
-            return False
         with os.scandir(path) as it:
             next(it, None)
         return True
-    except OSError:
+    except PermissionError:
         return False
+    except OSError:
+        return None
 
 
 async def _run_fsevents_watcher(
@@ -480,24 +482,29 @@ async def _run_fsevents_watcher(
         except Exception as exc:  # pragma: no cover - defensive background guard
             logger.warning("FSEvents watcher staging skipped due to error: %s", exc)
 
-    async def _sleep_or_reload(delay_s: float) -> bool:
-        if state.watcher_reload_event.is_set():
-            state.watcher_reload_event.clear()
-            return True
-        sleep_task = asyncio.create_task(asyncio.sleep(delay_s))
+    async def _wait_or_reload(task: asyncio.Task[Any]) -> bool:
         reload_task = asyncio.create_task(state.watcher_reload_event.wait())
-        done, pending = await asyncio.wait(
-            {sleep_task, reload_task},
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        for p_task in pending:
-            p_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await p_task
+        try:
+            done, _ = await asyncio.wait(
+                {task, reload_task}, return_when=asyncio.FIRST_COMPLETED
+            )
+        finally:
+            # On Quit & Reopen, cancel the in-flight anext before aclose.
+            # Otherwise the stream cannot terminate its native watch process.
+            for child in (task, reload_task):
+                if not child.done():
+                    child.cancel()
+            await asyncio.gather(task, reload_task, return_exceptions=True)
         if reload_task in done:
             state.watcher_reload_event.clear()
             return True
         return False
+
+    async def _sleep_or_reload(delay_s: float) -> bool:
+        if state.watcher_reload_event.is_set():
+            state.watcher_reload_event.clear()
+            return True
+        return await _wait_or_reload(asyncio.create_task(asyncio.sleep(delay_s)))
 
     while True:
         state.watcher_reload_event.clear()
@@ -511,6 +518,7 @@ async def _run_fsevents_watcher(
 
         apps_roots: list[Path] = []
         trash_roots: list[Path] = []
+        state.trash_watch_readable = None
         sentinel_active = (
             state.trash_sentinel is not None
             and state.config.steward.enabled
@@ -532,14 +540,15 @@ async def _run_fsevents_watcher(
                     if trash_watch_root_override is not None
                     else (Path.home() / ".Trash")
                 )
-                if _is_dir_readable(candidate_trash):
+                state.trash_watch_readable = bool(_is_dir_readable(candidate_trash))
+                if state.trash_watch_readable:
                     trash_roots = [candidate_trash]
                 else:
                     state.steward_service.log(
                         "WARNING",
                         "trash_sentinel_trash_unavailable",
-                        "Skipped ~/.Trash watch: Full Disk Access not granted",
-                        fields={"decision": "ignored", "reason_code": "trash_eperm", "subject_hash": "trash"},
+                        "Skipped ~/.Trash watch: directory unavailable",
+                        fields={"decision": "ignored", "reason_code": "trash_unavailable", "subject_hash": "trash"},
                     )
             assert state.trash_sentinel is not None
             if not state.trash_sentinel.baseline_initialized:
@@ -564,20 +573,7 @@ async def _run_fsevents_watcher(
         try:
             while True:
                 next_task: asyncio.Task[Any] = asyncio.create_task(_next_event(stream))
-                reload_task: asyncio.Task[bool] = asyncio.create_task(
-                    state.watcher_reload_event.wait()
-                )
-                done, pending = await asyncio.wait(
-                    {next_task, reload_task},
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                for p_task in pending:
-                    p_task.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await p_task
-
-                if reload_task in done:
-                    state.watcher_reload_event.clear()
+                if await _wait_or_reload(next_task):
                     break
 
                 try:

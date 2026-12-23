@@ -1340,6 +1340,8 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     private let processManager: DaemonProcessManager
     private let popoverStore: MenuBarPopoverStore
     private let bridge: ConversationBridge
+    private let trashGuide: TrashAccessGuide
+    private let welcome = WelcomeSetup(defaults: .standard)
     private let mascotIconController: MenuBarMascotIconController
     private let backgroundOnly: Bool
 
@@ -1352,6 +1354,9 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         self.processManager = processManager
         self.popoverStore = store
         self.bridge = ConversationBridge(client: client, session: store.quick.session)
+        self.trashGuide = TrashAccessGuide {
+            try await client.send(profile: .read, method: "GET", path: "/api/v1/steward/trash-access", as: Bool?.self)
+        }
         self.mascotIconController = MenuBarMascotIconController()
         self.backgroundOnly = env["DAHRI_BACKGROUND_ONLY"] == "1"
         super.init()
@@ -1407,6 +1412,15 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 if wasShown { Task { await self.popoverStore.previewCache() } }
             }
         )
+        bridge.finishWelcome = { [weak self] in
+            self?.welcome.finish()
+            self?.trashGuide.stop()
+        }
+        bridge.openDiskSettings = { [weak self] in self?.trashGuide.open() ?? false }
+        trashGuide.onVerified = { [weak self] in
+            Task { await self?.bridge.refreshTrashAccess() }
+        }
+        trashGuide.returnToApp = { [weak self] in self?.presentWindow() }
         bridge.notificationAccess = { [weak self] request in
             guard let notifier = self?.stewardNotifier else { throw LoopbackError.decodeFailed }
             return try await notifier.notificationAccess(request: request)
@@ -1420,7 +1434,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             let openWindow = !silent && self.stewardNotifier?.handledLaunchAction != true
             self.stewardNotifier?.start()
             if ready && openWindow && navigationGeneration == 0 {
-                self.openControlCenter(nextPath: "/")
+                self.openControlCenter(nextPath: self.trashGuide.launchRoute())
             }
         }
     }
@@ -1437,7 +1451,12 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         processManager.terminateSpawnedDaemon()
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        trashGuide.returned()
+    }
+
     func windowWillClose(_ notification: Notification) {
+        trashGuide.stop()
         popoverStore.controlWindowClosed = true
         NSApp.setActivationPolicy(.accessory)
     }
@@ -1735,7 +1754,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let generation = navigationGeneration
         Task { @MainActor in
             guard generation == self.navigationGeneration else { return }
-            await self.showNativeControlCenter(nextPath: nextPath, generation: generation)
+            await self.showNativeControlCenter(nextPath: self.welcome.destination(for: nextPath), generation: generation)
         }
     }
 

@@ -15,6 +15,8 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let session: ConversationSession
     weak var webView: WKWebView?
     var notificationAccess: ((Bool) async throws -> String)?
+    var finishWelcome: (() -> Void)?
+    var openDiskSettings: (() -> Bool)?
     var onOrganizingChange: ((Bool) -> Void)?
     var onModelStage: ((MenuBarPopoverStore.ModelStage) -> Void)?
     private var modelRevision = 0
@@ -114,11 +116,20 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
                         throw LoopbackError.decodeFailed
                     }
                     replyHandler(try await notificationAccess(request), nil)
-                case "openNotificationSettings", "openDiskSettings":
-                    let pane = op == "openDiskSettings" ? "com.apple.preference.security?Privacy_AllFiles"
-                        : "com.apple.Notifications-Settings.extension"
+                case "finishWelcome":
+                    guard view.window?.isKeyWindow == true, let finishWelcome else {
+                        throw LoopbackError.decodeFailed
+                    }
+                    finishWelcome()
+                    replyHandler(true, nil)
+                case "openDiskSettings":
+                    guard view.window?.isKeyWindow == true, let openDiskSettings else {
+                        throw LoopbackError.decodeFailed
+                    }
+                    replyHandler(openDiskSettings(), nil)
+                case "openNotificationSettings":
                     guard view.window?.isKeyWindow == true,
-                          let url = URL(string: "x-apple.systempreferences:" + pane) else {
+                          let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else {
                         throw LoopbackError.decodeFailed
                     }
                     replyHandler(NSWorkspace.shared.open(url), nil)
@@ -161,6 +172,14 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard generation == navigation else { return false }
         pendingPath = path
         return await dispatch(origin: origin)
+    }
+
+    // Re-read from the daemon even if WebKit has not regained focus yet.
+    func refreshTrashAccess() async {
+        guard ready, let origin = await authenticatedOrigin(), let webView else { return }
+        _ = try? await webView.callAsyncJavaScript("""
+            if (location.origin === origin) window.dispatchEvent(new Event("dahri-trash-access"));
+            """, arguments: ["origin": origin], in: nil, contentWorld: .page)
     }
 
     private func publish(version: Int? = nil) async {

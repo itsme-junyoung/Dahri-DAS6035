@@ -1,8 +1,9 @@
-import { getBridge } from "../lib/conversation";
+import { useTrashAccess } from "../lib/useTrashAccess";
 import { productScope } from "../lib/productScope";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell,
+  CheckCircle2,
   Code2,
   Compass,
   Cpu,
@@ -101,6 +102,30 @@ interface CareSettingsPanelProps {
   onOpenCareOffer: () => void;
   onOpenHistory: (batchId?: string) => void;
   onBusyChange: (busy: boolean) => void;
+}
+
+// Mounted only while the user has opted into all three settings. A fresh
+// read on mount also covers Quit & Reopen, where there is no prior window.
+function TrashAccessStatus() {
+  const { access, manual, check, open, bridge } = useTrashAccess(true);
+
+  return <div className="mt-2 space-y-1 text-[13px]">
+    <div role="status">
+      {access === true ? (
+        <span className="inline-flex items-center gap-1.5" style={{ color: "var(--safe)" }}>
+          <CheckCircle2 size={15} aria-hidden="true" />휴지통 접근 가능
+        </span>
+      ) : access === false ? (
+        manual
+          ? "시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한에서 Dahri를 켜세요."
+          : "휴지통을 읽을 수 없습니다. macOS가 요청하면 ‘종료 후 다시 열기’를 선택하세요."
+      ) : access === null ? "접근 상태를 확인하지 못했습니다." : "휴지통 접근 확인 중…"}
+    </div>
+    {access === false && bridge &&
+      <button type="button" className="steward-link mr-3" onClick={() => void open()}>시스템 설정 열기</button>}
+    {(access === false || access === null) &&
+      <button type="button" className="steward-link" onClick={() => void check()}>다시 확인</button>}
+  </div>;
 }
 
 function CareSettingsPanel({
@@ -248,23 +273,6 @@ function CareSettingsPanel({
   );
 
   const watchTrash = Boolean(stewardConfig?.enabled && trashSentinelEnabled && trashSentinelWatchTrash);
-  const [trashAccess, setTrashAccess] = useState<boolean | null>();
-  useEffect(() => {
-    if (!watchTrash) return;
-    let active = true;
-    const refresh = async () => {
-      const access = await dahriApi.getTrashAccess().catch(() => null);
-      if (active) setTrashAccess(access);
-    };
-    void refresh();
-    window.addEventListener("focus", refresh);
-    return () => {
-      active = false;
-      window.removeEventListener("focus", refresh);
-      setTrashAccess(undefined);
-    };
-  }, [watchTrash]);
-
   const updateStewardToggle = (
     patch: Partial<StewardConfig>,
     notifyMessage: string,
@@ -413,19 +421,11 @@ function CareSettingsPanel({
             휴지통도 확인
           </div>
           <p id="trash-access-hint" className="text-[12.5px]" style={{ color: "var(--ink-secondary)" }}>
-            시스템 설정에서 따리에 전체 디스크 접근 권한을 허용해야 합니다.
+            휴지통에 버린 앱을 찾습니다. 전체 디스크 접근 권한은 다른 앱의 데이터에도 적용됩니다.
           </p>
-          {trashSentinelWatchTrash && <div role="status" className="text-[13px]">
-            {!watchTrash ? "자동 점검과 남은 파일 안내를 켜야 확인할 수 있습니다."
-              : trashAccess === true ? "휴지통 접근 가능" : trashAccess === false ? "휴지통 접근 불가 · 권한 확인 필요"
-              : trashAccess === null ? "접근 상태를 확인하지 못했습니다." : "접근 확인 중…"}
-            {watchTrash && trashAccess === false && getBridge() &&
-              <button type="button" className="steward-link ml-2" onClick={async () => {
-                if (!await getBridge()?.postMessage({ op: "openDiskSettings" }).catch(() => false)) {
-                  onNotify("시스템 설정의 개인정보 보호 및 보안에서 전체 디스크 접근 권한을 확인해 주세요.", "pending");
-                }
-              }}>시스템 설정 열기</button>}
-          </div>}
+          {trashSentinelWatchTrash && (watchTrash ? <TrashAccessStatus /> : (
+            <p role="status" className="text-[13px]">자동 점검과 남은 파일 안내를 켜야 확인할 수 있습니다.</p>
+          ))}
         </div>
         <button
           type="button"

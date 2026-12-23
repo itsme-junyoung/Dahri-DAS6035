@@ -650,6 +650,194 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     expect(stewardConfig.proactive_screenshot_care).toBe(true);
   });
 
+  function welcomeFixture({ denyNotifications = false, diskSettingsOpen = true } = {}) {
+    let config = {
+      enabled: true, trash_sentinel_enabled: true, trash_sentinel_watch_trash: false,
+      mac_notifications_enabled: false, mac_notification_topics: ["low"],
+    };
+    let readable = false;
+    let allowed = false;
+    const native = vi.fn(async ({ op }: { op: string }) => {
+      if (op === "ready") return { version: 0, activeId: "", threads: [] };
+      if (op === "openDiskSettings") return diskSettingsOpen;
+      if (op === "requestNotifications") allowed = !denyNotifications;
+      if (op === "notificationStatus" || op === "requestNotifications") {
+        return denyNotifications ? "denied" : allowed ? "allowed" : "undecided";
+      }
+      return true;
+    });
+    vi.stubGlobal("webkit", { messageHandlers: { dahriConversation: { postMessage: native } } });
+    const { calls } = stubApi({
+      "steward/settings": ({ method, body }: { method: string; body?: object }) => {
+        if (method === "PUT") config = { ...config, ...body };
+        return config;
+      },
+      "steward/trash-access": () => readable,
+    });
+    window.history.replaceState({}, "", "/?setup=welcome");
+    return { native, calls, grant: () => { readable = true; } };
+  }
+
+  it("allows skipping the welcome without permissions, probes or settings writes", async () => {
+    const user = userEvent.setup();
+    const { native, calls } = welcomeFixture();
+    render(<App enableSse={false} />);
+    const dialog = within(await screen.findByTestId("welcome-dialog"));
+    expect(dialog.getAllByText("사용 가능")).toHaveLength(2);
+    await waitFor(() => expect(dialog.getByText("설정하기")).toBeEnabled());
+    await user.click(dialog.getByText("따리 시작하기"));
+    expect(native).toHaveBeenCalledWith({ op: "finishWelcome" });
+    expect(native).not.toHaveBeenCalledWith({ op: "requestNotifications" });
+    expect(native).not.toHaveBeenCalledWith({ op: "openDiskSettings" });
+    expect(calls.some(c => c.path === "steward/trash-access" || c.method === "PUT")).toBe(false);
+    expect(screen.queryByTestId("welcome-dialog")).toBeNull();
+    expect(window.location.search).toBe("");
+    expect(screen.getByTestId("personal-home")).toBeVisible();
+  });
+
+  it("returns to welcome after Trash opt-in, verifies real access, and never reopens Settings automatically", async () => {
+    const user = userEvent.setup();
+    const { native, calls, grant } = welcomeFixture();
+    const first = render(<App enableSse={false} />);
+    const dialog = within(await screen.findByTestId("welcome-dialog"));
+    await waitFor(() => expect(dialog.getByText("설정하기")).toBeEnabled());
+    await user.click(dialog.getByText("설정하기"));
+    await waitFor(() => expect(native).toHaveBeenCalledWith({ op: "openDiskSettings" }));
+    expect(calls.filter(c => c.method === "PUT").map(c => c.body)).toEqual([{ trash_sentinel_watch_trash: true }]);
+    expect(native).not.toHaveBeenCalledWith({ op: "finishWelcome" });
+    expect(native).not.toHaveBeenCalledWith({ op: "requestNotifications" });
+    first.unmount();
+    native.mockClear();
+    render(<App enableSse={false} />);
+    const resumed = within(await screen.findByTestId("welcome-dialog"));
+    expect(await resumed.findByText("설정 열기")).toBeVisible();
+    expect(native).not.toHaveBeenCalledWith({ op: "openDiskSettings" });
+    grant();
+    fireEvent(window, new Event("dahri-trash-access"));
+    expect(await resumed.findByText("접근 가능")).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("welcome-dialog")).toBeNull());
+    expect(native).toHaveBeenCalledWith({ op: "finishWelcome" });
+  });
+
+  it("chooses Mac notifications independently and preserves existing topics in welcome", async () => {
+    const user = userEvent.setup();
+    const { native, calls } = welcomeFixture();
+    render(<App enableSse={false} />);
+    const dialog = within(await screen.findByTestId("welcome-dialog"));
+    await waitFor(() => expect(dialog.getByText("알림 받기")).toBeEnabled());
+    await user.click(dialog.getByText("알림 받기"));
+    expect(await dialog.findByText("알림 켜짐")).toBeVisible();
+    expect(native).toHaveBeenCalledWith({ op: "requestNotifications" });
+    expect(calls.filter(c => c.method === "PUT").map(c => c.body)).toEqual([{ mac_notifications_enabled: true }]);
+    expect(calls.some(c => c.path === "steward/trash-access")).toBe(false);
+  });
+
+  it("clears the manual welcome instructions when a later Trash check succeeds", async () => {
+    const user = userEvent.setup();
+    const { grant } = welcomeFixture({ diskSettingsOpen: false });
+    render(<App enableSse={false} />);
+    const dialog = within(await screen.findByTestId("welcome-dialog"));
+    await waitFor(() => expect(dialog.getByText("설정하기")).toBeEnabled());
+    await user.click(dialog.getByText("설정하기"));
+    expect(await dialog.findByText(/Dahri를 켜세요/)).toBeVisible();
+    grant();
+    fireEvent(window, new Event("focus"));
+    expect(await dialog.findByText("접근 가능")).toBeVisible();
+    expect(dialog.queryByText(/Dahri를 켜세요/)).toBeNull();
+  });
+
+  it("leaves denied notifications alone in welcome", async () => {
+    const { native, calls } = welcomeFixture({ denyNotifications: true });
+    render(<App enableSse={false} />);
+    const dialog = within(await screen.findByTestId("welcome-dialog"));
+    await waitFor(() => expect(dialog.getByText("설정하기")).toBeEnabled());
+    expect(dialog.queryByRole("button", { name: /알림 받기|설정 열기/ })).toBeNull();
+    expect(dialog.getByText("알림 꺼짐")).toBeVisible();
+    expect(native).not.toHaveBeenCalledWith({ op: "requestNotifications" });
+    expect(calls.some(c => c.method === "PUT")).toBe(false);
+  });
+
+  it.each(["/insights?id=storage-alert", "/storage?tab=apps"])(
+    "dismisses the resumed Trash settings when a notification opens %s",
+    async (path) => {
+      stubApi({
+        "steward/settings": { enabled: true, trash_sentinel_enabled: true, trash_sentinel_watch_trash: true },
+        "steward/trash-access": true,
+      });
+      window.history.replaceState({}, "", "/?setup=trash");
+      render(<App enableSse={false} />);
+      expect(await screen.findByText("휴지통 접근 가능")).toBeVisible();
+      act(() => {
+        window.history.pushState({}, "", path);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      expect(screen.queryByTestId("settings-dialog")).toBeNull();
+      expect(window.location.pathname + window.location.search).toBe(path);
+      expect(screen.getByTestId(path.startsWith("/insights") ? "nav-insights" : "nav-storage"))
+        .toHaveAttribute("aria-current", "page");
+    },
+  );
+
+  it("resumes at Trash once and rechecks effective access without opening Settings or changing preferences", async () => {
+    const user = userEvent.setup();
+    const native = vi.fn(async ({ op }: { op: string }) =>
+      op === "ready" ? { version: 0, activeId: "", threads: [] } : true);
+    vi.stubGlobal("webkit", { messageHandlers: { dahriConversation: { postMessage: native } } });
+    let readable = false;
+    const { calls } = stubApi({
+      "steward/settings": { enabled: true, trash_sentinel_enabled: true, trash_sentinel_watch_trash: true },
+      "steward/trash-access": () => readable,
+    });
+    window.history.replaceState({}, "", "/?setup=trash");
+    const first = render(<App enableSse={false} />);
+    const open = await screen.findByRole("button", { name: "시스템 설정 열기" });
+    expect(screen.getByTestId("settings-tab-care")).toHaveAttribute("aria-selected", "true");
+    expect(native).not.toHaveBeenCalledWith({ op: "openDiskSettings" });
+    await user.click(open);
+    expect(native).toHaveBeenCalledWith({ op: "openDiskSettings" });
+    fireEvent(window, new Event("focus"));
+    expect(screen.queryByText("휴지통 접근 가능")).toBeNull();
+    readable = true;
+    fireEvent(window, new Event("dahri-trash-access"));
+    expect(await screen.findByText("휴지통 접근 가능")).toBeVisible();
+    expect(screen.queryByText("시스템 설정 열기")).toBeNull();
+    first.unmount();
+
+    native.mockClear();
+    window.history.replaceState({}, "", "/?setup=trash");
+    render(<App enableSse={false} />);
+    expect(await screen.findByText("휴지통 접근 가능")).toBeVisible();
+    expect(native).not.toHaveBeenCalledWith({ op: "openDiskSettings" });
+    expect(calls.some(c => c.path === "steward/settings" && c.method === "PUT")).toBe(false);
+    await user.keyboard("{Escape}");
+    expect(window.location.search).toBe("");
+  });
+
+  it("keeps Trash opt-in and uncertain results separate from a permission denial", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/?setup=trash");
+    const { calls } = stubApi({
+      "steward/trash-access": Response.json(null),
+      "steward/settings": { enabled: true, trash_sentinel_enabled: true, trash_sentinel_watch_trash: false },
+    });
+    const first = render(<App enableSse={false} />);
+    await waitFor(() => expect(screen.getByRole("switch", { name: "휴지통도 확인" })).toBeEnabled());
+    expect(calls.some(c => c.path === "steward/trash-access")).toBe(false);
+    first.unmount();
+    let readable = false;
+    stubApi({
+      "steward/settings": { enabled: true, trash_sentinel_enabled: true, trash_sentinel_watch_trash: true },
+      "steward/trash-access": () => readable ? true : Response.json(null),
+    });
+    render(<App enableSse={false} />);
+    expect(await screen.findByText("접근 상태를 확인하지 못했습니다.")).toBeVisible();
+    expect(screen.queryByText(/개인정보 보호 및 보안/)).toBeNull();
+    readable = true;
+    await user.click(screen.getByRole("button", { name: "다시 확인" }));
+    expect(await screen.findByText("휴지통 접근 가능")).toBeVisible();
+  });
+
   it("exposes Trash Sentinel toggles (enabled default ON, watch_trash default OFF) in 내 Mac 관리", async () => {
     const user = userEvent.setup();
     let stewardConfig = {

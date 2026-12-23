@@ -10,7 +10,7 @@ const labels: Record<Topic, string> = {
 const all = Object.keys(labels) as Topic[];
 const changed = "dahri:notification-change";
 
-function useNotifications() {
+export function useNotifications() {
   const bridge = getBridge();
   const [access, setAccess] = useState<MacAccess>();
   const [config, setConfig] = useState<StewardConfig>();
@@ -23,12 +23,12 @@ function useNotifications() {
       const current = ++generation;
       try {
         const [status, settings] = await Promise.all([
-          bridge.postMessage({ op: "notificationStatus" }), dahriApi.getStewardSettings(),
+          bridge.postMessage({ op: "notificationStatus" }).catch(() => undefined), dahriApi.getStewardSettings(),
         ]);
         if (current !== generation) return;
         setAccess(status);
         setConfig(settings);
-        setError("");
+        setError(status ? "" : "Mac 알림 상태를 확인하지 못했습니다.");
       } catch {
         if (current === generation) setError("Mac 알림 상태를 확인하지 못했습니다.");
       }
@@ -69,7 +69,7 @@ function useNotifications() {
       setBusy(false);
     }
   };
-  return { access, busy, error, config, save };
+  return { access, busy, error, config, save, setConfig };
 }
 
 export function NotificationOffer({ topic }: { topic: "cache" | "low" }) {
