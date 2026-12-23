@@ -29,7 +29,7 @@ Apple Silicon Mac과 macOS 15 이상, Swift 6, Node.js 22, pnpm 10과 uv가 필�
 ```bash
 uv sync --frozen --python 3.12 --python-preference only-managed
 pnpm --dir packages/dahri-ui install --frozen-lockfile
-make app SIGN_FLAGS=--ad-hoc
+make app
 codesign --verify --deep --strict dist/Dahri.app
 open dist/Dahri.app
 ```
