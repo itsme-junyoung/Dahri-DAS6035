@@ -1,6 +1,21 @@
 import AppKit
 import SwiftUI
 
+/// The native welcome belongs to this Mac. Keep it independent of AI setup,
+/// WebKit's loopback origin and the short-lived System Settings handoff.
+struct WelcomeSetup {
+    let defaults: UserDefaults
+    private let key = "dahri.welcomeCompleted"
+    static let route = "/?setup=welcome"
+
+    func destination(for path: String) -> String {
+        guard !defaults.bool(forKey: key), path == "/" || path == TrashSetupReturn.route else { return path }
+        return Self.route
+    }
+
+    func finish() { defaults.set(true, forKey: key) }
+}
+
 /// A short-lived return address, never a cached permission or a request to relaunch.
 struct TrashSetupReturn {
     let defaults: UserDefaults

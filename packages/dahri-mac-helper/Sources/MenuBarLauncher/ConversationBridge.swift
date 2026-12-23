@@ -15,6 +15,7 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let session: ConversationSession
     weak var webView: WKWebView?
     var notificationAccess: ((Bool) async throws -> String)?
+    var finishWelcome: (() -> Void)?
     var openDiskSettings: (() -> Bool)?
     var onOrganizingChange: ((Bool) -> Void)?
     var onModelStage: ((MenuBarPopoverStore.ModelStage) -> Void)?
@@ -115,6 +116,12 @@ final class ConversationBridge: NSObject, WKScriptMessageHandlerWithReply {
                         throw LoopbackError.decodeFailed
                     }
                     replyHandler(try await notificationAccess(request), nil)
+                case "finishWelcome":
+                    guard view.window?.isKeyWindow == true, let finishWelcome else {
+                        throw LoopbackError.decodeFailed
+                    }
+                    finishWelcome()
+                    replyHandler(true, nil)
                 case "openDiskSettings":
                     guard view.window?.isKeyWindow == true, let openDiskSettings else {
                         throw LoopbackError.decodeFailed

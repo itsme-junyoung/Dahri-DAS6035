@@ -1341,6 +1341,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     private let popoverStore: MenuBarPopoverStore
     private let bridge: ConversationBridge
     private let trashGuide: TrashAccessGuide
+    private let welcome = WelcomeSetup(defaults: .standard)
     private let mascotIconController: MenuBarMascotIconController
     private let backgroundOnly: Bool
 
@@ -1411,6 +1412,10 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 if wasShown { Task { await self.popoverStore.previewCache() } }
             }
         )
+        bridge.finishWelcome = { [weak self] in
+            self?.welcome.finish()
+            self?.trashGuide.stop()
+        }
         bridge.openDiskSettings = { [weak self] in self?.trashGuide.open() ?? false }
         trashGuide.onVerified = { [weak self] in
             Task { await self?.bridge.refreshTrashAccess() }
@@ -1749,7 +1754,7 @@ final class DahriAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let generation = navigationGeneration
         Task { @MainActor in
             guard generation == self.navigationGeneration else { return }
-            await self.showNativeControlCenter(nextPath: nextPath, generation: generation)
+            await self.showNativeControlCenter(nextPath: self.welcome.destination(for: nextPath), generation: generation)
         }
     }
 

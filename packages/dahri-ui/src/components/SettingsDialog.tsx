@@ -1,4 +1,4 @@
-import { getBridge } from "../lib/conversation";
+import { useTrashAccess } from "../lib/useTrashAccess";
 import { productScope } from "../lib/productScope";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -107,31 +107,7 @@ interface CareSettingsPanelProps {
 // Mounted only while the user has opted into all three settings. A fresh
 // read on mount also covers Quit & Reopen, where there is no prior window.
 function TrashAccessStatus() {
-  const [access, setAccess] = useState<boolean | null>();
-  const [manual, setManual] = useState(false);
-  const revision = useRef(0);
-  const check = useCallback(async () => {
-    const current = ++revision.current;
-    const result = await dahriApi.getTrashAccess().catch(() => null);
-    if (current === revision.current) setAccess(typeof result === "boolean" ? result : null);
-  }, []);
-
-  useEffect(() => {
-    void check();
-    window.addEventListener("focus", check);
-    window.addEventListener("dahri-trash-access", check);
-    return () => {
-      ++revision.current;
-      window.removeEventListener("focus", check);
-      window.removeEventListener("dahri-trash-access", check);
-    };
-  }, [check]);
-
-  const bridge = getBridge();
-  const open = async () => {
-    const opened = await bridge?.postMessage({ op: "openDiskSettings" }).catch(() => false);
-    setManual(!opened);
-  };
+  const { access, manual, check, open, bridge } = useTrashAccess(true);
 
   return <div className="mt-2 space-y-1 text-[13px]">
     <div role="status">

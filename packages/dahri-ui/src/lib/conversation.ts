@@ -38,7 +38,7 @@ interface Snapshot {
 export type MacAccess = "allowed" | "denied" | "undecided";
 interface Bridge {
   postMessage(request: { op: "notificationStatus" | "requestNotifications" }): Promise<MacAccess>;
-  postMessage(request: { op: "openNotificationSettings" | "openDiskSettings" }): Promise<boolean>;
+  postMessage(request: { op: "openNotificationSettings" | "openDiskSettings" | "finishWelcome" }): Promise<boolean>;
   postMessage(request: { op: "modelStage"; stage: ModelSetupStage }): Promise<boolean>;
   postMessage(request: { op: "organizing"; active: boolean }): Promise<boolean>;
   postMessage(request: { op: "ready" } | { op: "save"; state: Snapshot }): Promise<Snapshot>;

@@ -6,6 +6,25 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct TrashAccessGuideTests {
+    @Test func welcomeSurvivesRestartUntilDismissedAndPreservesExplicitDestinations() throws {
+        let suite = "welcome-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let welcome = WelcomeSetup(defaults: defaults)
+        #expect(welcome.destination(for: "/") == "/?setup=welcome")
+        #expect(ConversationBridge.allowedRoute(WelcomeSetup.route))
+        #expect(welcome.destination(for: "/?setup=models") == "/?setup=models")
+        #expect(welcome.destination(for: "/insights?id=notification") == "/insights?id=notification")
+        let handoff = TrashSetupReturn(defaults: defaults)
+        handoff.begin()
+        let restarted = WelcomeSetup(defaults: defaults)
+        #expect(restarted.destination(for: handoff.takeRoute()) == WelcomeSetup.route)
+        restarted.finish()
+        #expect(welcome.destination(for: "/") == "/")
+        handoff.begin()
+        #expect(welcome.destination(for: handoff.takeRoute()) == TrashSetupReturn.route)
+    }
+
     @Test func restartReturnsOnceAndOnlyWhileRecent() throws {
         let suite = "trash-guide-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

@@ -18,6 +18,7 @@ import {
 import { CommandPalette } from "./components/CommandPalette";
 import { DahriMascot } from "./components/DahriMascot";
 import { DebugLogConsole } from "./components/DebugLogConsole";
+import { WelcomeDialog } from "./components/WelcomeDialog";
 import { FirstRunOnboardingCard } from "./components/FirstRunOnboardingCard";
 import { SettingsDialog, type SettingsTab } from "./components/SettingsDialog";
 import { RecipePreviewDialog } from "./components/steward/RecipePreviewDialog";
@@ -45,7 +46,7 @@ import {
 } from "./lib/types";
 import { ActionInboxView, isKeyboardShortcutBlocked } from "./views/ActionInboxView";
 import { LedgerRulesView } from "./views/LedgerRulesView";
-import { isScreenshots, useConversation } from "./lib/conversation";
+import { getBridge, isScreenshots, useConversation } from "./lib/conversation";
 import { PersonalHome, type HomeState } from "./views/PersonalHome";
 import { InsightsView } from "./views/InsightsView";
 import { StorageAuditView } from "./views/StorageAuditView";
@@ -105,6 +106,7 @@ function parseRouteParams(
   devFlag: boolean;
   logsFlag: boolean;
   setupTab?: "models" | "care";
+  welcome?: boolean;
 } {
   try {
     const params = new URLSearchParams(search);
@@ -128,6 +130,7 @@ function parseRouteParams(
       insightId: params.get("id")?.trim() || null,
       devFlag,
       logsFlag,
+      welcome: setup === "welcome" && pathname === "/" && !!getBridge(),
       setupTab: setup === "trash" ? "care" : setup === "models" ? "models" : undefined,
     };
   } catch {
@@ -250,6 +253,7 @@ function AppShell({
     }
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [welcome, setWelcome] = useState(Boolean(initialRoute.welcome));
   const [settingsOpen, setSettingsOpen] = useState(Boolean(initialRoute.setupTab));
   const [settingsTab, setSettingsTab] = useState<SettingsTab>(initialRoute.setupTab ?? "general");
   const closeSettings = () => {
@@ -448,6 +452,8 @@ function AppShell({
       }
       setDebugConsoleOpen(parsed.logsFlag);
       setOnboardingOpen(false);
+      setWelcome(Boolean(parsed.welcome));
+      if (parsed.welcome) setSettingsOpen(false);
       if (parsed.setupTab) openSettings(parsed.setupTab);
     };
     window.addEventListener("popstate", onPopState);
@@ -761,7 +767,7 @@ function AppShell({
         return;
       }
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
-        if (paletteOpen || settingsOpen) return;
+        if (paletteOpen || settingsOpen || document.querySelector('[aria-modal="true"]')) return;
         const target = e.target as HTMLElement | null;
         const tag = target?.tagName;
         const inEditable =
@@ -1435,6 +1441,17 @@ function AppShell({
         onOpenOnboarding={openGuide}
         onOpenSettings={openSettings}
       />
+
+      {welcome && <WelcomeDialog onFinish={(saved) => {
+        setWelcome(false);
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("setup") === "welcome") {
+          url.searchParams.delete("setup");
+          window.history.replaceState(window.history.state, "", url);
+        }
+        if (!saved) notify("시작 화면 설정을 저장하지 못했습니다. 다음에 다시 표시될 수 있습니다.", "pending");
+        refreshSteward();
+      }} />}
 
       {/* Unified In-Place 6-Tab Settings Dialog */}
       {settingsOpen && (
