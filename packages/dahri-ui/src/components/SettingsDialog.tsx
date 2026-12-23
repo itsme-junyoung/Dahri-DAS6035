@@ -116,7 +116,7 @@ function TrashAccessStatus() {
           <CheckCircle2 size={15} aria-hidden="true" />휴지통 접근 가능
         </span>
       ) : access === false ? (
-        manual || !bridge
+        manual
           ? "시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한에서 Dahri를 켜세요."
           : "휴지통을 읽을 수 없습니다. macOS가 요청하면 ‘종료 후 다시 열기’를 선택하세요."
       ) : access === null ? "접근 상태를 확인하지 못했습니다." : "휴지통 접근 확인 중…"}

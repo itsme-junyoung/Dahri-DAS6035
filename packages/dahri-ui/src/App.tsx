@@ -436,7 +436,10 @@ function AppShell({
       const parsed = parseRouteParams(window.location.search, window.location.pathname);
       const nextView = pathToView(window.location.pathname, parsed);
       if (nextView !== "home") setCareOpenSeq(0);
-      if (nextView === "ledger" && parsed.ledgerTab === "governance") {
+      // Notification clicks reuse this window, including a restored Trash setup.
+      const notificationTarget = nextView === "insights" || parsed.storageTab === "apps";
+      if ((nextView === "ledger" && parsed.ledgerTab === "governance") ||
+          (settingsTab === "care" && notificationTarget)) {
         setSettingsOpen(false);
       }
       setActiveView(nextView);
@@ -458,7 +461,7 @@ function AppShell({
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [isHomeBusy, setDevMode, openSettings]);
+  }, [isHomeBusy, setDevMode, openSettings, settingsTab]);
 
   const prevDevModeRef = useRef(devMode);
   useEffect(() => {

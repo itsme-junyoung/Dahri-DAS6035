@@ -650,7 +650,7 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     expect(stewardConfig.proactive_screenshot_care).toBe(true);
   });
 
-  function welcomeFixture() {
+  function welcomeFixture({ denyNotifications = false, diskSettingsOpen = true } = {}) {
     let config = {
       enabled: true, trash_sentinel_enabled: true, trash_sentinel_watch_trash: false,
       mac_notifications_enabled: false, mac_notification_topics: ["low"],
@@ -659,8 +659,11 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     let allowed = false;
     const native = vi.fn(async ({ op }: { op: string }) => {
       if (op === "ready") return { version: 0, activeId: "", threads: [] };
-      if (op === "requestNotifications") allowed = true;
-      if (op === "notificationStatus" || op === "requestNotifications") return allowed ? "allowed" : "undecided";
+      if (op === "openDiskSettings") return diskSettingsOpen;
+      if (op === "requestNotifications") allowed = !denyNotifications;
+      if (op === "notificationStatus" || op === "requestNotifications") {
+        return denyNotifications ? "denied" : allowed ? "allowed" : "undecided";
+      }
       return true;
     });
     vi.stubGlobal("webkit", { messageHandlers: { dahriConversation: { postMessage: native } } });
@@ -729,6 +732,52 @@ describe("Unified Persistent Left Sidebar Shell & 6-Tab SettingsDialog (#132)", 
     expect(calls.filter(c => c.method === "PUT").map(c => c.body)).toEqual([{ mac_notifications_enabled: true }]);
     expect(calls.some(c => c.path === "steward/trash-access")).toBe(false);
   });
+
+  it("clears the manual welcome instructions when a later Trash check succeeds", async () => {
+    const user = userEvent.setup();
+    const { grant } = welcomeFixture({ diskSettingsOpen: false });
+    render(<App enableSse={false} />);
+    const dialog = within(await screen.findByTestId("welcome-dialog"));
+    await waitFor(() => expect(dialog.getByText("설정하기")).toBeEnabled());
+    await user.click(dialog.getByText("설정하기"));
+    expect(await dialog.findByText(/Dahri를 켜세요/)).toBeVisible();
+    grant();
+    fireEvent(window, new Event("focus"));
+    expect(await dialog.findByText("접근 가능")).toBeVisible();
+    expect(dialog.queryByText(/Dahri를 켜세요/)).toBeNull();
+  });
+
+  it("leaves denied notifications alone in welcome", async () => {
+    const { native, calls } = welcomeFixture({ denyNotifications: true });
+    render(<App enableSse={false} />);
+    const dialog = within(await screen.findByTestId("welcome-dialog"));
+    await waitFor(() => expect(dialog.getByText("설정하기")).toBeEnabled());
+    expect(dialog.queryByRole("button", { name: /알림 받기|설정 열기/ })).toBeNull();
+    expect(dialog.getByText("알림 꺼짐")).toBeVisible();
+    expect(native).not.toHaveBeenCalledWith({ op: "requestNotifications" });
+    expect(calls.some(c => c.method === "PUT")).toBe(false);
+  });
+
+  it.each(["/insights?id=storage-alert", "/storage?tab=apps"])(
+    "dismisses the resumed Trash settings when a notification opens %s",
+    async (path) => {
+      stubApi({
+        "steward/settings": { enabled: true, trash_sentinel_enabled: true, trash_sentinel_watch_trash: true },
+        "steward/trash-access": true,
+      });
+      window.history.replaceState({}, "", "/?setup=trash");
+      render(<App enableSse={false} />);
+      expect(await screen.findByText("휴지통 접근 가능")).toBeVisible();
+      act(() => {
+        window.history.pushState({}, "", path);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      expect(screen.queryByTestId("settings-dialog")).toBeNull();
+      expect(window.location.pathname + window.location.search).toBe(path);
+      expect(screen.getByTestId(path.startsWith("/insights") ? "nav-insights" : "nav-storage"))
+        .toHaveAttribute("aria-current", "page");
+    },
+  );
 
   it("resumes at Trash once and rechecks effective access without opening Settings or changing preferences", async () => {
     const user = userEvent.setup();

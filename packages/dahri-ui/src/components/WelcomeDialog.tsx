@@ -100,10 +100,11 @@ export function WelcomeDialog({ onFinish }: { onFinish: (saved: boolean) => void
     <div className="divide-y divide-[var(--border-hairline)]" aria-live="polite">
       <Feature icon={Bell} name="Mac 알림" detail={config && !config.enabled
         ? "설정에서 자동 점검을 먼저 켜세요." : "공간이 부족하거나 정리할 항목이 생기면 알립니다."}>
-        {notified ? <Done>알림 켜짐</Done> :
+        {notified ? <Done>알림 켜짐</Done> : notifications.access === "denied" ?
+          <span className="text-[13px] text-[var(--ink-secondary)]">알림 꺼짐</span> :
           <button type="button" className="steward-button" disabled={busy || !config?.enabled || !notifications.access}
             onClick={() => void notifications.save(true, config?.mac_notification_topics?.length ? undefined : ["low", "cache"])}>
-            {notifications.busy ? "확인 중…" : notifications.access === "denied" ? "설정 열기" : "알림 받기"}
+            {notifications.busy ? "확인 중…" : "알림 받기"}
           </button>}
       </Feature>
       <Feature icon={Trash2} name="휴지통 확인" detail={trashDetail}>

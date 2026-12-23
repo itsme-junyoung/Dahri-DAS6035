@@ -74,6 +74,18 @@ struct TrashAccessGuideTests {
         #expect(guide.launchRoute() == "/")
     }
 
+    @Test func unknownAccessDoesNotLoseThePendingSettingsReturn() async throws {
+        let suite = "trash-guide-unknown-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let guide = TrashAccessGuide(defaults: defaults) { nil }
+        guide.onVerified = { Issue.record("Unknown access is not a grant") }
+        #expect(guide.open { _ in true })
+        defer { guide.stop() }
+        await guide.refresh()
+        #expect(TrashSetupReturn(defaults: defaults).takeRoute() == TrashSetupReturn.route)
+    }
+
     @Test func dragContainsRealFileURLAndNoWebURL() throws {
         _ = NSApplication.shared
         let bundle = URL(fileURLWithPath: "/Applications/Sample App.app", isDirectory: true)

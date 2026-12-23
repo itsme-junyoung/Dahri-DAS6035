@@ -6,12 +6,12 @@ import { getBridge } from "./conversation";
 // a cached grant or a successful drag as proof of access.
 export function useTrashAccess(enabled: boolean) {
   const [access, setAccess] = useState<boolean | null>();
-  const [manual, setManual] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
   const revision = useRef(0);
   const bridge = getBridge();
   const open = useCallback(async () => {
     const opened = await bridge?.postMessage({ op: "openDiskSettings" }).catch(() => false);
-    setManual(!opened);
+    setOpenFailed(!opened);
   }, [bridge]);
 
   const check = useCallback(async () => {
@@ -24,7 +24,7 @@ export function useTrashAccess(enabled: boolean) {
   useEffect(() => {
     if (!enabled) {
       setAccess(undefined);
-      setManual(false);
+      setOpenFailed(false);
       return;
     }
     void check();
@@ -37,5 +37,6 @@ export function useTrashAccess(enabled: boolean) {
     };
   }, [check, enabled]);
 
+  const manual = access === false && (!bridge || openFailed);
   return { access, manual, check, open, bridge };
 }

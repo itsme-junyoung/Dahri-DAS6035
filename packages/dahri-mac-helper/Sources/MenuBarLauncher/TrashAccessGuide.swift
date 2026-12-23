@@ -158,9 +158,8 @@ final class TrashAccessGuide {
     func refresh() async {
         do {
             let result = try await probe()
-            guard !Task.isCancelled else { return }
-            guard let result else { stop(); return }
-            guard result, !accessible else { return }
+            // A transient unknown result must not cancel the pending restart.
+            guard !Task.isCancelled, result == true, !accessible else { return }
             accessible = true
             let previous = panel
             panel = nil
